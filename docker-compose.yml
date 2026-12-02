@@ -1,0 +1,37 @@
+# Forjarr — server (brain + web UI + also converts) and, optionally, a node on another machine.
+# Docs: https://github.com/nemesbak/forjarr
+services:
+  forjarr:
+    image: nemesbak/forjarr:latest
+    container_name: forjarr
+    network_mode: host            # required: nodes find the server via UDP broadcast (8109)
+    restart: unless-stopped
+    environment:
+      - FORJARR_MODE=server
+      - FORJARR_PORT=8108
+      - FORJARR_LANG=en           # en | es
+      - TZ=Europe/Madrid
+      # NVIDIA (needs nvidia-container-toolkit):
+      - NVIDIA_VISIBLE_DEVICES=all
+    runtime: nvidia               # remove if you have no NVIDIA GPU
+    # devices:                    # Intel QSV / AMD VAAPI
+    #   - /dev/dri:/dev/dri
+    volumes:
+      - ./config:/config
+      - /path/to/media:/path/to/media   # same path Sonarr/Radarr use
+
+  # On ANOTHER machine (copy only this block). It finds the server by itself.
+  # forjarr-node:
+  #   image: nemesbak/forjarr:latest
+  #   container_name: forjarr-node
+  #   network_mode: host
+  #   restart: unless-stopped
+  #   environment:
+  #     - FORJARR_MODE=node
+  #     - FORJARR_NODE_NAME=gaming-pc
+  #     # - FORJARR_SERVER=http://192.168.1.10:8108   # only if discovery can't reach it
+  #     - NVIDIA_VISIBLE_DEVICES=all
+  #   runtime: nvidia
+  #   volumes:
+  #     - ./node-config:/config
+  #     - /path/to/media:/path/to/media   # optional: without it the node downloads/uploads over HTTP
