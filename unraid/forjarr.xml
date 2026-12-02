@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>forjarr</Name>
-  <Repository>nemesbak/forjarr:latest</Repository>
-  <Registry>https://hub.docker.com/r/nemesbak/forjarr</Registry>
+  <Repository>ghcr.io/nemesbak/forjarr:latest</Repository>
+  <Registry>https://github.com/nemesbak/forjarr/pkgs/container/forjarr</Registry>
   <Network>host</Network>
   <Privileged>false</Privileged>
   <Support>https://github.com/nemesbak/forjarr/issues</Support>

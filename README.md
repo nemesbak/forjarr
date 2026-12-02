@@ -52,7 +52,7 @@ docker run -d --name forjarr --network host --restart unless-stopped \
   -e FORJARR_LANG=en \
   -v /path/to/appdata/forjarr:/config \
   -v /path/to/media:/path/to/media \
-  nemesbak/forjarr:latest
+  ghcr.io/nemesbak/forjarr:latest
 ```
 
 1. Open `http://YOUR-IP:8108`.
@@ -66,7 +66,7 @@ Host networking is needed so nodes can find the server over UDP port 8109. Witho
 ```yaml
 services:
   forjarr:
-    image: nemesbak/forjarr:latest
+    image: ghcr.io/nemesbak/forjarr:latest
     container_name: forjarr
     network_mode: host
     restart: unless-stopped

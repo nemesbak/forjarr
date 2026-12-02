@@ -2,7 +2,7 @@
 # Docs: https://github.com/nemesbak/forjarr
 services:
   forjarr:
-    image: nemesbak/forjarr:latest
+    image: ghcr.io/nemesbak/forjarr:latest
     container_name: forjarr
     network_mode: host            # required: nodes find the server via UDP broadcast (8109)
     restart: unless-stopped
@@ -22,7 +22,7 @@ services:
 
   # On ANOTHER machine (copy only this block). It finds the server by itself.
   # forjarr-node:
-  #   image: nemesbak/forjarr:latest
+  #   image: ghcr.io/nemesbak/forjarr:latest
   #   container_name: forjarr-node
   #   network_mode: host
   #   restart: unless-stopped

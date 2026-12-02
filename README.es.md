@@ -52,7 +52,7 @@ docker run -d --name forjarr --network host --restart unless-stopped \
   -e FORJARR_LANG=es \
   -v /ruta/a/appdata/forjarr:/config \
   -v /ruta/a/media:/ruta/a/media \
-  nemesbak/forjarr:latest
+  ghcr.io/nemesbak/forjarr:latest
 ```
 
 1. Abre `http://TU-IP:8108`.
@@ -66,7 +66,7 @@ Hace falta la red del host para que los nodos encuentren el servidor por el puer
 ```yaml
 services:
   forjarr:
-    image: nemesbak/forjarr:latest
+    image: ghcr.io/nemesbak/forjarr:latest
     container_name: forjarr
     network_mode: host
     restart: unless-stopped
