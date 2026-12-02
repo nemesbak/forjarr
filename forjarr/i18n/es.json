@@ -300,5 +300,19 @@
  "aj.estilo_act": "Aspecto de «Actividad»",
  "aj.estilo_act_a": "Lista con barras (predeterminado)",
  "aj.estilo_act_b": "Tabla",
- "aj.estilo_act_c": "Fichas"
+ "aj.estilo_act_c": "Fichas",
+ "panel.ultimas": "Últimas conversiones",
+ "panel.dos_semanas": "últimas 2 semanas",
+ "ult.todas": "Todas",
+ "ult.hechas": "Hechas",
+ "ult.saltadas": "Saltadas",
+ "ult.errores": "Errores",
+ "ult.titulo": "Título",
+ "ult.equipo": "Equipo",
+ "ult.despues": "Después",
+ "ult.calidad": "Calidad",
+ "ult.tiempo": "Tiempo",
+ "ult.cuando": "Cuándo",
+ "ult.grafica": "gráfica",
+ "ult.procesador": "procesador"
 }

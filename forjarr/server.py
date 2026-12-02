@@ -622,11 +622,13 @@ class H(BaseHTTPRequestHandler):
         est = q.get("estado") or "pendiente"
         txt = q.get("q") or ""
         pag = int(q.get("pag") or 0)
-        orden = "a.fecha DESC" if est in ("hecho", "saltado", "error", "ignorado") else \
+        orden = "a.fecha DESC" if est in ("hecho", "saltado", "error", "ignorado", "terminados") else \
             f"a.prioridad DESC, b.prioridad DESC, {ORDEN.get(ajuste('orden'), 'a.size DESC')}"
         w, args = ["a.estado=?"], [est]
         if est == "todos":
             w, args = [], []
+        elif est == "terminados":          # «Últimas conversiones» del panel
+            w, args = ["a.estado IN ('hecho','saltado','error')"], []
         if txt:
             w.append("a.ruta LIKE ?")
             args.append(f"%{txt}%")
@@ -638,7 +640,7 @@ class H(BaseHTTPRequestHandler):
         total = c.execute(f"SELECT COUNT(*) FROM archivos a {wh}", args).fetchone()[0]
         filas = [dict(r) for r in c.execute(f"""SELECT a.id, a.ruta, a.size, a.codec, a.ancho, a.alto, a.kbps, a.dur, a.estado,
             a.motivo, a.motor, a.nodo, a.fecha, a.nuevo, a.vmaf, a.seg, a.prioridad, a.original, b.nombre AS bib
-            FROM archivos a LEFT JOIN bibliotecas b ON b.id=a.biblioteca {wh} ORDER BY {orden} LIMIT 100 OFFSET ?""",
+            FROM archivos a LEFT JOIN bibliotecas b ON b.id=a.biblioteca {wh} ORDER BY {orden} LIMIT {max(1, min(100, int(q.get("n") or 100)))} OFFSET ?""",
                                               args + [pag * 100])]
         return {"total": total, "filas": filas}
 

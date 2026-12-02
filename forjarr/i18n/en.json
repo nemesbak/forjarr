@@ -300,5 +300,19 @@
  "aj.estilo_act": "“Activity” look",
  "aj.estilo_act_a": "List with bars (default)",
  "aj.estilo_act_b": "Table",
- "aj.estilo_act_c": "Cards"
+ "aj.estilo_act_c": "Cards",
+ "panel.ultimas": "Latest conversions",
+ "panel.dos_semanas": "last 2 weeks",
+ "ult.todas": "All",
+ "ult.hechas": "Done",
+ "ult.saltadas": "Skipped",
+ "ult.errores": "Errors",
+ "ult.titulo": "Title",
+ "ult.equipo": "Machine",
+ "ult.despues": "After",
+ "ult.calidad": "Quality",
+ "ult.tiempo": "Time",
+ "ult.cuando": "When",
+ "ult.grafica": "GPU",
+ "ult.procesador": "CPU"
 }

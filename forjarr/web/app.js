@@ -173,13 +173,40 @@ function bloquesPanel(st) {
     act: (evs.some(v => !v.x) ? `<div class="eventos c-otros">${evs.filter(v => !v.x).slice(0, 8).map(v => linea(v.e)).join("")}</div>` : "") + `<div class="c-feed">${evs.filter(v => v.x).map(({e, x}) => x ? `<div class="c-ev"><div class="c-top"><span class="c-ini" style="--h:${[...x.n].reduce((h, c) => h * 31 + c.charCodeAt(0) & 1023, 7) % 360}">${esc(x.n[0] || "?")}</span><div class="lista-txt"><b title="${esc(x.n)}">${esc(x.n)}</b><small>${esc(e.fecha.slice(11, 16))}${x.m ? " · " + (MOT[x.m] || esc(x.m)) : ""}${x.dur ? " · " + esc(x.dur) : ""}</small></div><span class="chip ok">−${100 - x.p}%</span></div><div class="c-pesos"><span>${t("panel.antes")}</span><i></i><span>${t("panel.ahora")}</span><i class="v" style="width:${x.p}%"></i></div><small class="tenue num">${x.a.toFixed(2)} → ${x.d.toFixed(2)} GB${x.v ? " · VMAF " + esc(x.v) : ""}</small></div>` : `<div class="c-ev otro">${linea(e)}</div>`).join("")}</div>`};
 }
 const TIPO_EV = {hecho: "ok", saltado: "neutro", error: "mal", nodo: "info", escaneo: "info", info: "neutro", resumen: "neutro"};
+// «Ahorro por día»: barras con la cifra encima y la fecha debajo
+function graficoDias(dias) {
+  if (!dias.length) return `<p class="tenue">${t("panel.sin_datos")}</p>`;
+  const v = dias.map(d => (d.antes || 0) - (d.despues || 0)), max = Math.max(1, ...v);
+  return `<div class="dias">${dias.map((d, i) => `<div class="dia" title="${esc(d.dia)} · ${num(d.n)} · ${GB(v[i])}"><b>${num(Math.round(v[i] / 1e9))}</b><i style="height:${Math.max(2, v[i] / max * 100)}%"></i><small>${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}</small></div>`).join("")}</div>`;
+}
+// «Últimas conversiones»: tabla como la del conversor, con filtro
+const ULT = {f: "terminados", clave: "", html: ""};
+const tituloDe = r => { const p = r.split("/"), f = p.pop(), c = p.pop() || "";
+  return (/^(season|temporada|specials)/i.test(c) ? p.pop() : c).replace(/\s*\[[^\]]*\]/g, "").replace(/\s*\(\d{4}\)\s*$/, m => /^(season|temporada)/i.test(c) ? "" : m).trim() || f; };
+const durCorta = s => !s ? "—" : s < 60 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : Math.floor(s / 3600) + " h " + Math.round(s % 3600 / 60) + " min";
+async function pintarUltimas() {
+  let d; try { d = await api(`/api/cola?estado=${ULT.f}&n=25`); } catch (e) { return; }
+  const clave = ULT.f + JSON.stringify(d.filas.map(r => [r.id, r.fecha]));
+  if (clave === ULT.clave) return; ULT.clave = clave;
+  const nombre = id => (EST.nodos.find(n => n.id === id) || {}).nombre || id || "—";
+  ULT.html = d.filas.length ? `<div class="scroll"><table class="ultimas"><thead><tr><th>${t("ult.titulo")}</th><th>${t("ult.equipo")}</th><th class="num">${t("panel.antes")}</th><th class="num">${t("ult.despues")}</th><th class="num">${t("col.ahorro")}</th><th class="num">${t("ult.calidad")}</th><th class="num">${t("ult.tiempo")}</th><th class="num">${t("ult.cuando")}</th></tr></thead><tbody>${d.filas.map(r => {
+    const ok = r.estado === "hecho" && r.nuevo, fich = (r.original || r.ruta).split("/").pop();
+    return `<tr><td><b>${esc(tituloDe(r.original || r.ruta))}</b><small class="ult-f" title="${esc(fich)}">${esc(r.estado === "hecho" ? fich : (r.motivo || fich))}</small></td>
+      <td>${r.nodo ? `<span class="chip">${esc(nombre(r.nodo))} · ${t(r.motor === "cpu" ? "ult.procesador" : "ult.grafica")}</span>` : `<span class="chip ${r.estado === "error" ? "mal" : ""}">${t("estado." + r.estado)}</span>`}</td>
+      <td class="num">${GB(r.size)}</td><td class="num">${ok ? GB(r.nuevo) : "—"}</td>
+      <td class="num">${ok ? `<span class="ok-t">−${Math.round((1 - r.nuevo / r.size) * 100)} %</span>` : "—"}</td>
+      <td class="num">${r.vmaf ? r.vmaf.toFixed(1) : "—"}</td><td class="num">${durCorta(r.seg)}</td>
+      <td class="num tenue">${esc((r.fecha || "").slice(8, 10) + "/" + (r.fecha || "").slice(5, 7) + " " + (r.fecha || "").slice(11, 16))}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="tenue">${t("panel.sin_datos")}</p>`;
+  const el = document.getElementById("ultimas-tabla"); if (el) el.innerHTML = ULT.html;
+  document.querySelectorAll("#ultimas .filtro-seg button").forEach((b, i) => b.classList.toggle("on", ["terminados", "hecho", "saltado", "error"][i] === ULT.f));
+}
 VISTAS.panel = function () {
   if (!EST) return;
   const T = EST.totales, pe = T.por_estado || {};
   const hechos = pe.hecho || 0, total = hechos + T.faltan + (pe.saltado || 0) + (pe.error || 0);
   const dias = EST.dias.slice(-14), maxDia = Math.max(1, ...dias.map(d => (d.antes || 0) - (d.despues || 0)));
   const kpi = (icono, titulo, valor, sub, cls = "") => `<div class="tarjeta kpi"><div class="kpi-cab"><span class="kpi-ico ${cls}">${ico(icono)}</span>${esc(titulo)}</div><div class="v">${valor}</div><div class="s">${sub}</div></div>`;
-  const B = bloquesPanel(ESTILO.equipos); B.act = bloquesPanel(ESTILO.act).act;
+  const B = bloquesPanel(ESTILO.equipos);
   const esc_ = Object.values(EST.escaneando || {}).map(v => `<div class="aviso-linea">${ico("refrescar", "gira")}${t("panel.escaneando", {n: num(v.vistos), nuevos: num(v.nuevos)})}</div>`).join("");
   $("#vista").innerHTML = `${esc_}
   <div class="rejilla kpis">
@@ -188,28 +215,20 @@ VISTAS.panel = function () {
     ${kpi("cola", t("panel.en_cola"), num(T.faltan), T.faltan ? GB(T.faltan_bytes) : t("panel.cola_vacia"), "ambar")}
     ${kpi("reloj", t("panel.ritmo"), num(T.ritmo_24h), T.dias ? t("panel.dias", {d: Math.max(1, Math.round(T.dias))}) : t("panel.sin_ritmo"), "violeta")}
   </div>
-  ${ESTILO.equipos === "c" ? `<div class="tarjeta"><div class="t-cab"><h3>${t("panel.equipos")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div>${B.carriles}</div>
-  <div class="rejilla dos">
-    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.ahorro_dia")}</h3></div>${dias.length ? `<div class="grafico">${dias.map(d => { const a = (d.antes || 0) - (d.despues || 0);
-        return `<div class="col" title="${esc(d.dia)} · ${num(d.n)} · ${GB(a)}"><i style="height:${Math.max(2, a / maxDia * 88)}%"></i><small>${+d.dia.slice(8)}</small></div>`; }).join("")}</div>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
-    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.por_motor")}</h3></div>${EST.por_motor.length ? `<table><thead><tr><th>${t("col.motor")}</th><th class="num">${t("col.n")}</th><th class="num">${t("col.ahorro")}</th><th class="num">VMAF</th></tr></thead><tbody>
-      ${EST.por_motor.map(m => `<tr><td><span class="chip">${esc(m.motor)}</span></td><td class="num">${num(m.n)}</td><td class="num">${GB((m.antes || 0) - (m.despues || 0))} <small class="tenue">${pct(m.despues, m.antes)}</small></td><td class="num">${m.vmaf ? m.vmaf.toFixed(1) : "—"}</td></tr>`).join("")}</tbody></table>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
-  </div>
-  <div class="tarjeta"><div class="t-cab"><h3>${t("panel.eventos")}</h3></div>${B.act}</div>`
+  ${ESTILO.equipos === "c" ? `<div class="tarjeta"><div class="t-cab"><h3>${t("panel.equipos")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div>${B.carriles}</div>`
   : `<div class="rejilla dos">
     <div class="tarjeta"><div class="t-cab"><h3>${t("panel.forjando")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div>${B.curso}</div>
-    <div class="rejilla col">
-      <div class="tarjeta"><div class="t-cab"><h3>${t("menu.nodos")}</h3><a class="enlace" href="#nodos">${t("comun.ver")}</a></div>${B.nodos}</div>
-      <div class="tarjeta"><div class="t-cab"><h3>${t("panel.ahorro_dia")}</h3></div>${dias.length ? `<div class="grafico">${dias.map(d => { const a = (d.antes || 0) - (d.despues || 0);
-        return `<div class="col" title="${esc(d.dia)} · ${num(d.n)} · ${GB(a)}"><i style="height:${Math.max(2, a / maxDia * 88)}%"></i><small>${+d.dia.slice(8)}</small></div>`; }).join("")}</div>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
-    </div>
-  </div>
-  <div class="rejilla dos">
-    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.eventos")}</h3></div>${B.act}</div>
-    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.por_motor")}</h3></div>${EST.por_motor.length ? `<table><thead><tr><th>${t("col.motor")}</th><th class="num">${t("col.n")}</th><th class="num">${t("col.ahorro")}</th><th class="num">VMAF</th></tr></thead><tbody>
-      ${EST.por_motor.map(m => `<tr><td><span class="chip">${esc(m.motor)}</span></td><td class="num">${num(m.n)}</td><td class="num">${GB((m.antes || 0) - (m.despues || 0))} <small class="tenue">${pct(m.despues, m.antes)}</small></td><td class="num">${m.vmaf ? m.vmaf.toFixed(1) : "—"}</td></tr>`).join("")}</tbody></table>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
+    <div class="tarjeta"><div class="t-cab"><h3>${t("menu.nodos")}</h3><a class="enlace" href="#nodos">${t("comun.ver")}</a></div>${B.nodos}</div>
   </div>`}
+  <div class="rejilla ahorro-act">
+    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.ahorro_dia")}</h3><small class="tenue">${t("panel.dos_semanas")}</small></div>${graficoDias(dias)}</div>
+    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.eventos")}</h3></div><div class="registro">${EST.eventos.map(e => `<div class="reg"><time>${esc(e.fecha.slice(8, 10) + "/" + e.fecha.slice(5, 7) + " " + e.fecha.slice(11, 16))}</time><span class="punto ${TIPO_EV[e.tipo] || "neutro"}"></span><span>${esc(e.texto.split("\n")[0])}</span></div>`).join("") || `<p class="tenue">—</p>`}</div></div>
+  </div>
+  <div class="tarjeta" id="ultimas"><div class="t-cab"><h3>${t("panel.ultimas")}</h3><div class="filtro-seg">${[["terminados", "ult.todas"], ["hecho", "ult.hechas"], ["saltado", "ult.saltadas"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ULT.f === k ? "on" : ""}" onclick="ULT.f='${k}';ULT.clave='';pintarUltimas()">${t(l)}</button>`).join("")}</div></div><div id="ultimas-tabla">${ULT.html || ""}</div></div>
+  <div class="tarjeta"><div class="t-cab"><h3>${t("panel.por_motor")}</h3></div>${EST.por_motor.length ? `<table><thead><tr><th>${t("col.motor")}</th><th class="num">${t("col.n")}</th><th class="num">${t("col.ahorro")}</th><th class="num">VMAF</th></tr></thead><tbody>
+      ${EST.por_motor.map(m => `<tr><td><span class="chip">${MOT[m.motor] || esc(m.motor)}</span></td><td class="num">${num(m.n)}</td><td class="num">${GB((m.antes || 0) - (m.despues || 0))} <small class="tenue">${pct(m.despues, m.antes)}</small></td><td class="num">${m.vmaf ? m.vmaf.toFixed(1) : "—"}</td></tr>`).join("")}</tbody></table>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
 `;
+  pintarUltimas();
 };
 
 /* ───────────── COLA ───────────── */
@@ -458,8 +477,7 @@ VISTAS.ajustes = async function () {
     ${seccion(t("aj.sec_general"), `${campo("texto", "nombre", a.nombre, t("aj.nombre"))}
       ${campo("seleccion", "idioma", a.idioma, t("aj.idioma"), {valores: [["es", "Español"], ["en", "English"]]})}
       ${campo("clave", "clave", a.clave, t("aj.clave"), {ayuda: t("aj.clave_ayuda")})}
-      ${campo("seleccion", "estilo_equipos", ESTILO.equipos, t("aj.estilo_equipos"), {valores: [["c", t("aj.estilo_c")], ["a", t("aj.estilo_a")], ["b", t("aj.estilo_b")]], ayuda: t("aj.estilo_panel_ayuda")})}
-      ${campo("seleccion", "estilo_act", ESTILO.act, t("aj.estilo_act"), {valores: [["a", t("aj.estilo_act_a")], ["b", t("aj.estilo_act_b")], ["c", t("aj.estilo_act_c")]]})}`)}
+      ${campo("seleccion", "estilo_equipos", ESTILO.equipos, t("aj.estilo_equipos"), {valores: [["c", t("aj.estilo_c")], ["a", t("aj.estilo_a")], ["b", t("aj.estilo_b")]], ayuda: t("aj.estilo_panel_ayuda")})}`)}
     ${seccion(t("aj.sec_cola"), `${campo("seleccion", "orden", a.orden, t("aj.orden"), {valores: [["grande", t("aj.orden_grande")], ["pequeno", t("aj.orden_pequeno")], ["ruta", t("aj.orden_ruta")], ["antiguo", t("aj.orden_antiguo")]]})}
       ${campo("numero", "max_intentos", a.max_intentos, t("aj.max_intentos"))}
       ${campo("seleccion", "original", a.original, t("aj.original"), {valores: [["borrar", t("aj.original_borrar")], ["papelera", t("aj.original_papelera")]]})}
@@ -475,7 +493,7 @@ async function guardarAjustes() {
   const d = {};
   [["nombre"], ["idioma"], ["clave"], ["orden"], ["original"], ["papelera"], ["max_intentos", "numero"], ["resumen_hora", "numero"], ["caduca_nodo", "numero"],
     ["auto_aceptar", "bool"], ["nodo_interno", "bool"]].forEach(([k, tp]) => d[k] = leer(k, tp));
-  cambiarEstilo("equipos", leer("estilo_equipos")); cambiarEstilo("act", leer("estilo_act"));
+  cambiarEstilo("equipos", leer("estilo_equipos"));
   await api("/api/ajustes", d); toast(t("comun.guardado"));
   if (d.idioma !== LANG) cambiarIdioma(d.idioma);
 }
