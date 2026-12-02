@@ -26,7 +26,7 @@ async function cambiarIdioma(l) { await cargarIdioma(l); api("/api/ajustes", {id
 const MENU = [["panel", "🔥"], ["cola", "📋"], ["bibliotecas", "📚"], ["perfiles", "🎛️"], ["nodos", "🖥️"], ["plugins", "🧩"], ["ajustes", "⚙️"]];
 function pintarMenu() {
   const pend = EST ? EST.nodos.filter(n => n.estado === "pendiente").length : 0;
-  $("#menu").innerHTML = MENU.map(([k, ic]) => `<a href="#${k}" class="${VISTA === k ? "activo" : ""}">${ic} ${t("menu." + k)}${k === "nodos" && pend ? `<span class="n">${pend}</span>` : ""}</a>`).join("");
+  $("#menu").innerHTML = MENU.map(([k, ic]) => `<a href="#${k}" class="${VISTA === k ? "activo" : ""}">${ic} <span class="txt">${t("menu." + k)}</span>${k === "nodos" && pend ? `<span class="n">${pend}</span>` : ""}</a>`).join("");
 }
 function ir(v, forzar) { v = v || "panel"; if (!VISTAS[v]) v = "panel"; if (VISTA === v && !forzar && $("#vista").dataset.v === v) return;
   VISTA = v; $("#vista").dataset.v = v; $("#titulo").textContent = t("menu." + v); pintarMenu(); VISTAS[v](); }
@@ -37,6 +37,9 @@ async function entrar(e) { e.preventDefault();
   const r = await fetch("/api/login", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({clave: $("#clave").value})});
   if (r.ok) { $("#login").classList.add("oculto"); arrancar(); } else $("#login-error").textContent = t("login.mal"); return false; }
 
+function tema(x) { x = x || (localStorage.forjarrTema === "claro" ? "oscuro" : "claro"); localStorage.forjarrTema = x;
+  document.documentElement.dataset.tema = x; const b = $("#btn-tema"); if (b) b.textContent = x === "claro" ? "🌙" : "☀️"; }
+tema(localStorage.forjarrTema || (matchMedia("(prefers-color-scheme: light)").matches ? "claro" : "oscuro"));
 async function arrancar() {
   const s = await (await fetch("/api/sesion")).json();
   await cargarIdioma(localStorage.forjarrLang || s.idioma || "es");
