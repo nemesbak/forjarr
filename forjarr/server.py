@@ -365,7 +365,12 @@ def cambiar(fid, parte, n, d):
 
 def vigilar():
     """Nodos sin latido -> lo suyo a la cola. Plugins «ocupado» -> freno. Resumen diario."""
-    avisado = set()
+    # Los que ya llevaban tiempo apagados al arrancar no se vuelven a anunciar en cada reinicio
+    try:
+        cad0 = int(ajuste("caduca_nodo") or 180)
+        avisado = {r["id"] for r in db().execute("SELECT id, visto FROM nodos").fetchall() if time.time() - (r["visto"] or 0) > cad0}
+    except Exception:
+        avisado = set()
     while True:
         try:
             c = db()
