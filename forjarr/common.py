@@ -20,6 +20,18 @@ if ES_WINDOWS:          # la consola de Windows (cp1252) revienta con «→», e
         except (AttributeError, ValueError):
             pass
 
+    # Todo en segundo plano: en Windows cada ffmpeg/ffprobe/nvidia-smi abriría su propia ventana de consola.
+    # Se añade CREATE_NO_WINDOW a cualquier proceso que lance Forjarr (también subprocess.run, que usa Popen).
+    import subprocess as _sp
+    _NO_VENTANA = 0x08000000
+    _popen_init = _sp.Popen.__init__
+
+    def _popen_sin_ventana(self, *a, **kw):
+        kw["creationflags"] = kw.get("creationflags", 0) | _NO_VENTANA
+        return _popen_init(self, *a, **kw)
+
+    _sp.Popen.__init__ = _popen_sin_ventana
+
 VIDEO_EXT = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".m2ts", ".wmv", ".mpg", ".mpeg", ".webm", ".flv"}
 
 _dic = {}

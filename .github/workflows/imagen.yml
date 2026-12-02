@@ -13,6 +13,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Docker Hub es opcional: se usa solo si existe el secreto DOCKERHUB_TOKEN en el repositorio
+      DOCKERHUB: ${{ secrets.DOCKERHUB_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -21,10 +24,17 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - if: env.DOCKERHUB == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: nemesbak
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/forjarr
+          images: |
+            ghcr.io/${{ github.repository_owner }}/forjarr
+            name=docker.io/nemesbak/forjarr,enable=${{ env.DOCKERHUB == 'true' }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
