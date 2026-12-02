@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>forjarr</Name>
+  <Repository>nemesbak/forjarr:latest</Repository>
+  <Registry>https://hub.docker.com/r/nemesbak/forjarr</Registry>
+  <Network>host</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/nemesbak/forjarr/issues</Support>
+  <Project>https://github.com/nemesbak/forjarr</Project>
+  <Overview>Forjarr: forja distribuida para tu biblioteca. Convierte a HEVC/AV1 con NVIDIA, AMD, Intel o CPU, comprueba la calidad con VMAF antes de cambiar nada y reparte el trabajo entre varios equipos que se encuentran solos en tu red. Plugins para Sonarr/Radarr, Emby/Jellyfin/Plex, Telegram y Discord. Gratis y libre (GPL-3).&#xD;
+&#xD;
+Distributed media forge: converts your library to HEVC/AV1 with NVIDIA, AMD, Intel or CPU, checks quality with VMAF before replacing anything, and spreads work across machines that find each other on your LAN. Free and open source.&#xD;
+&#xD;
+NVIDIA: add --runtime=nvidia (Extra Parameters) and install the Nvidia Driver plugin. Intel/AMD: pass /dev/dri.</Overview>
+  <Category>MediaApp:Video Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8108]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/web/logo.png</Icon>
+  <ExtraParams>--runtime=nvidia</ExtraParams>
+  <Config Name="Modo / Mode" Target="FORJARR_MODE" Default="server" Mode="" Description="server = cerebro + interfaz (y convierte también). node = solo trabajador." Type="Variable" Display="always" Required="true" Mask="false">server</Config>
+  <Config Name="Puerto web / Web port" Target="FORJARR_PORT" Default="8108" Mode="" Description="Puerto de la interfaz (red host)." Type="Variable" Display="always" Required="true" Mask="false">8108</Config>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/forjarr" Mode="rw" Description="Base de datos y ajustes." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/forjarr</Config>
+  <Config Name="Biblioteca / Media" Target="/mnt/user" Default="/mnt/user" Mode="rw,slave" Description="Tus series y pelis. Usa la MISMA ruta que Sonarr/Radarr ven, o ajusta el mapa en el plugin." Type="Path" Display="always" Required="true" Mask="false">/mnt/user</Config>
+  <Config Name="Temporal / Temp" Target="/tmp/forjarr" Default="/tmp/forjarr" Mode="rw" Description="Solo para nodos que descargan del servidor. Ojo: en /tmp es RAM." Type="Path" Display="advanced" Required="false" Mask="false">/tmp/forjarr</Config>
+  <Config Name="NVIDIA GPU" Target="NVIDIA_VISIBLE_DEVICES" Default="all" Mode="" Description="all, o el UUID de la tarjeta." Type="Variable" Display="advanced" Required="false" Mask="false">all</Config>
+  <Config Name="Intel/AMD /dev/dri" Target="/dev/dri" Default="/dev/dri" Mode="" Description="Para QSV/VAAPI. Bórralo si no tienes." Type="Device" Display="advanced" Required="false" Mask="false">/dev/dri</Config>
+  <Config Name="Servidor (solo nodos) / Server (nodes only)" Target="FORJARR_SERVER" Default="" Mode="" Description="Vacío = buscarlo solo en la red local." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Idioma / Language" Target="FORJARR_LANG" Default="es" Mode="" Description="es | en" Type="Variable" Display="advanced" Required="false" Mask="false">es</Config>
+  <Config Name="TZ" Target="TZ" Default="Europe/Madrid" Mode="" Description="Zona horaria (horarios y resumen diario)." Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Madrid</Config>
+</Container>

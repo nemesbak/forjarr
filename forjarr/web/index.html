@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forjarr</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login" class="oculto">
+  <form class="caja-login" onsubmit="return entrar(event)">
+    <img src="logo.svg" alt="" width="96" height="96">
+    <h1>Forjarr</h1>
+    <input type="password" id="clave" autocomplete="current-password" data-ph="login.clave">
+    <button class="btn ascua" data-t="login.entrar">Entrar</button>
+    <p id="login-error" class="error"></p>
+  </form>
+</div>
+<div id="app" class="oculto">
+  <aside>
+    <a class="marca" href="#panel"><img src="logo.svg" alt="" width="40" height="40"><span>Forjarr</span></a>
+    <nav id="menu"></nav>
+    <div class="pie-menu"><span id="version"></span></div>
+  </aside>
+  <main>
+    <header>
+      <h2 id="titulo"></h2>
+      <div class="acciones-cab">
+        <span id="freno" class="chip aviso oculto"></span>
+        <button id="btn-pausa" class="btn" onclick="pausar()"></button>
+        <select id="idioma" onchange="cambiarIdioma(this.value)"><option value="es">ES</option><option value="en">EN</option></select>
+      </div>
+    </header>
+    <section id="vista"></section>
+  </main>
+</div>
+<div id="modal" class="oculto"><div class="modal-caja"><div id="modal-cuerpo"></div></div></div>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

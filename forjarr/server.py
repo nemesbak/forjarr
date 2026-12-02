@@ -1,0 +1,817 @@
+"""Servidor de Forjarr: bibliotecas, cola, nodos, plugins, interfaz web y API."""
+import hashlib
+import http.cookies
+import json
+import mimetypes
+import os
+import re
+import secrets
+import shutil
+import threading
+import time
+import traceback
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import discovery, encoders, plugins
+from .common import HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, gb, log, t
+from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
+
+_lock = threading.Lock()
+vivos = {}            # fid -> progreso en tiempo real
+estado_srv = {"freno": None, "escaneando": {}}
+sesiones = {}
+PARTE = ".forjarr-{fid}.part"
+
+
+def L():
+    return ajuste("idioma") or "es"
+
+
+# ───────────────────────── eventos y plugins ─────────────────────────
+def plugin_cfg(pid, mods=None):
+    mods = mods or plugins.cargar()
+    m = mods.get(pid)
+    if not m:
+        return False, {}
+    r = db().execute("SELECT activo, opts FROM plugins WHERE id=?", (pid,)).fetchone()
+    opts = plugins.opciones_por_defecto(m)
+    if r:
+        opts.update(json.loads(r["opts"] or "{}"))
+    activo = bool(r["activo"]) if r else m.PLUGIN.get("tipo") == "filtro" and pid in ("filtro_hdr",)
+    return activo, opts
+
+
+def activos(gancho):
+    mods = plugins.cargar()
+    for pid, m in mods.items():
+        if gancho in m.PLUGIN["ganchos"]:
+            ok, opts = plugin_cfg(pid, mods)
+            if ok:
+                yield m, opts
+
+
+def evento(tipo, texto, nodo="", datos=None):
+    db().execute("INSERT INTO eventos(fecha,nodo,tipo,texto) VALUES(?,?,?,?)", (ahora(), nodo, tipo, texto[:800]))
+    log(f"[{tipo}] {nodo} {texto}")
+
+    def avisar():
+        for m, opts in activos("aviso"):
+            plugins.llamar(m, "aviso", tipo, texto, datos or {}, opts)
+    threading.Thread(target=avisar, daemon=True).start()
+
+
+# ───────────────────────── escaneo ─────────────────────────
+def decidir(bib, ruta, inf, prf):
+    if not inf.get("codec"):
+        return "error", "sin vídeo"
+    if inf["codec"] == prf["codec"]:
+        return "ignorado", t("motivo.ya_esta", L(), codec=prf["codec"].upper())
+    for pid in json.loads(bib["filtros"] or "[]"):
+        mods = plugins.cargar()
+        m = mods.get(pid)
+        if not m or "filtro" not in m.PLUGIN["ganchos"]:
+            continue
+        _, opts = plugin_cfg(pid, mods)
+        motivo = plugins.llamar(m, "filtro", ruta, inf, opts)
+        if motivo:
+            return "ignorado", motivo
+    return "pendiente", None
+
+
+def escanear(bid):
+    c = db()
+    bib = c.execute("SELECT * FROM bibliotecas WHERE id=?", (bid,)).fetchone()
+    if not bib or estado_srv["escaneando"].get(bid):
+        return
+    prf = perfil(bib["perfil"]) or dict(PERFILES[0])
+    estado_srv["escaneando"][bid] = {"vistos": 0, "nuevos": 0}
+    c.execute("UPDATE bibliotecas SET escaneando=1 WHERE id=?", (bid,))
+    try:
+        conocidos = {r["ruta"]: (r["mtime"], r["size"], r["estado"]) for r in
+                     c.execute("SELECT ruta, mtime, size, estado FROM archivos WHERE biblioteca=?", (bid,))}
+        vistos = set()
+        nuevos = 0
+        for raiz, dirs, fichs in os.walk(bib["ruta"]):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            for f in fichs:
+                if os.path.splitext(f)[1].lower() not in VIDEO_EXT or f.startswith(".forjarr-"):
+                    continue
+                ruta = os.path.join(raiz, f)
+                vistos.add(ruta)
+                estado_srv["escaneando"][bid]["vistos"] = len(vistos)
+                try:
+                    st = os.stat(ruta)
+                except OSError:
+                    continue
+                k = conocidos.get(ruta)
+                if k and abs((k[0] or 0) - st.st_mtime) < 2 and (k[2] == "hecho" or k[1] == st.st_size):
+                    continue
+                if k and k[2] in ("en_curso", "cambiando"):
+                    continue
+                try:
+                    p = encoders.probe(ruta)
+                    inf = encoders.resumen(p, st.st_size)
+                    inf["size"] = st.st_size
+                    est, motivo = decidir(bib, ruta, inf, prf)
+                except Exception as e:
+                    inf, est, motivo = {}, "error", str(e)[:300]
+                c.execute("""INSERT INTO archivos(biblioteca,ruta,size,mtime,codec,ancho,alto,dur,kbps,info,estado,motivo,fecha)
+                             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ruta) DO UPDATE SET biblioteca=excluded.biblioteca,
+                             size=excluded.size, mtime=excluded.mtime, codec=excluded.codec, ancho=excluded.ancho, alto=excluded.alto,
+                             dur=excluded.dur, kbps=excluded.kbps, info=excluded.info, estado=excluded.estado, motivo=excluded.motivo,
+                             intentos=0, solo_cpu=0, nuevo=NULL, vmaf=NULL""",
+                          (bid, ruta, st.st_size, st.st_mtime, inf.get("codec"), inf.get("width"), inf.get("height"),
+                           inf.get("dur"), inf.get("kbps"), json.dumps(inf), est, motivo, ahora()))
+                nuevos += 1
+                estado_srv["escaneando"][bid]["nuevos"] = nuevos
+        for ruta, (_, _, est) in conocidos.items():
+            if ruta not in vistos and est in ("pendiente", "ignorado", "error", "saltado"):
+                c.execute("DELETE FROM archivos WHERE ruta=?", (ruta,))
+        c.execute("UPDATE bibliotecas SET escaneada=? WHERE id=?", (ahora(), bid))
+        if nuevos:
+            evento("escaneo", t("ev.escaneo", L(), nombre=bib["nombre"], n=len(vistos), nuevos=nuevos))
+    except Exception as e:
+        traceback.print_exc()
+        evento("error", f"escaneo {bib['nombre']}: {e}")
+    finally:
+        estado_srv["escaneando"].pop(bid, None)
+        c.execute("UPDATE bibliotecas SET escaneando=0 WHERE id=?", (bid,))
+
+
+def reconsiderar(bid):
+    """Tras cambiar perfil o filtros: lo ignorado/pendiente se vuelve a decidir sin volver a pasar ffprobe."""
+    c = db()
+    bib = c.execute("SELECT * FROM bibliotecas WHERE id=?", (bid,)).fetchone()
+    prf = perfil(bib["perfil"]) or dict(PERFILES[0])
+    for r in c.execute("SELECT id, ruta, info FROM archivos WHERE biblioteca=? AND estado IN ('pendiente','ignorado')", (bid,)).fetchall():
+        inf = json.loads(r["info"] or "{}")
+        est, motivo = decidir(bib, r["ruta"], inf, prf)
+        c.execute("UPDATE archivos SET estado=?, motivo=? WHERE id=?", (est, motivo, r["id"]))
+
+
+def bucle_escaneo():
+    while True:
+        try:
+            for b in db().execute("SELECT id, cada_min, escaneada FROM bibliotecas WHERE activa=1").fetchall():
+                ult = time.mktime(time.strptime(b["escaneada"], "%Y-%m-%d %H:%M:%S")) if b["escaneada"] else 0
+                if b["cada_min"] and time.time() - ult > b["cada_min"] * 60:
+                    escanear(b["id"])
+        except Exception:
+            traceback.print_exc()
+        time.sleep(60)
+
+
+# ───────────────────────── reparto ─────────────────────────
+ORDEN = {"grande": "a.size DESC", "pequeno": "a.size ASC", "ruta": "a.ruta", "antiguo": "a.fecha"}
+
+
+def nodo_cfg(n):
+    cfg = dict(NODO_CFG)
+    cfg.update(json.loads(n["cfg"] or "{}"))
+    return cfg
+
+
+def coger(n, libres):
+    """El primer archivo pendiente que este nodo puede hacer con sus huecos libres."""
+    if ajuste("pausa"):
+        return None
+    cfg = nodo_cfg(n)
+    caps = (json.loads(n["caps"] or "{}").get("codecs")) or {}
+    permitidos = set(cfg.get("motores") or encoders.ENGINES)
+    bibs = set(cfg.get("bibliotecas") or [])
+    c = db()
+    perfiles = {}
+    filas = c.execute(f"""SELECT a.id, a.ruta, a.size, a.dur, a.info, a.solo_cpu, a.biblioteca, b.perfil FROM archivos a
+                          JOIN bibliotecas b ON b.id=a.biblioteca WHERE a.estado='pendiente' AND b.activa=1
+                          ORDER BY a.prioridad DESC, b.prioridad DESC, {ORDEN.get(ajuste('orden'), 'a.size DESC')} LIMIT 300""").fetchall()
+    for f in filas:
+        if bibs and f["biblioteca"] not in bibs:
+            continue
+        prf = perfiles.get(f["perfil"]) or perfil(f["perfil"]) or dict(PERFILES[0])
+        perfiles[f["perfil"]] = prf
+        for motor in prf["motores"]:
+            if motor not in permitidos or motor not in caps.get(prf["codec"], []):
+                continue
+            if f["solo_cpu"] and motor != "cpu":
+                continue
+            if libres.get("gpu" if motor in encoders.GPU_ENGINES else "cpu", 0) < 1:
+                continue
+            c.execute("BEGIN IMMEDIATE")
+            ok = c.execute("UPDATE archivos SET estado='en_curso', motor=?, nodo=?, inicio=? WHERE id=? AND estado='pendiente'",
+                           (motor, n["id"], ahora(), f["id"])).rowcount
+            c.execute("COMMIT")
+            if not ok:
+                break
+            with _lock:
+                vivos[f["id"]] = {"fid": f["id"], "fichero": os.path.basename(f["ruta"]), "size": f["size"], "motor": motor,
+                                  "nodo": n["id"], "nombre_nodo": n["nombre"], "pct": 0, "fps": 0, "pausado": "",
+                                  "fase": "empezando", "desde": time.time(), "t": time.time()}
+            return {"fid": f["id"], "ruta": f["ruta"], "size": f["size"], "dur": f["dur"], "motor": motor, "codec": prf["codec"],
+                    "perfil": prf, "parte": os.path.join(os.path.dirname(f["ruta"]), PARTE.format(fid=f["id"]))}
+    return None
+
+
+def marcar(fid, estado, **kw):
+    campos = "".join(f", {k}=?" for k in kw)
+    db().execute(f"UPDATE archivos SET estado=?, fecha=?{campos} WHERE id=?", (estado, ahora(), *kw.values(), int(fid)))
+    with _lock:
+        vivos.pop(int(fid), None)
+
+
+def latido(n, d):
+    c = db()
+    c.execute("UPDATE nodos SET visto=?, caps=COALESCE(?, caps) WHERE id=?",
+              (time.time(), json.dumps(d["caps"]) if d.get("caps") else None, n["id"]))
+    dice = {int(x["fid"]) for x in d.get("trabajos") or []}
+    for r in c.execute("""SELECT id FROM archivos WHERE estado='en_curso' AND nodo=? AND inicio < ?""",
+                       (n["id"], time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 120)))).fetchall():
+        if r["id"] not in dice:
+            marcar(r["id"], "pendiente", nodo=None)
+    cancelar = []
+    for x in d.get("trabajos") or []:
+        fid = int(x["fid"])
+        f = c.execute("SELECT estado, nodo, ruta, size, motor FROM archivos WHERE id=?", (fid,)).fetchone()
+        if not f or f["estado"] not in ("en_curso",) or f["nodo"] != n["id"]:
+            cancelar.append(fid)
+            continue
+        with _lock:
+            v = vivos.setdefault(fid, {"fid": fid, "fichero": os.path.basename(f["ruta"]), "size": f["size"], "motor": f["motor"],
+                                       "nodo": n["id"], "nombre_nodo": n["nombre"], "desde": time.time() - (x.get("seg") or 0)})
+            v.update({k: x[k] for k in ("pct", "fps", "pausado", "fase") if k in x}, t=time.time())
+    with _lock:
+        for fid in [k for k, v in vivos.items() if v["nodo"] == n["id"] and k not in dice and time.time() - v["desde"] > 60]:
+            vivos.pop(fid, None)
+    return {"ok": True, "pausa": bool(ajuste("pausa")), "freno": estado_srv["freno"], "cfg": nodo_cfg(n), "cancelar": cancelar}
+
+
+def resultado(n, d):
+    fid, est = int(d["fid"]), d["estado"]
+    f = db().execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
+    if not f:
+        return {"ok": False}
+    nombre = os.path.basename(f["ruta"])
+    motivo = (d.get("motivo") or "")[:500]
+    parte = os.path.join(os.path.dirname(f["ruta"]), PARTE.format(fid=fid))
+    if est == "entregado":
+        if not os.path.isfile(parte) or (d.get("nuevo") and os.path.getsize(parte) != int(d["nuevo"])):
+            marcar(fid, "pendiente", motivo="entrega incompleta", nodo=None)
+            return {"ok": False, "error": "entrega incompleta"}
+        marcar(fid, "cambiando")
+        threading.Thread(target=cambiar, args=(fid, parte, n, d), daemon=True).start()
+    elif est == "saltado":
+        marcar(fid, "saltado", nuevo=d.get("nuevo"), seg=d.get("seg"), vmaf=d.get("vmaf"), motivo=motivo)
+        evento("saltado", f"↩️ {nombre}: {motivo}", n["nombre"], {"ruta": f["ruta"]})
+    elif est == "solo_cpu":
+        marcar(fid, "pendiente", solo_cpu=1, motivo=motivo, nodo=None)
+        evento("info", "🔁 " + t("ev.a_cpu", L(), nombre=nombre, motivo=motivo[:100]), n["nombre"])
+    elif est == "devolver":
+        marcar(fid, "pendiente", nodo=None, motivo=motivo or None)
+    else:
+        i = (f["intentos"] or 0) + 1
+        final = i >= int(ajuste("max_intentos") or 2) or not os.path.exists(f["ruta"])
+        marcar(fid, "error" if final else "pendiente", intentos=i, motivo=motivo, nodo=None)
+        evento("error", f"❌ {nombre}: {motivo[:300]}", n["nombre"], {"ruta": f["ruta"]})
+    return {"ok": True}
+
+
+def cambiar(fid, parte, n, d):
+    """Pone el archivo nuevo en lugar del original: permisos del original, plugins antes/después, original a la papelera
+    o borrado. Si algo falla antes de tocar el original, el original queda intacto y el archivo vuelve a la cola."""
+    f = db().execute("SELECT a.*, b.perfil, b.nombre AS bib FROM archivos a JOIN bibliotecas b ON b.id=a.biblioteca WHERE a.id=?",
+                     (fid,)).fetchone()
+    viejo = f["ruta"]
+    prf = perfil(f["perfil"]) or dict(PERFILES[0])
+    nuevo = os.path.join(os.path.dirname(viejo), encoders.nombre_nuevo(os.path.basename(viejo), prf["codec"],
+                                                                         prf.get("contenedor") or "mkv", prf.get("etiqueta")))
+    ctx = {"viejo": viejo, "nuevo": nuevo, "info": json.loads(f["info"] or "{}"), "biblioteca": f["bib"], "datos": {}}
+    try:
+        if nuevo != viejo and os.path.exists(nuevo):
+            raise RuntimeError(f"ya existe {os.path.basename(nuevo)}")
+        if not os.path.exists(viejo):
+            raise RuntimeError("el original ya no está")
+        for m, opts in activos("antes_de_cambiar"):
+            plugins.llamar(m, "antes_de_cambiar", ctx, opts)
+        st = os.stat(viejo)
+        os.chmod(parte, st.st_mode & 0o7777)
+        try:
+            os.chown(parte, st.st_uid, st.st_gid)
+        except (AttributeError, OSError):
+            pass
+        os.utime(parte, None)
+    except Exception as e:
+        try:
+            os.remove(parte)
+        except OSError:
+            pass
+        marcar(fid, "pendiente" if "ya no está" not in str(e) else "error", motivo=f"cambiar: {e}"[:300], nodo=None)
+        evento("error", f"❌ {os.path.basename(viejo)}: {e}", n["nombre"])
+        return
+    papelera = ajuste("papelera") if ajuste("original") == "papelera" else ""
+    if papelera:
+        destino = os.path.join(papelera, time.strftime("%Y%m%d"), os.path.relpath(viejo, "/").lstrip("./"))
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        shutil.move(viejo, destino)
+        os.replace(parte, nuevo)
+    elif nuevo == viejo:
+        os.replace(parte, nuevo)            # atómico: en ningún momento falta el archivo
+    else:
+        os.replace(parte, nuevo)
+        os.remove(viejo)
+    tam = os.path.getsize(nuevo)
+    db().execute("""UPDATE archivos SET ruta=?, original=?, estado='hecho', fecha=?, nuevo=?, vmaf=?, seg=?, codec=?, mtime=?,
+                    motivo=NULL WHERE id=?""", (nuevo, viejo, ahora(), tam, d.get("vmaf"), d.get("seg"), prf["codec"],
+                                                os.path.getmtime(nuevo), fid))
+    with _lock:
+        vivos.pop(fid, None)
+    q = f" · VMAF {d['vmaf']:.1f}" if d.get("vmaf") else ""
+    evento("hecho", f"✅ {os.path.basename(nuevo)}: {gb(f['size'])} → {gb(tam)} ({tam / max(f['size'], 1):.0%}){q} · "
+           f"{f['motor']} · {int(d.get('seg') or 0) // 60} min", n["nombre"],
+           {"ruta": nuevo, "original": viejo, "antes": f["size"], "despues": tam, "vmaf": d.get("vmaf")})
+    for m, opts in activos("despues_de_cambiar"):
+        plugins.llamar(m, "despues_de_cambiar", ctx, opts)
+
+
+def vigilar():
+    """Nodos sin latido -> lo suyo a la cola. Plugins «ocupado» -> freno. Resumen diario."""
+    avisado = set()
+    while True:
+        try:
+            c = db()
+            cad = int(ajuste("caduca_nodo") or 180)
+            for n in c.execute("SELECT * FROM nodos WHERE estado='aceptado'").fetchall():
+                if time.time() - (n["visto"] or 0) > cad:
+                    filas = c.execute("SELECT id FROM archivos WHERE estado='en_curso' AND nodo=?", (n["id"],)).fetchall()
+                    for r in filas:
+                        marcar(r["id"], "pendiente", nodo=None)
+                    if n["id"] not in avisado and n["visto"]:
+                        evento("nodo", "🔌 " + t("ev.desconectado", L(), nombre=n["nombre"], n=len(filas)), n["nombre"])
+                    avisado.add(n["id"])
+                elif n["id"] in avisado:
+                    avisado.discard(n["id"])
+                    evento("nodo", "🟢 " + t("ev.conectado", L(), nombre=n["nombre"]), n["nombre"])
+            freno = None
+            for m, opts in activos("ocupado"):
+                freno = plugins.llamar(m, "ocupado", opts)
+                if freno:
+                    break
+            if freno != estado_srv["freno"]:
+                evento("info", ("⏸️ " + freno) if freno else "▶️ " + t("ev.sin_freno", L()))
+            estado_srv["freno"] = freno
+            hoy = time.strftime("%Y-%m-%d")
+            if time.localtime().tm_hour >= int(ajuste("resumen_hora") or 9) and ajuste("resumen_dia") != hoy:
+                poner("resumen_dia", hoy)
+                evento("resumen", "<b>🔥 Forjarr</b>\n" + "\n".join(resumen_txt()))
+            c.execute("DELETE FROM eventos WHERE fecha < ?", (time.strftime("%Y-%m-%d", time.localtime(time.time() - 30 * 86400)),))
+        except Exception:
+            traceback.print_exc()
+        time.sleep(30)
+
+
+# ───────────────────────── estado ─────────────────────────
+def totales():
+    c = db()
+    por = {r["estado"]: dict(r) for r in c.execute(
+        "SELECT estado, COUNT(*) n, SUM(size) b, SUM(COALESCE(nuevo,0)) nb FROM archivos GROUP BY estado")}
+    g = lambda e, k="n": (por.get(e) or {}).get(k) or 0  # noqa: E731
+    h24 = c.execute("SELECT COUNT(*) n, SUM(size) b FROM archivos WHERE estado IN ('hecho','saltado') AND fecha >= ?",
+                    (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 86400)),)).fetchone()
+    faltan = g("pendiente", "b") + g("en_curso", "b")
+    return {"por_estado": {k: v["n"] for k, v in por.items()}, "ahorro": g("hecho", "b") - g("hecho", "nb"),
+            "antes": g("hecho", "b"), "despues": g("hecho", "nb"), "faltan_bytes": faltan,
+            "faltan": g("pendiente") + g("en_curso"), "ritmo_24h": h24["n"] or 0,
+            "dias": round(faltan / h24["b"], 1) if h24["b"] else None}
+
+
+def resumen_txt():
+    tt = totales()
+    pe = tt["por_estado"]
+    l = [t("res.linea1", L(), hechos=pe.get("hecho", 0), faltan=tt["faltan"], tb=f"{tt['faltan_bytes'] / 1e12:.2f}"),
+         t("res.ahorro", L(), tb=f"{tt['ahorro'] / 1e12:.2f}") + (" · " + t("res.dias", L(), dias=round(tt["dias"]))
+                                                                  if tt["dias"] else ""),
+         t("res.otros", L(), saltados=pe.get("saltado", 0), errores=pe.get("error", 0))]
+    ns = db().execute("SELECT nombre, visto FROM nodos WHERE estado='aceptado'").fetchall()
+    l.append(" · ".join(f"{n['nombre']} {'🟢' if time.time() - (n['visto'] or 0) < 180 else '⚫'}" for n in ns))
+    return l
+
+
+def nodos_lista():
+    out = []
+    for n in db().execute("SELECT * FROM nodos ORDER BY interno DESC, nombre").fetchall():
+        out.append({"id": n["id"], "nombre": n["nombre"], "estado": n["estado"], "ip": n["ip"], "version": n["version"],
+                    "interno": bool(n["interno"]), "conectado": time.time() - (n["visto"] or 0) < int(ajuste("caduca_nodo") or 180),
+                    "hace": int(time.time() - (n["visto"] or 0)), "caps": json.loads(n["caps"] or "{}"), "cfg": nodo_cfg(n)})
+    return out
+
+
+def estado():
+    c = db()
+    dias = [dict(r) for r in c.execute("""SELECT substr(fecha,1,10) dia, COUNT(*) n, SUM(size) antes, SUM(nuevo) despues
+        FROM archivos WHERE estado='hecho' AND fecha >= ? GROUP BY dia ORDER BY dia""",
+                                         (time.strftime("%Y-%m-%d", time.localtime(time.time() - 13 * 86400)),))]
+    por_motor = [dict(r) for r in c.execute("""SELECT motor, COUNT(*) n, SUM(size) antes, SUM(nuevo) despues, AVG(vmaf) vmaf
+        FROM archivos WHERE estado='hecho' GROUP BY motor""")]
+    ev = [dict(r) for r in c.execute("SELECT fecha, nodo, tipo, texto FROM eventos ORDER BY id DESC LIMIT 50")]
+    with _lock:
+        trab = [dict(v, seg=int(time.time() - v["desde"])) for v in sorted(vivos.values(), key=lambda x: x["desde"])]
+    return {"ahora": ahora(), "version": VERSION, "totales": totales(), "trabajos": trab, "nodos": nodos_lista(), "dias": dias,
+            "por_motor": por_motor, "eventos": ev, "pausa": bool(ajuste("pausa")), "freno": estado_srv["freno"],
+            "escaneando": {str(k): v for k, v in estado_srv["escaneando"].items()}}
+
+
+# ───────────────────────── nodos: alta ─────────────────────────
+def hola(d, ip):
+    nid = re.sub(r"[^A-Za-z0-9_-]", "", str(d.get("id") or ""))[:64]
+    if not nid:
+        return {"error": "id"}
+    c = db()
+    n = c.execute("SELECT * FROM nodos WHERE id=?", (nid,)).fetchone()
+    nombre = str(d.get("nombre") or nid)[:40]
+    if not n:
+        est = "aceptado" if ajuste("auto_aceptar") else "pendiente"
+        c.execute("INSERT INTO nodos(id,nombre,token,estado,caps,cfg,visto,ip,version) VALUES(?,?,?,?,?,?,?,?,?)",
+                  (nid, nombre, secrets.token_hex(24), est, json.dumps(d.get("caps") or {}), json.dumps(NODO_CFG), time.time(), ip,
+                   d.get("version")))
+        evento("nodo", "🆕 " + t("ev.nodo_nuevo" if est == "pendiente" else "ev.nodo_aceptado", L(), nombre=nombre, ip=ip), nombre)
+        n = c.execute("SELECT * FROM nodos WHERE id=?", (nid,)).fetchone()
+    else:
+        c.execute("UPDATE nodos SET ip=?, version=?, caps=?, visto=? WHERE id=?",
+                  (ip, d.get("version"), json.dumps(d.get("caps") or json.loads(n["caps"] or "{}")), time.time(), nid))
+    if n["estado"] == "aceptado":
+        return {"estado": "aceptado", "token": n["token"], "nombre": n["nombre"]}
+    return {"estado": n["estado"]}
+
+
+def nodo_interno():
+    """El servidor se apunta a sí mismo como nodo (si el ajuste lo permite)."""
+    from . import node
+    nid = "interno"
+    c = db()
+    if not c.execute("SELECT 1 FROM nodos WHERE id=?", (nid,)).fetchone():
+        cfg = dict(NODO_CFG)
+        c.execute("INSERT INTO nodos(id,nombre,token,estado,caps,cfg,visto,ip,version,interno) VALUES(?,?,?,?,?,?,?,?,?,1)",
+                  (nid, ajuste("nombre") or "Forjarr", secrets.token_hex(24), "aceptado", "{}", json.dumps(cfg), time.time(),
+                   "127.0.0.1", VERSION))
+    tok = c.execute("SELECT token FROM nodos WHERE id=?", (nid,)).fetchone()[0]
+    node.Nodo(f"http://127.0.0.1:{HTTP_PORT}", nid=nid, token=tok, nombre=ajuste("nombre") or "Forjarr", interno=True).arrancar()
+
+
+# ───────────────────────── HTTP ─────────────────────────
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "Forjarr"
+
+    def log_message(self, *a):
+        pass
+
+    def _json(self, v, code=200):
+        b = json.dumps(v, ensure_ascii=False, default=str).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def _cuerpo(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+
+    def _ip(self):
+        return self.client_address[0]
+
+    def _sesion_ok(self):
+        if not ajuste("clave"):
+            return True
+        if self.headers.get("X-Api-Key") and self.headers.get("X-Api-Key") == ajuste("api_key"):
+            return True
+        ck = http.cookies.SimpleCookie(self.headers.get("Cookie") or "")
+        s = ck.get("forjarr")
+        return bool(s and sesiones.get(s.value, 0) > time.time())
+
+    def _nodo(self):
+        nid, tok = self.headers.get("X-Forjarr-Nodo"), self.headers.get("X-Forjarr-Token")
+        if not nid or not tok:
+            return None
+        n = db().execute("SELECT * FROM nodos WHERE id=? AND estado='aceptado'", (nid,)).fetchone()
+        return n if n and secrets.compare_digest(n["token"], tok) else None
+
+    def _estatico(self, ruta):
+        if ruta in ("", "/"):
+            ruta = "/index.html"
+        if ruta.startswith("/i18n/"):
+            f = os.path.join(I18N, os.path.basename(ruta))
+        else:
+            f = os.path.normpath(os.path.join(WEB, ruta.lstrip("/")))
+            if not f.startswith(os.path.normpath(WEB)):
+                return self._json({"error": "no"}, 404)
+        if not os.path.isfile(f):
+            f = os.path.join(WEB, "index.html")
+        b = open(f, "rb").read()
+        self.send_response(200)
+        self.send_header("Content-Type", (mimetypes.guess_type(f)[0] or "application/octet-stream") +
+                         ("; charset=utf-8" if f.endswith((".html", ".js", ".css", ".json", ".svg")) else ""))
+        self.send_header("Content-Length", str(len(b)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(b)
+
+    # ── GET
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        p = u.path
+        try:
+            if p.startswith("/api/nodo/fuente/"):
+                n = self._nodo()
+                if not n:
+                    return self._json({"error": "token"}, 401)
+                return self._fuente(int(p.rsplit("/", 1)[1]))
+            if not p.startswith("/api/"):
+                return self._estatico(p)
+            if p == "/api/sesion":
+                return self._json({"ok": self._sesion_ok(), "clave": bool(ajuste("clave")), "idioma": L(), "version": VERSION})
+            if not self._sesion_ok():
+                return self._json({"error": "login"}, 401)
+            if p == "/api/estado":
+                return self._json(estado())
+            if p == "/api/cola":
+                return self._json(self._cola(q))
+            if p == "/api/bibliotecas":
+                return self._json([dict(r) | {"filtros": json.loads(r["filtros"] or "[]"), "cuenta": self._cuenta(r["id"])}
+                                   for r in db().execute("SELECT * FROM bibliotecas ORDER BY nombre")])
+            if p == "/api/perfiles":
+                return self._json([perfil(r["id"]) for r in db().execute("SELECT id FROM perfiles ORDER BY id")])
+            if p == "/api/nodos":
+                return self._json(nodos_lista())
+            if p == "/api/plugins":
+                return self._json(self._plugins())
+            if p == "/api/ajustes":
+                a = ajustes()
+                a["clave"] = "********" if a.get("clave") else ""
+                return self._json(a)
+            if p == "/api/explorar":
+                return self._json(self._explorar(q.get("ruta") or "/"))
+            if p == "/api/resumen":
+                return self._json({"lineas": resumen_txt()})
+            if p == "/api/archivo":
+                r = db().execute("SELECT * FROM archivos WHERE id=?", (int(q["id"]),)).fetchone()
+                return self._json(dict(r) | {"info": json.loads(r["info"] or "{}")} if r else {})
+            return self._json({"error": "no existe"}, 404)
+        except Exception as e:
+            traceback.print_exc()
+            return self._json({"error": str(e)[:300]}, 500)
+
+    def _cuenta(self, bid):
+        return {r["estado"]: r["n"] for r in db().execute(
+            "SELECT estado, COUNT(*) n FROM archivos WHERE biblioteca=? GROUP BY estado", (bid,))}
+
+    def _cola(self, q):
+        est = q.get("estado") or "pendiente"
+        txt = q.get("q") or ""
+        pag = int(q.get("pag") or 0)
+        orden = "a.fecha DESC" if est in ("hecho", "saltado", "error", "ignorado") else \
+            f"a.prioridad DESC, b.prioridad DESC, {ORDEN.get(ajuste('orden'), 'a.size DESC')}"
+        w, args = ["a.estado=?"], [est]
+        if est == "todos":
+            w, args = [], []
+        if txt:
+            w.append("a.ruta LIKE ?")
+            args.append(f"%{txt}%")
+        if q.get("biblioteca"):
+            w.append("a.biblioteca=?")
+            args.append(int(q["biblioteca"]))
+        wh = ("WHERE " + " AND ".join(w)) if w else ""
+        c = db()
+        total = c.execute(f"SELECT COUNT(*) FROM archivos a {wh}", args).fetchone()[0]
+        filas = [dict(r) for r in c.execute(f"""SELECT a.id, a.ruta, a.size, a.codec, a.ancho, a.alto, a.kbps, a.dur, a.estado,
+            a.motivo, a.motor, a.nodo, a.fecha, a.nuevo, a.vmaf, a.seg, a.prioridad, a.original, b.nombre AS bib
+            FROM archivos a LEFT JOIN bibliotecas b ON b.id=a.biblioteca {wh} ORDER BY {orden} LIMIT 100 OFFSET ?""",
+                                              args + [pag * 100])]
+        return {"total": total, "filas": filas}
+
+    def _plugins(self):
+        mods = plugins.cargar()
+        out = []
+        for pid, m in mods.items():
+            activo, opts = plugin_cfg(pid, mods)
+            for o in m.PLUGIN.get("opciones", []):
+                if o.get("tipo") == "clave" and opts.get(o["k"]):
+                    opts[o["k"]] = "********"
+            out.append({k: v for k, v in m.PLUGIN.items()} | {"activo": activo, "opts": opts})
+        return sorted(out, key=lambda x: (["filtro", "integracion", "freno", "aviso"].index(x.get("tipo", "aviso"))
+                                          if x.get("tipo") in ("filtro", "integracion", "freno", "aviso") else 9, x["id"]))
+
+    def _explorar(self, ruta):
+        ruta = os.path.normpath(ruta)
+        try:
+            dirs = sorted(d for d in os.listdir(ruta) if os.path.isdir(os.path.join(ruta, d)) and not d.startswith("."))
+        except OSError:
+            dirs = []
+        return {"ruta": ruta, "padre": os.path.dirname(ruta), "dirs": dirs[:500]}
+
+    def _fuente(self, fid):
+        """Descarga del original para nodos que no ven la biblioteca (admite Range para reanudar)."""
+        f = db().execute("SELECT ruta FROM archivos WHERE id=?", (fid,)).fetchone()
+        if not f or not os.path.isfile(f["ruta"]):
+            return self._json({"error": "no está"}, 404)
+        tam = os.path.getsize(f["ruta"])
+        ini = 0
+        rg = re.match(r"bytes=(\d+)-", self.headers.get("Range") or "")
+        if rg:
+            ini = int(rg.group(1))
+        self.send_response(206 if ini else 200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(tam - ini))
+        if ini:
+            self.send_header("Content-Range", f"bytes {ini}-{tam - 1}/{tam}")
+        self.end_headers()
+        with open(f["ruta"], "rb") as fh:
+            fh.seek(ini)
+            while True:
+                b = fh.read(4 << 20)
+                if not b:
+                    break
+                self.wfile.write(b)
+
+    # ── PUT (entrega del archivo convertido por HTTP)
+    def do_PUT(self):
+        p = urllib.parse.urlparse(self.path).path
+        n = self._nodo()
+        if not n or not p.startswith("/api/nodo/entregar/"):
+            return self._json({"error": "token"}, 401)
+        fid = int(p.rsplit("/", 1)[1])
+        f = db().execute("SELECT ruta, estado, nodo FROM archivos WHERE id=?", (fid,)).fetchone()
+        if not f or f["estado"] != "en_curso" or f["nodo"] != n["id"]:
+            return self._json({"error": "no es tuyo"}, 409)
+        parte = os.path.join(os.path.dirname(f["ruta"]), PARTE.format(fid=fid))
+        falta = int(self.headers.get("Content-Length") or 0)
+        h = hashlib.sha256()
+        with open(parte, "wb") as out:
+            while falta > 0:
+                b = self.rfile.read(min(4 << 20, falta))
+                if not b:
+                    break
+                out.write(b)
+                h.update(b)
+                falta -= len(b)
+        if falta:
+            os.remove(parte)
+            return self._json({"error": "cortado"}, 400)
+        return self._json({"ok": True, "sha256": h.hexdigest()})
+
+    # ── POST
+    def do_POST(self):
+        p = urllib.parse.urlparse(self.path).path
+        try:
+            d = self._cuerpo()
+            if p == "/api/nodo/hola":
+                return self._json(hola(d, self._ip()))
+            if p.startswith("/api/nodo/"):
+                n = self._nodo()
+                if not n:
+                    return self._json({"error": "token"}, 401)
+                if p == "/api/nodo/pedir":
+                    return self._json({"trabajo": coger(n, d.get("libres") or {})})
+                if p == "/api/nodo/latido":
+                    return self._json(latido(n, d))
+                if p == "/api/nodo/resultado":
+                    return self._json(resultado(n, d))
+                return self._json({"error": "no existe"}, 404)
+            if p == "/api/login":
+                if ajuste("clave") and secrets.compare_digest(hashlib.sha256(str(d.get("clave")).encode()).hexdigest(), ajuste("clave")):
+                    s = secrets.token_hex(24)
+                    sesiones[s] = time.time() + 30 * 86400
+                    b = b'{"ok":true}'
+                    self.send_response(200)
+                    self.send_header("Set-Cookie", f"forjarr={s}; Path=/; Max-Age={30 * 86400}; HttpOnly; SameSite=Lax")
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(b)))
+                    self.end_headers()
+                    self.wfile.write(b)
+                    return
+                time.sleep(1)
+                return self._json({"ok": False}, 401)
+            if not self._sesion_ok():
+                return self._json({"error": "login"}, 401)
+            return self._json(self._post_ui(p, d))
+        except Exception as e:
+            traceback.print_exc()
+            return self._json({"error": str(e)[:300]}, 500)
+
+    def _post_ui(self, p, d):
+        c = db()
+        if p == "/api/pausa":
+            poner("pausa", bool(d.get("pausa")))
+            evento("info", ("⏸️ " if d.get("pausa") else "▶️ ") + t("ev.pausa" if d.get("pausa") else "ev.reanudar", L()))
+            return {"ok": True}
+        if p == "/api/bibliotecas":
+            campos = (d.get("nombre") or os.path.basename(d["ruta"].rstrip("/")) or d["ruta"], d["ruta"], int(d.get("perfil") or 1),
+                      int(bool(d.get("activa", True))), int(d.get("cada_min") or 360), json.dumps(d.get("filtros") or []),
+                      int(d.get("prioridad") or 0))
+            if not os.path.isdir(d["ruta"]):
+                return {"error": t("err.ruta", L())}
+            if d.get("id"):
+                c.execute("UPDATE bibliotecas SET nombre=?, ruta=?, perfil=?, activa=?, cada_min=?, filtros=?, prioridad=? WHERE id=?",
+                          campos + (int(d["id"]),))
+                bid = int(d["id"])
+                threading.Thread(target=reconsiderar, args=(bid,), daemon=True).start()
+            else:
+                bid = c.execute("INSERT INTO bibliotecas(nombre,ruta,perfil,activa,cada_min,filtros,prioridad) VALUES(?,?,?,?,?,?,?)",
+                                campos).lastrowid
+                threading.Thread(target=escanear, args=(bid,), daemon=True).start()
+            return {"ok": True, "id": bid}
+        m = re.match(r"/api/bibliotecas/(\d+)/(escanear|borrar)", p)
+        if m:
+            bid = int(m.group(1))
+            if m.group(2) == "escanear":
+                threading.Thread(target=escanear, args=(bid,), daemon=True).start()
+            else:
+                c.execute("DELETE FROM archivos WHERE biblioteca=? AND estado NOT IN ('en_curso','cambiando')", (bid,))
+                c.execute("DELETE FROM bibliotecas WHERE id=?", (bid,))
+            return {"ok": True}
+        if p == "/api/perfiles":
+            datos = {k: v for k, v in d.items() if k != "id"}
+            if d.get("id"):
+                c.execute("UPDATE perfiles SET datos=? WHERE id=?", (json.dumps(datos, ensure_ascii=False), int(d["id"])))
+                for b in c.execute("SELECT id FROM bibliotecas WHERE perfil=?", (int(d["id"]),)).fetchall():
+                    threading.Thread(target=reconsiderar, args=(b["id"],), daemon=True).start()
+                return {"ok": True, "id": int(d["id"])}
+            return {"ok": True, "id": c.execute("INSERT INTO perfiles(datos) VALUES(?)", (json.dumps(datos, ensure_ascii=False),)).lastrowid}
+        m = re.match(r"/api/perfiles/(\d+)/borrar", p)
+        if m:
+            if c.execute("SELECT 1 FROM bibliotecas WHERE perfil=?", (int(m.group(1)),)).fetchone():
+                return {"error": t("err.perfil_en_uso", L())}
+            c.execute("DELETE FROM perfiles WHERE id=?", (int(m.group(1)),))
+            return {"ok": True}
+        m = re.match(r"/api/nodos/([A-Za-z0-9_-]+)", p)
+        if m:
+            nid = m.group(1)
+            acc = d.get("accion")
+            if acc == "aceptar":
+                c.execute("UPDATE nodos SET estado='aceptado' WHERE id=?", (nid,))
+            elif acc == "rechazar":
+                c.execute("UPDATE nodos SET estado='rechazado' WHERE id=?", (nid,))
+            elif acc == "borrar":
+                c.execute("UPDATE archivos SET estado='pendiente', nodo=NULL WHERE nodo=? AND estado='en_curso'", (nid,))
+                c.execute("DELETE FROM nodos WHERE id=? AND interno=0", (nid,))
+            if "cfg" in d:
+                cfg = dict(NODO_CFG)
+                cfg.update(d["cfg"])
+                c.execute("UPDATE nodos SET cfg=? WHERE id=?", (json.dumps(cfg, ensure_ascii=False), nid))
+            if d.get("nombre"):
+                c.execute("UPDATE nodos SET nombre=? WHERE id=?", (str(d["nombre"])[:40], nid))
+            return {"ok": True}
+        m = re.match(r"/api/plugins/([A-Za-z0-9_]+)", p)
+        if m:
+            pid = m.group(1)
+            _, previas = plugin_cfg(pid)
+            opts = d.get("opts") or {}
+            for k, v in list(opts.items()):
+                if v == "********":
+                    opts[k] = previas.get(k)
+            c.execute("INSERT OR REPLACE INTO plugins VALUES(?,?,?)", (pid, int(bool(d.get("activo"))), json.dumps(opts, ensure_ascii=False)))
+            return {"ok": True}
+        if p == "/api/plugins/probar":
+            return {"ok": True}
+        if p == "/api/ajustes":
+            for k, v in d.items():
+                if k == "clave":
+                    if v == "********":
+                        continue
+                    v = hashlib.sha256(v.encode()).hexdigest() if v else ""
+                if k in ("pausa", "api_key", "resumen_dia"):
+                    continue
+                poner(k, v)
+            return {"ok": True}
+        if p == "/api/cola/accion":
+            ids = [int(x) for x in d.get("ids") or []]
+            acc = d.get("accion")
+            for fid in ids:
+                if acc == "reintentar":
+                    c.execute("UPDATE archivos SET estado='pendiente', intentos=0, solo_cpu=0, motivo=NULL WHERE id=? AND estado IN "
+                              "('error','saltado','ignorado')", (fid,))
+                elif acc == "priorizar":
+                    c.execute("UPDATE archivos SET prioridad=prioridad+10 WHERE id=?", (fid,))
+                elif acc == "ignorar":
+                    c.execute("UPDATE archivos SET estado='ignorado', motivo=? WHERE id=? AND estado='pendiente'",
+                              (t("motivo.a_mano", L()), fid))
+                elif acc == "solo_cpu":
+                    c.execute("UPDATE archivos SET solo_cpu=1 WHERE id=?", (fid,))
+            return {"ok": True, "n": len(ids)}
+        return {"error": "no existe"}
+
+
+def main():
+    preparar()
+    os.environ["FORJARR_LANG"] = L()
+    log(f"Forjarr {VERSION} — servidor en :{HTTP_PORT}")
+    discovery.anunciar(lambda: ajuste("nombre") or "Forjarr")
+    for f in (bucle_escaneo, vigilar):
+        threading.Thread(target=f, daemon=True, name=f.__name__).start()
+    srv = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), H)
+    srv.daemon_threads = True
+    if ajuste("nodo_interno"):
+        threading.Timer(2, nodo_interno).start()
+    evento("info", f"🔥 Forjarr {VERSION}")
+    srv.serve_forever()

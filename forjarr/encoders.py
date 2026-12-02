@@ -1,0 +1,296 @@
+"""Motores de codificación: qué hay en esta máquina, cómo se llama a ffmpeg y cómo se comprueba el resultado.
+
+Motores (engine): nvenc (NVIDIA), amf (AMD), qsv (Intel Quick Sync), vaapi (Intel/AMD en Linux), cpu (x265 / SVT-AV1 / x264).
+Los de GPU ocupan «hueco de GPU» en el nodo y cpu ocupa «hueco de CPU».
+"""
+import json
+import os
+import platform
+import re
+import subprocess
+import tempfile
+
+from .common import ES_WINDOWS, ffmpeg_bin
+
+CODECS = ("hevc", "av1", "h264")
+ENGINES = ("nvenc", "amf", "qsv", "vaapi", "cpu")
+GPU_ENGINES = ("nvenc", "amf", "qsv", "vaapi")
+
+ENCODER = {
+    ("hevc", "nvenc"): "hevc_nvenc", ("hevc", "amf"): "hevc_amf", ("hevc", "qsv"): "hevc_qsv",
+    ("hevc", "vaapi"): "hevc_vaapi", ("hevc", "cpu"): "libx265",
+    ("av1", "nvenc"): "av1_nvenc", ("av1", "amf"): "av1_amf", ("av1", "qsv"): "av1_qsv",
+    ("av1", "vaapi"): "av1_vaapi", ("av1", "cpu"): "libsvtav1",
+    ("h264", "nvenc"): "h264_nvenc", ("h264", "amf"): "h264_amf", ("h264", "qsv"): "h264_qsv",
+    ("h264", "vaapi"): "h264_vaapi", ("h264", "cpu"): "libx264",
+}
+
+# Calidad por defecto (calibrada en una biblioteca real 1080p con VMAF: ver docs/calidad.md).
+# nvenc = CQ, amf = QP (I; P y B +2/+4), qsv = global_quality, vaapi = QP, cpu = CRF.
+CALIDAD = {
+    "hevc": {"nvenc": 28, "amf": 23, "qsv": 24, "vaapi": 24, "cpu": 21},
+    "av1": {"nvenc": 32, "amf": 30, "qsv": 28, "vaapi": 30, "cpu": 30},
+    "h264": {"nvenc": 23, "amf": 20, "qsv": 22, "vaapi": 22, "cpu": 20},
+}
+PRESET_CPU = {"hevc": "medium", "av1": "6", "h264": "medium"}
+
+VAAPI_DEV = os.environ.get("FORJARR_VAAPI_DEVICE", "/dev/dri/renderD128")
+
+
+def run(cmd, timeout=None, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, **kw)
+
+
+# ───────────────────────── detección ─────────────────────────
+def _hw_in(engine):
+    if engine == "nvenc":
+        return ["-hwaccel", "cuda"]
+    if engine == "amf" and ES_WINDOWS:
+        return ["-hwaccel", "d3d11va"]
+    if engine == "vaapi":
+        return ["-vaapi_device", VAAPI_DEV]
+    return []
+
+
+def _prueba(codec, engine, bits10):
+    enc = ENCODER[(codec, engine)]
+    vf = []
+    if engine == "vaapi":
+        vf = ["-vf", ("format=p010," if bits10 else "format=nv12,") + "hwupload"]
+    elif bits10:
+        vf = ["-vf", "format=p010le" if engine != "cpu" else "format=yuv420p10le"]
+    cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error"] + (["-vaapi_device", VAAPI_DEV] if engine == "vaapi" else []) + [
+        "-f", "lavfi", "-i", "testsrc2=s=640x360:d=0.5:r=24"] + vf + ["-c:v", enc, "-f", "null", "-"]
+    try:
+        return run(cmd, timeout=60).returncode == 0
+    except Exception:
+        return False
+
+
+def gpus():
+    out = []
+    try:
+        r = run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], timeout=10)
+        out += [l.strip() for l in r.stdout.splitlines() if l.strip()]
+    except Exception:
+        pass
+    if ES_WINDOWS:
+        try:
+            r = run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController).Name"], timeout=20)
+            out += [l.strip() for l in r.stdout.splitlines() if l.strip() and l.strip() not in out]
+        except Exception:
+            pass
+    elif os.path.exists(VAAPI_DEV):
+        out.append(f"VAAPI {VAAPI_DEV}")
+    return out
+
+
+def detectar():
+    """Prueba de verdad cada codificador (medio segundo de vídeo sintético) y devuelve lo que funciona."""
+    caps = {}
+    try:
+        encs = run([ffmpeg_bin(), "-hide_banner", "-encoders"], timeout=30).stdout
+        filtros = run([ffmpeg_bin(), "-hide_banner", "-filters"], timeout=30).stdout
+        ver = (run([ffmpeg_bin(), "-version"], timeout=30).stdout.splitlines() or ["?"])[0]
+    except Exception as e:
+        return {"error": f"ffmpeg: {e}", "codecs": {}}
+    for codec in CODECS:
+        caps[codec] = []
+        for eng in ENGINES:
+            enc = ENCODER[(codec, eng)]
+            if re.search(rf"\s{enc}\s", encs) and (_prueba(codec, eng, codec != "h264") or _prueba(codec, eng, False)):
+                caps[codec].append(eng)
+    return {"codecs": caps, "vmaf": "libvmaf" in filtros, "ffmpeg": ver[:80], "gpus": gpus(),
+            "cpus": os.cpu_count(), "so": f"{platform.system()} {platform.release()}"}
+
+
+# ───────────────────────── análisis ─────────────────────────
+def probe(f):
+    r = run([ffmpeg_bin("ffprobe"), "-v", "error", "-show_streams", "-show_format", "-of", "json", f], timeout=300)
+    if r.returncode:
+        raise RuntimeError("ffprobe: " + r.stderr[-300:])
+    return json.loads(r.stdout)
+
+
+def resumen(p, size=None):
+    """Lo que importa de un ffprobe para decidir y para la cola."""
+    v = next((s for s in p.get("streams", []) if s.get("codec_type") == "video"
+              and not (s.get("disposition") or {}).get("attached_pic")), {})
+    dur = float((p.get("format") or {}).get("duration") or v.get("duration") or 0)
+    size = size or int((p.get("format") or {}).get("size") or 0)
+    sides = json.dumps(v.get("side_data_list") or [])
+    return {
+        "codec": v.get("codec_name"), "width": v.get("width"), "height": v.get("height"),
+        "pix": v.get("pix_fmt"), "dur": dur, "kbps": int(size * 8 / dur / 1000) if dur else 0,
+        "hdr": v.get("color_transfer") in ("smpte2084", "arib-std-b67"),
+        "dv": "DOVI" in sides.upper() or "dolby" in sides.lower(),
+        "audios": sum(1 for s in p.get("streams", []) if s.get("codec_type") == "audio"),
+        "subs": sum(1 for s in p.get("streams", []) if s.get("codec_type") == "subtitle"),
+    }
+
+
+def paquetes(f):
+    r = run([ffmpeg_bin("ffprobe"), "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
+             "stream=nb_read_packets", "-of", "csv=p=0", f], timeout=3600)
+    try:
+        return int(r.stdout.strip().split(",")[0])
+    except ValueError:
+        return -1
+
+
+# ───────────────────────── comando ─────────────────────────
+def video_args(codec, engine, perfil, src_info):
+    """Parámetros de vídeo para un motor. perfil: dict con bits10, calidad{engine:n}, preset_cpu, max_alto."""
+    enc = ENCODER[(codec, engine)]
+    q = (perfil.get("calidad") or {}).get(engine, CALIDAD[codec][engine])
+    bits10 = bool(perfil.get("bits10", True)) and codec != "h264"
+    filtros = []
+    alto = int(perfil.get("max_alto") or 0)
+    if alto and (src_info.get("height") or 0) > alto:
+        filtros.append(f"scale=-2:{alto}")
+    a = []
+    if engine == "nvenc":
+        filtros.append("format=p010le" if bits10 else "format=yuv420p")
+        a = ["-c:v", enc, "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", str(q), "-b:v", "0", "-bf", "3",
+             "-spatial-aq", "1"]
+        if codec == "hevc":
+            a += ["-b_ref_mode", "middle", "-profile:v", "main10" if bits10 else "main"]
+    elif engine == "amf":
+        filtros.append("format=p010le" if bits10 else "format=nv12")
+        a = ["-c:v", enc, "-quality", "quality", "-rc", "cqp", "-qp_i", str(q), "-qp_p", str(q + 2)]
+        if codec != "av1":
+            a += ["-qp_b", str(q + 4)]
+        if codec == "hevc":
+            a += ["-profile:v", "main10" if bits10 else "main"]
+    elif engine == "qsv":
+        filtros.append("format=p010le" if bits10 else "format=nv12")
+        a = ["-c:v", enc, "-preset", "slower", "-global_quality", str(q), "-look_ahead_depth", "40"]
+        if codec == "hevc":
+            a += ["-profile:v", "main10" if bits10 else "main"]
+    elif engine == "vaapi":
+        filtros += ["format=p010" if bits10 else "format=nv12", "hwupload"]
+        a = ["-c:v", enc, "-rc_mode", "CQP", "-qp", str(q)]
+        if codec == "hevc":
+            a += ["-profile:v", "main10" if bits10 else "main"]
+    else:
+        preset = (perfil.get("preset_cpu") or {}).get(codec) or PRESET_CPU[codec]
+        if codec == "hevc":
+            a = ["-c:v", enc, "-preset", preset, "-crf", str(q), "-x265-params", "log-level=error"]
+        elif codec == "av1":
+            a = ["-c:v", enc, "-preset", str(preset), "-crf", str(q), "-svtav1-params", "tune=0"]
+        else:
+            a = ["-c:v", enc, "-preset", preset, "-crf", str(q)]
+        filtros.append("format=yuv420p10le" if bits10 else "format=yuv420p")
+    # HDR10: se conservan los datos de color de origen
+    if src_info.get("hdr"):
+        a += ["-color_primaries", "bt2020", "-color_trc", src_info.get("trc") or "smpte2084", "-colorspace", "bt2020nc"]
+    return (["-vf", ",".join(filtros)] if filtros else []), a
+
+
+def comando(src, out, p, codec, engine, perfil, progreso):
+    """ffmpeg completo: vídeo recodificado; audio, subtítulos copiables, adjuntos y capítulos tal cual."""
+    info = resumen(p)
+    vs = next((s for s in p["streams"] if s.get("codec_type") == "video"), {})
+    info["trc"] = vs.get("color_transfer")
+    vf, va = video_args(codec, engine, perfil, info)
+    mp4 = (perfil.get("contenedor") or "mkv") == "mp4"
+    smap, sargs, n = [], [], 0
+    for s in [x for x in p["streams"] if x.get("codec_type") == "subtitle"]:
+        c = s.get("codec_name")
+        if c in (None, "", "unknown", "none"):
+            continue                      # una pista «unknown» rompe la conversión entera
+        if mp4 and c not in ("mov_text", "subrip", "ass", "ssa", "webvtt"):
+            continue                      # PGS/VobSub no caben en MP4
+        smap += ["-map", f"0:{s['index']}"]
+        if mp4:
+            sargs += [f"-c:s:{n}", "mov_text"]
+        elif c == "mov_text":
+            sargs += [f"-c:s:{n}", "srt"]
+        n += 1
+    audio = perfil.get("audio") or "copiar"
+    if audio == "aac":
+        aa = ["-c:a", "aac", "-b:a", "192k"]
+    elif audio == "opus":
+        aa = ["-c:a", "libopus", "-b:a", "160k"]
+    else:
+        aa = ["-c:a", "copy"]
+    vind = vs.get("index", 0)
+    cmd = [ffmpeg_bin(), "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-nostats", "-progress", progreso]
+    cmd += _hw_in(engine)
+    cmd += ["-i", src, "-map", f"0:{vind}", "-map", "0:a?"] + smap
+    if not mp4:
+        cmd += ["-map", "0:t?"]
+    cmd += ["-map_chapters", "0", "-map_metadata", "0", "-fps_mode", "passthrough", "-max_muxing_queue_size", "4096"]
+    cmd += vf + va + aa + (["-c:s", "copy"] if not mp4 else []) + sargs
+    if not mp4:
+        cmd += ["-c:t", "copy"]
+    else:
+        cmd += ["-movflags", "+faststart"]
+        if codec == "hevc":
+            cmd += ["-tag:v", "hvc1"]
+    cmd.append(out)
+    return cmd, n
+
+
+def leer_progreso(fich):
+    """(segundos de salida, fps, fotogramas). Ojo: con subtítulos PGS el out_time de ffmpeg se queda congelado;
+    por eso también se devuelve el número de fotogramas."""
+    try:
+        with open(fich, errors="replace") as f:
+            l = f.read().splitlines()[-14:]
+    except OSError:
+        return 0.0, 0.0, 0
+    d = dict(x.split("=", 1) for x in l if "=" in x)
+    try:
+        ot = d.get("out_time_us", "0")
+        return (int(ot) / 1e6 if ot.lstrip("-").isdigit() else 0.0), float(d.get("fps", 0) or 0), int(d.get("frame", 0) or 0)
+    except ValueError:
+        return 0.0, 0.0, 0
+
+
+def fotogramas_estimados(p, dur):
+    v = next((s for s in p.get("streams", []) if s.get("codec_type") == "video"), {})
+    try:
+        n = int(v.get("nb_frames") or 0)
+        if n:
+            return n
+        a, b = (v.get("avg_frame_rate") or v.get("r_frame_rate") or "0/1").split("/")
+        return int(float(a) / float(b) * dur) if float(b) else 0
+    except (ValueError, ZeroDivisionError):
+        return 0
+
+
+def vmaf(src, out, dur, ancho, alto, trozos=3, seg=20, hilos=4):
+    """VMAF en varios trozos repartidos (20/50/80 %), 1 de cada 3 fotogramas; la nota es la del PEOR trozo.
+    (El mínimo por fotograma no sirve: los fundidos a negro dan 0.)"""
+    notas = []
+    posiciones = [0.2, 0.5, 0.8][:trozos] if trozos <= 3 else [i / (trozos + 1) for i in range(1, trozos + 1)]
+    for pos in posiciones:
+        ss = str(max(0.0, dur * pos))
+        r = run([ffmpeg_bin(), "-hide_banner", "-ss", ss, "-t", str(seg), "-i", out, "-ss", ss, "-t", str(seg), "-i", src,
+                 "-lavfi", f"[0:v]scale={ancho}:{alto}:flags=bicubic,format=yuv420p[d];[1:v]format=yuv420p[r];"
+                           f"[d][r]libvmaf=n_subsample=3:n_threads={hilos}", "-f", "null", "-"], timeout=3600)
+        for l in r.stderr.splitlines():
+            if "VMAF score" in l:
+                try:
+                    notas.append(float(l.split(":")[-1]))
+                except ValueError:
+                    pass
+    return min(notas) if notas else None
+
+
+def nombre_nuevo(nombre, codec, contenedor="mkv", etiqueta=False):
+    """«Serie S01E01 x264-GRP.mkv» -> «Serie S01E01 h265-GRP.mkv»."""
+    base = os.path.splitext(nombre)[0]
+    tok = {"hevc": "h265", "av1": "AV1", "h264": "h264"}[codec]
+    nuevo = re.sub(r"(?i)(?<![a-z0-9])(x\.?264|h\.?264|avc|x\.?265|h\.?265|hevc|xvid|divx|av1|vc-?1|mpeg-?2)(?![a-z0-9])",
+                   tok, base, count=1)
+    if nuevo == base and etiqueta:
+        nuevo = f"{base} [{tok}]"
+    return f"{nuevo}.{contenedor}"
+
+
+def tmpdir():
+    d = os.environ.get("FORJARR_TMP") or os.path.join(tempfile.gettempdir(), "forjarr")
+    os.makedirs(d, exist_ok=True)
+    return d

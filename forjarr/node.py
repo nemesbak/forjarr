@@ -1,0 +1,497 @@
+"""Nodo de Forjarr: busca el servidor en la red, se presenta, pide trabajo, convierte, comprueba y entrega.
+
+Funciona en Docker (Linux) y en Windows (python -m forjarr node). Sin dependencias; psutil es opcional (en Windows permite
+congelar la CPU sin perder lo hecho).
+"""
+import http.client
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import threading
+import time
+import traceback
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+from . import discovery, encoders
+from .common import ES_WINDOWS, VERSION, config_dir, log
+
+try:
+    import psutil
+except ImportError:
+    psutil = None
+
+LATIDO = 10
+
+
+class Rechazado(Exception):
+    pass
+
+
+def _estado_fich():
+    return os.path.join(config_dir(), "nodo.json")
+
+
+def _leer_estado():
+    try:
+        with open(_estado_fich(), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _guardar_estado(d):
+    with open(_estado_fich(), "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=2, ensure_ascii=False)
+
+
+def en_horario(h):
+    """«01:00-08:00, 14:00-16:00»; vacío = siempre. Admite tramos que cruzan medianoche (22:00-06:00)."""
+    h = (h or "").strip()
+    if not h:
+        return True
+    ahora = time.localtime()
+    m = ahora.tm_hour * 60 + ahora.tm_min
+    for tramo in h.split(","):
+        r = re.match(r"\s*(\d{1,2}):?(\d{2})?\s*-\s*(\d{1,2}):?(\d{2})?", tramo)
+        if not r:
+            continue
+        a = int(r.group(1)) * 60 + int(r.group(2) or 0)
+        b = int(r.group(3)) * 60 + int(r.group(4) or 0)
+        if (a <= m < b) if a < b else (m >= a or m < b):
+            return True
+    return False
+
+
+def procesos_activos(nombres):
+    """¿Está abierto alguno de estos programas? (p. ej. un juego)."""
+    nombres = {n.strip().lower() for n in nombres or [] if n.strip()}
+    if not nombres:
+        return None
+    try:
+        if psutil:
+            for p in psutil.process_iter(["name"]):
+                if (p.info["name"] or "").lower() in nombres:
+                    return p.info["name"]
+        elif ES_WINDOWS:
+            out = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace").stdout
+            for l in out.splitlines():
+                n = l.split(",")[0].strip('"').lower()
+                if n in nombres:
+                    return n
+        else:
+            for pid in os.listdir("/proc"):
+                if pid.isdigit():
+                    try:
+                        n = open(f"/proc/{pid}/comm").read().strip().lower()
+                        if n in nombres:
+                            return n
+                    except OSError:
+                        pass
+    except Exception:
+        pass
+    return None
+
+
+class Nodo:
+    def __init__(self, servidor=None, nid=None, token=None, nombre=None, interno=False):
+        est = {} if interno else _leer_estado()
+        self.servidor = (servidor or os.environ.get("FORJARR_SERVER") or est.get("servidor") or "").rstrip("/")
+        self.id = nid or est.get("id") or f"{socket.gethostname().lower()}-{uuid.uuid4().hex[:6]}"
+        self.id = re.sub(r"[^A-Za-z0-9_-]", "", self.id)
+        self.token = token or est.get("token")
+        self.nombre = nombre or os.environ.get("FORJARR_NODE_NAME") or est.get("nombre") or socket.gethostname()
+        self.interno = interno
+        self.caps = {}
+        self.cfg = {"huecos_gpu": 1, "huecos_cpu": 1, "motores": [], "horario": "", "pausar_si": [], "rutas": [], "ceder": True,
+                    "prioridad_baja": True, "salida_directa": True}
+        self.freno = None
+        self.pausa = False
+        self.trabajos = {}          # fid -> Trabajo
+        self._lock = threading.Lock()
+
+    # ── comunicación
+    def _guardar(self):
+        if not self.interno:
+            _guardar_estado({"id": self.id, "nombre": self.nombre, "servidor": self.servidor, "token": self.token})
+
+    def _cab(self):
+        return {"X-Forjarr-Nodo": self.id, "X-Forjarr-Token": self.token or "", "Content-Type": "application/json"}
+
+    def api(self, ruta, datos=None, timeout=60):
+        rq = urllib.request.Request(self.servidor + ruta, data=json.dumps(datos or {}).encode(), headers=self._cab(), method="POST")
+        try:
+            with urllib.request.urlopen(rq, timeout=timeout) as r:
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                raise Rechazado()
+            raise
+
+    def buscar_servidor(self):
+        while not self.servidor:
+            s = discovery.buscar()
+            if s:
+                self.servidor = s[0]["url"]
+                log(f"servidor encontrado: {s[0]['nombre']} en {self.servidor}")
+                self._guardar()
+                break
+            log("buscando un servidor Forjarr en la red local… (o define FORJARR_SERVER=http://ip:8108)")
+            time.sleep(15)
+
+    def presentarse(self):
+        avisado = False
+        while True:
+            try:
+                r = self.api("/api/nodo/hola", {"id": self.id, "nombre": self.nombre, "caps": self.caps, "version": VERSION})
+                if r.get("estado") == "aceptado":
+                    self.token = r["token"]
+                    self._guardar()
+                    log(f"aceptado por el servidor como «{r.get('nombre')}»")
+                    return
+                if r.get("estado") == "rechazado":
+                    log("el servidor ha rechazado este nodo; esperando…")
+                elif not avisado:
+                    log("esperando a que aceptes este nodo en la interfaz de Forjarr (Nodos → Aceptar)")
+                    avisado = True
+            except Exception as e:
+                log(f"no llego al servidor {self.servidor}: {e}")
+                if not self.interno and not os.environ.get("FORJARR_SERVER"):
+                    self.servidor = ""
+                    self.buscar_servidor()
+            time.sleep(10)
+
+    # ── bucles
+    def arrancar(self, bloquear=False):
+        def todo():
+            if not self.interno:
+                self.buscar_servidor()
+            log("probando codificadores…")
+            self.caps = encoders.detectar()
+            log("codificadores: " + json.dumps(self.caps.get("codecs"), ensure_ascii=False))
+            if not self.interno or not self.token:
+                self.presentarse()
+            threading.Thread(target=self.bucle_latido, daemon=True, name="latido").start()
+            self.bucle_trabajo()
+        if bloquear:
+            todo()
+        else:
+            threading.Thread(target=todo, daemon=True, name="nodo").start()
+
+    def bucle_latido(self):
+        primero = True
+        while True:
+            try:
+                with self._lock:
+                    tr = [t.vivo() for t in self.trabajos.values()]
+                r = self.api("/api/nodo/latido", {"trabajos": tr, "caps": self.caps if primero else None})
+                primero = False
+                self.cfg.update(r.get("cfg") or {})
+                self.pausa = bool(r.get("pausa"))
+                self.freno = r.get("freno")
+                for fid in r.get("cancelar") or []:
+                    t = self.trabajos.get(int(fid))
+                    if t:
+                        t.cancelar()
+            except Rechazado:
+                log("el servidor no reconoce este nodo; vuelvo a presentarme")
+                self.token = None
+                self.presentarse()
+            except Exception as e:
+                log(f"latido: {e}")
+            time.sleep(LATIDO)
+
+    def motivo_pausa(self, motor=None):
+        if self.cfg.get("ceder", True) and self.freno:
+            return self.freno
+        p = procesos_activos(self.cfg.get("pausar_si"))
+        if p:
+            return f"{p} abierto"
+        return None
+
+    def libres(self):
+        with self._lock:
+            g = sum(1 for t in self.trabajos.values() if t.motor in encoders.GPU_ENGINES)
+            c = sum(1 for t in self.trabajos.values() if t.motor == "cpu")
+        return {"gpu": max(0, int(self.cfg.get("huecos_gpu", 1)) - g), "cpu": max(0, int(self.cfg.get("huecos_cpu", 1)) - c)}
+
+    def bucle_trabajo(self):
+        caps_nodo = dict(self.caps)
+        while True:
+            try:
+                espera = 20
+                if not self.pausa and en_horario(self.cfg.get("horario")) and not self.motivo_pausa():
+                    lib = self.libres()
+                    if lib["gpu"] or lib["cpu"]:
+                        r = self.api("/api/nodo/pedir", {"libres": lib})
+                        tr = r.get("trabajo")
+                        if tr:
+                            t = Trabajo(self, tr)
+                            with self._lock:
+                                self.trabajos[t.fid] = t
+                            threading.Thread(target=t.correr, daemon=True, name=f"t{t.fid}").start()
+                            espera = 2
+                        else:
+                            espera = 60
+                time.sleep(espera)
+                if caps_nodo != self.caps:
+                    caps_nodo = dict(self.caps)
+            except Rechazado:
+                time.sleep(15)
+            except Exception as e:
+                log(f"pedir: {e}")
+                time.sleep(30)
+
+    # ── rutas
+    def local(self, ruta_srv):
+        for par in self.cfg.get("rutas") or []:
+            if len(par) == 2 and par[0] and ruta_srv.startswith(par[0].rstrip("/") + "/"):
+                r = par[1].rstrip("/\\") + ruta_srv[len(par[0].rstrip("/")):]
+                return r.replace("/", os.sep) if ES_WINDOWS else r
+        return ruta_srv
+
+
+class Cancelado(Exception):
+    pass
+
+
+class Trabajo:
+    def __init__(self, nodo, d):
+        self.n = nodo
+        self.d = d
+        self.fid = int(d["fid"])
+        self.motor = d["motor"]
+        self.pct, self.fps, self.fase, self.pausado = 0.0, 0.0, "empezando", ""
+        self.t0 = time.time()
+        self.proc = None
+        self._cancel = False
+
+    def vivo(self):
+        return {"fid": self.fid, "pct": round(self.pct, 1), "fps": round(self.fps, 1), "fase": self.fase, "pausado": self.pausado,
+                "motor": self.motor, "seg": int(time.time() - self.t0)}
+
+    def cancelar(self):
+        self._cancel = True
+        if self.proc and self.proc.poll() is None:
+            try:
+                self._seguir()
+                self.proc.kill()
+            except Exception:
+                pass
+
+    def _congelar(self):
+        if ES_WINDOWS:
+            psutil.Process(self.proc.pid).suspend()
+        else:
+            os.kill(self.proc.pid, signal.SIGSTOP)
+
+    def _seguir(self):
+        if ES_WINDOWS:
+            if psutil:
+                psutil.Process(self.proc.pid).resume()
+        else:
+            os.kill(self.proc.pid, signal.SIGCONT)
+
+    def _puede_congelar(self):
+        # en Windows, congelar AMF deja la GPU colgada: se corta y se repite luego
+        return not ES_WINDOWS or (psutil is not None and self.motor == "cpu")
+
+    def resultado(self, **kw):
+        kw["fid"] = self.fid
+        for i in range(10):
+            try:
+                return self.n.api("/api/nodo/resultado", kw, timeout=120)
+            except Exception as e:
+                log(f"resultado {self.fid}: {e}")
+                time.sleep(15 * (i + 1))
+
+    def correr(self):
+        try:
+            self._correr()
+        except Cancelado:
+            log(f"[{self.fid}] cancelado")
+        except Exception as e:
+            traceback.print_exc()
+            self.resultado(estado="fallo", motivo=f"{self.motor}: {e}"[:500])
+        finally:
+            for f in (getattr(self, "tmp_src", None), getattr(self, "tmp_out", None), getattr(self, "prog", None)):
+                if f and os.path.exists(f):
+                    try:
+                        os.remove(f)
+                    except OSError:
+                        pass
+            with self.n._lock:
+                self.n.trabajos.pop(self.fid, None)
+
+    def _descargar(self):
+        destino = os.path.join(encoders.tmpdir(), f"src-{self.fid}{os.path.splitext(self.d['ruta'])[1]}")
+        self.tmp_src = destino
+        hecho = os.path.getsize(destino) if os.path.exists(destino) else 0
+        self.fase = "descargando"
+        while hecho < self.d["size"]:
+            rq = urllib.request.Request(f"{self.n.servidor}/api/nodo/fuente/{self.fid}", headers=dict(self.n._cab(), Range=f"bytes={hecho}-"))
+            with urllib.request.urlopen(rq, timeout=120) as r, open(destino, "ab") as f:
+                while True:
+                    if self._cancel:
+                        raise Cancelado()
+                    b = r.read(4 << 20)
+                    if not b:
+                        break
+                    f.write(b)
+                    hecho += len(b)
+                    self.pct = hecho / max(self.d["size"], 1) * 100
+        return destino
+
+    def _subir(self, f):
+        self.fase = "subiendo"
+        u = urllib.parse.urlparse(self.n.servidor)
+        tam = os.path.getsize(f)
+        c = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=600)
+        c.putrequest("PUT", f"/api/nodo/entregar/{self.fid}")
+        for k, v in self.n._cab().items():
+            if k != "Content-Type":
+                c.putheader(k, v)
+        c.putheader("Content-Type", "application/octet-stream")
+        c.putheader("Content-Length", str(tam))
+        c.endheaders()
+        env = 0
+        with open(f, "rb") as fh:
+            while True:
+                b = fh.read(4 << 20)
+                if not b:
+                    break
+                c.send(b)
+                env += len(b)
+                self.pct = env / max(tam, 1) * 100
+        r = c.getresponse()
+        cuerpo = r.read()
+        if r.status != 200:
+            raise RuntimeError(f"subida: {r.status} {cuerpo[:200]!r}")
+
+    def _correr(self):
+        d, prf, motor = self.d, self.d["perfil"], self.motor
+        src = self.n.local(d["ruta"])
+        if not os.path.isfile(src):
+            src = self._descargar()
+        parte_local = self.n.local(d["parte"])
+        directo = bool(self.n.cfg.get("salida_directa", True)) and os.path.isdir(os.path.dirname(parte_local)) \
+            and os.access(os.path.dirname(parte_local), os.W_OK) and src == self.n.local(d["ruta"])
+        ext = "." + (prf.get("contenedor") or "mkv")
+        out = parte_local if directo else os.path.join(encoders.tmpdir(), f"out-{self.fid}{ext}")
+        if not directo:
+            self.tmp_out = out
+        self.prog = os.path.join(encoders.tmpdir(), f"{self.fid}.prog")
+        p = encoders.probe(src)
+        fi = encoders.resumen(p, d["size"])
+        cmd, n_subs = encoders.comando(src, out, p, d["codec"], motor, prf, self.prog)
+        # el muxer elige formato por la extensión: .part no la tiene
+        cmd.insert(-1, "-f")
+        cmd.insert(-1, "mp4" if ext == ".mp4" else "matroska")
+        baja = self.n.cfg.get("prioridad_baja", True)
+        kw = {}
+        if baja:
+            if ES_WINDOWS:
+                kw["creationflags"] = 0x00004000          # BELOW_NORMAL_PRIORITY_CLASS
+            else:
+                cmd = ["nice", "-n", "19" if motor == "cpu" else "10"] + cmd
+        log(f"[{self.fid}] {motor} → {os.path.basename(d['ruta'])}")
+        self.fase = "convirtiendo"
+        self.pct = 0
+        t_ini = time.time()
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", **kw)
+        err_buf = []
+        threading.Thread(target=lambda: err_buf.extend(self.proc.stderr.read().splitlines()[-30:]), daemon=True).start()
+        congelado, ult, quieto = False, -1, 0
+        total_fr = encoders.fotogramas_estimados(p, fi["dur"])
+        while True:
+            try:
+                self.proc.wait(timeout=10)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            if self._cancel:
+                raise Cancelado()
+            motivo = self.n.motivo_pausa(motor) or ("pausa general" if self.n.pausa else None)
+            if motivo and not congelado:
+                if self._puede_congelar():
+                    self._congelar()
+                    congelado = True
+                    self.pausado = motivo
+                else:
+                    self.proc.kill()
+                    self.proc.wait()
+                    self.resultado(estado="devolver", motivo=f"cortado: {motivo}")
+                    raise Cancelado()
+            elif not motivo and congelado:
+                self._seguir()
+                congelado = False
+                self.pausado = ""
+            seg, fps, fr = encoders.leer_progreso(self.prog)
+            self.pct = min(max(seg / max(fi["dur"], 1), fr / max(total_fr, 1)) * 100, 100)
+            self.fps = fps
+            if congelado:
+                quieto = 0
+                continue
+            tam = os.path.getsize(out) if os.path.exists(out) else 0
+            quieto = quieto + 1 if tam == ult else 0
+            ult = tam
+            if quieto >= 90:
+                self.proc.kill()
+                raise RuntimeError("ffmpeg colgado (15 min sin avanzar)")
+        time.sleep(0.3)
+        if self.proc.returncode:
+            err = " | ".join(err_buf)[-400:]
+            if os.path.exists(out):
+                os.remove(out)
+            if motor != "cpu" and prf.get("a_cpu_si_falla", True):
+                return self.resultado(estado="solo_cpu", motivo=f"{motor}: ffmpeg {err}"[:500])
+            raise RuntimeError(f"ffmpeg: {err}")
+        seg = int(time.time() - t_ini)
+        # ── comprobaciones
+        self.fase = "comprobando"
+        self.pct = 100
+        try:
+            fo = encoders.resumen(encoders.probe(out), os.path.getsize(out))
+            if abs(fo["dur"] - fi["dur"]) > 2:
+                raise RuntimeError(f"duración distinta ({fo['dur']:.0f} s vs {fi['dur']:.0f} s)")
+            if fo["audios"] != fi["audios"] or fo["subs"] != n_subs:
+                raise RuntimeError(f"pistas distintas (audio {fo['audios']}/{fi['audios']}, subs {fo['subs']}/{n_subs})")
+            pa, pb = encoders.paquetes(src), encoders.paquetes(out)
+            if pa > 0 and abs(pa - pb) > 2:
+                raise RuntimeError(f"fotogramas {pb} vs {pa}")
+        except Exception:
+            if os.path.exists(out):
+                os.remove(out)
+            raise
+        nuevo = os.path.getsize(out)
+        q = None
+        if prf.get("vmaf", True) and self.n.caps.get("vmaf"):
+            self.fase = "VMAF"
+            q = encoders.vmaf(src, out, fi["dur"], fi.get("width") or 1920, fi.get("height") or 1080,
+                              trozos=int(prf.get("vmaf_trozos") or 3), hilos=4)
+            minimo = float(prf.get("vmaf_cpu" if motor == "cpu" else "vmaf_gpu") or 0)
+            if q is not None and q < minimo:
+                os.remove(out)
+                if motor != "cpu" and prf.get("a_cpu_si_falla", True) and "cpu" in prf.get("motores", []):
+                    return self.resultado(estado="solo_cpu", motivo=f"VMAF {q:.1f} < {minimo:g}", vmaf=q, seg=seg)
+                return self.resultado(estado="saltado", motivo=f"calidad baja (VMAF {q:.1f} < {minimo:g})", vmaf=q, seg=seg,
+                                      nuevo=nuevo)
+        if nuevo > float(prf.get("max_ratio") or 0.85) * d["size"]:
+            os.remove(out)
+            return self.resultado(estado="saltado", motivo=f"no compensa ({nuevo / d['size']:.0%})", vmaf=q, seg=seg, nuevo=nuevo)
+        if not directo:
+            self._subir(out)
+        self.fase = "entregando"
+        self.resultado(estado="entregado", nuevo=nuevo, vmaf=q, seg=seg, motor=motor)
+        log(f"[{self.fid}] ✅ {d['size'] / 1e9:.2f} → {nuevo / 1e9:.2f} GB" + (f" · VMAF {q:.1f}" if q else ""))
+
+
+def main():
+    n = Nodo()
+    log(f"Forjarr {VERSION} — nodo «{n.nombre}» ({n.id})")
+    n.arrancar(bloquear=True)

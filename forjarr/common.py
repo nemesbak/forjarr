@@ -1,0 +1,89 @@
+"""Forjarr — piezas compartidas por el servidor y los nodos."""
+import json
+import os
+import re
+import sys
+import time
+
+VERSION = "0.1.0"
+AQUI = os.path.dirname(os.path.abspath(__file__))
+WEB = os.path.join(AQUI, "web")
+I18N = os.path.join(AQUI, "i18n")
+HTTP_PORT = int(os.environ.get("FORJARR_PORT", "8108"))
+DISCOVERY_PORT = int(os.environ.get("FORJARR_DISCOVERY_PORT", "8109"))
+ES_WINDOWS = sys.platform.startswith("win")
+
+if ES_WINDOWS:          # la consola de Windows (cp1252) revienta con «→», emojis, etc.
+    for _s in (sys.stdout, sys.stderr):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+VIDEO_EXT = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".m2ts", ".wmv", ".mpg", ".mpeg", ".webm", ".flv"}
+
+_dic = {}
+
+
+def idioma():
+    return (os.environ.get("FORJARR_LANG") or "es")[:2].lower()
+
+
+def t(clave, lang=None, **kw):
+    """Texto traducido (i18n/<lang>.json, clave «a.b.c»). Si falta, castellano; si falta también, la clave."""
+    lang = lang or idioma()
+    for l in (lang, "es"):
+        if l not in _dic:
+            try:
+                with open(os.path.join(I18N, f"{l}.json"), encoding="utf-8") as f:
+                    _dic[l] = json.load(f)
+            except OSError:
+                _dic[l] = {}
+        v = _dic[l].get(clave)
+        if v:
+            try:
+                return v.format(**kw)
+            except (KeyError, IndexError):
+                return v
+    return clave
+
+
+def log(*a):
+    linea = " ".join([time.strftime("%Y-%m-%d %H:%M:%S")] + [str(x) for x in a])
+    if sys.stdout is None:            # pythonw (Windows, sin ventana): al archivo
+        try:
+            f = os.path.join(config_dir(), "forjarr.log")
+            if os.path.exists(f) and os.path.getsize(f) > 5e6:
+                os.replace(f, f + ".1")
+            with open(f, "a", encoding="utf-8") as fh:
+                fh.write(linea + "\n")
+        except OSError:
+            pass
+        return
+    print(linea, flush=True)
+
+
+def gb(b):
+    return f"{(b or 0) / 1e9:.2f} GB"
+
+
+def limpio(s, n=40):
+    return re.sub(r"[^A-Za-z0-9_.-]", "", str(s or ""))[:n]
+
+
+def config_dir():
+    d = os.environ.get("FORJARR_CONFIG")
+    if not d:
+        if os.path.isdir("/config"):
+            d = "/config"
+        elif ES_WINDOWS:
+            d = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Forjarr")
+        else:
+            d = os.path.expanduser("~/.config/forjarr")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def ffmpeg_bin(nombre="ffmpeg"):
+    """FFMPEG / FFPROBE en el entorno, o el del PATH."""
+    return os.environ.get(nombre.upper()) or nombre

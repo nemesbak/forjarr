@@ -1,0 +1,87 @@
+"""Emby / Jellyfin / Plex: avisa del archivo cambiado (sin reescanear la biblioteca entera) y, si se quiere,
+congela los nodos que «ceden» mientras el servidor está convirtiendo vídeo para alguien."""
+import os
+
+from forjarr.plugins._http import pedir, q
+
+PLUGIN = {
+    "id": "servidor_multimedia", "tipo": "integracion",
+    "nombre": {"es": "Emby / Jellyfin / Plex", "en": "Emby / Jellyfin / Plex"},
+    "desc": {"es": "Avisa del archivo nuevo al servidor y cede la máquina cuando alguien está viendo algo transcodificado.",
+             "en": "Tells the server about the new file and yields while someone is watching a transcoded stream."},
+    "opciones": [
+        {"k": "emby_url", "tipo": "texto", "def": "", "label": {"es": "URL de Emby", "en": "Emby URL"}},
+        {"k": "emby_key", "tipo": "clave", "def": "", "label": {"es": "API key de Emby", "en": "Emby API key"}},
+        {"k": "jellyfin_url", "tipo": "texto", "def": "", "label": {"es": "URL de Jellyfin", "en": "Jellyfin URL"}},
+        {"k": "jellyfin_key", "tipo": "clave", "def": "", "label": {"es": "API key de Jellyfin", "en": "Jellyfin API key"}},
+        {"k": "plex_url", "tipo": "texto", "def": "", "label": {"es": "URL de Plex", "en": "Plex URL"}},
+        {"k": "plex_token", "tipo": "clave", "def": "", "label": {"es": "Token de Plex", "en": "Plex token"}},
+        {"k": "mapa", "tipo": "lista", "def": "",
+         "label": {"es": "Rutas distintas (ruta en Forjarr=ruta en el servidor)", "en": "Path mappings (Forjarr path=server path)"}},
+        {"k": "ceder", "tipo": "bool", "def": True,
+         "label": {"es": "Congelar mientras alguien ve algo transcodificado", "en": "Pause while someone watches a transcode"}},
+    ],
+}
+
+
+def _mapa(p, opts):
+    for par in str(opts.get("mapa") or "").split(","):
+        if "=" in par:
+            a, b = (x.strip().rstrip("/") for x in par.split("=", 1))
+            if p.startswith(a + "/"):
+                return b + p[len(a):]
+    return p
+
+
+def _mb(opts):
+    for n in ("emby", "jellyfin"):
+        url, key = (opts.get(f"{n}_url") or "").rstrip("/"), opts.get(f"{n}_key")
+        if url and key:
+            # Jellyfin 12 solo acepta la cabecera Authorization
+            yield n, url, {"Authorization": f'MediaBrowser Token="{key}"', "X-Emby-Token": key}
+
+
+def despues_de_cambiar(ctx, opts):
+    viejo, nuevo = _mapa(ctx["viejo"], opts), _mapa(ctx["nuevo"], opts)
+    ups = [{"Path": nuevo, "UpdateType": "Created"}]
+    if viejo != nuevo:
+        ups.append({"Path": viejo, "UpdateType": "Deleted"})
+    else:
+        ups = [{"Path": nuevo, "UpdateType": "Modified"}]
+    for n, url, cab in _mb(opts):
+        try:
+            pedir(f"{url}/Library/Media/Updated", "POST", {"Updates": ups}, cab)
+        except Exception as e:
+            print(f"servidor_multimedia {n}: {e}")
+    url, tok = (opts.get("plex_url") or "").rstrip("/"), opts.get("plex_token")
+    if url and tok:
+        h = {"X-Plex-Token": tok, "Accept": "application/json"}
+        secs = pedir(f"{url}/library/sections", cabeceras=h)["MediaContainer"].get("Directory", [])
+        carpeta = os.path.dirname(nuevo)
+        for s in secs:
+            if any(carpeta.startswith(l["path"].rstrip("/") + "/") for l in s.get("Location", [])):
+                pedir(f"{url}/library/sections/{s['key']}/refresh?path={q(carpeta)}", cabeceras=h)
+
+
+def ocupado(opts):
+    if not opts.get("ceder", True):
+        return None
+    for n, url, cab in _mb(opts):
+        try:
+            for s in pedir(f"{url}/Sessions", cabeceras=cab, timeout=8) or []:
+                ti = s.get("TranscodingInfo")
+                if s.get("NowPlayingItem") and ti and not ti.get("IsVideoDirect", True):
+                    return f"{n}: {s.get('UserName', '?')} viendo algo transcodificado"
+        except Exception:
+            pass
+    url, tok = (opts.get("plex_url") or "").rstrip("/"), opts.get("plex_token")
+    if url and tok:
+        try:
+            d = pedir(f"{url}/status/sessions", cabeceras={"X-Plex-Token": tok, "Accept": "application/json"}, timeout=8)
+            for m in (d.get("MediaContainer") or {}).get("Metadata", []):
+                ts = m.get("TranscodeSession") or {}
+                if ts.get("videoDecision") == "transcode":
+                    return f"plex: {(m.get('User') or {}).get('title', '?')} viendo algo transcodificado"
+        except Exception:
+            pass
+    return None

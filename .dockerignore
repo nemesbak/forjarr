@@ -1,0 +1,6 @@
+.git
+**/__pycache__
+windows
+docs
+unraid
+*.md
