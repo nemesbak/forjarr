@@ -306,8 +306,11 @@ def cambiar(fid, parte, n, d):
                      (fid,)).fetchone()
     viejo = f["ruta"]
     prf = perfil(f["perfil"]) or dict(PERFILES[0])
-    nuevo = os.path.join(os.path.dirname(viejo), encoders.nombre_nuevo(os.path.basename(viejo), prf["codec"],
-                                                                         prf.get("contenedor") or "mkv", prf.get("etiqueta")))
+    if prf.get("conservar_nombre"):     # mismo nombre (solo cambia la extensión si cambia el contenedor): las *arr no ven nada nuevo
+        nuevo = os.path.splitext(viejo)[0] + "." + (prf.get("contenedor") or "mkv")
+    else:
+        nuevo = os.path.join(os.path.dirname(viejo), encoders.nombre_nuevo(os.path.basename(viejo), prf["codec"],
+                                                                             prf.get("contenedor") or "mkv", prf.get("etiqueta")))
     ctx = {"viejo": viejo, "nuevo": nuevo, "info": json.loads(f["info"] or "{}"), "biblioteca": f["bib"], "datos": {}}
     try:
         if nuevo != viejo and os.path.exists(nuevo):

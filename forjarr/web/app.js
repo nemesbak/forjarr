@@ -293,6 +293,7 @@ function editarPerfil(p) {
       ${campo("bool", "a_cpu_si_falla", p.a_cpu_si_falla, t("prf.a_cpu"), {ayuda: t("prf.a_cpu_ayuda"), ancho: 1})}
       ${campo("bool", "prueba", p.prueba !== false, t("prf.prueba"), {ayuda: t("prf.prueba_ayuda"), ancho: 1})}`) +
     seccion(t("prf.sec_mas"), `${campo("texto", "preset_cpu", (p.preset_cpu || {})[p.codec] || "", t("prf.preset_cpu"), {ayuda: t("prf.preset_cpu_ayuda"), ph: "medium"})}
+      ${campo("bool", "conservar_nombre", p.conservar_nombre, t("prf.conservar_nombre"), {ayuda: t("prf.conservar_nombre_ayuda")})}
       ${campo("bool", "etiqueta", p.etiqueta, t("prf.etiqueta"), {ayuda: t("prf.etiqueta_ayuda")})}`) +
     pieModal("guardarPerfil()"));
   document.getElementById("f_codec").onchange = () => { guardarQ(); temp.calidad = {}; pintarMotores(); };
@@ -315,7 +316,7 @@ async function guardarPerfil() {
   const d = {id: temp.id || undefined, nombre: leer("nombre") || t("prf.sin_nombre"), codec, contenedor: leer("contenedor"), audio: leer("audio"), bits10: leer("bits10", "bool"),
     max_alto: leer("max_alto", "numero"), motores: PRF_MOT.filter(x => x.on).map(x => x.m), calidad: temp.calidad, vmaf: leer("vmaf", "bool"),
     vmaf_gpu: leer("vmaf_gpu", "numero"), vmaf_cpu: leer("vmaf_cpu", "numero"), vmaf_trozos: leer("vmaf_trozos", "numero"),
-    max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), prueba: leer("prueba", "bool"), etiqueta: leer("etiqueta", "bool"),
+    max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), prueba: leer("prueba", "bool"), etiqueta: leer("etiqueta", "bool"), conservar_nombre: leer("conservar_nombre", "bool"),
     preset_cpu: Object.assign({}, temp.preset_cpu || {}, leer("preset_cpu") ? {[codec]: leer("preset_cpu")} : {})};
   if (!d.motores.length) return toast(t("prf.sin_motores"), "mal");
   await api("/api/perfiles", d); cerrar(); toast(t("comun.guardado")); VISTAS.perfiles();

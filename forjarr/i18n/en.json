@@ -241,6 +241,8 @@
  "prf.calidad_qsv": "Quality",
  "prf.calidad_vaapi": "QP",
  "prf.codec": "Codec",
+ "prf.conservar_nombre": "Keep the file name",
+ "prf.conservar_nombre_ayuda": "The new file takes the original's place under the same name, like Tdarr does. Sonarr, Radarr and loose subtitles notice nothing; only the size changes. When off, «x264» or «AVC» become «h265».",
  "prf.contenedor": "Container",
  "prf.etiqueta": "Add [h265] to the name if it has no codec tag",
  "prf.etiqueta_ayuda": "If the name already says x264, it's changed to h265 anyway.",

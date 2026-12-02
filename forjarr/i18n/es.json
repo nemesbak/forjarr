@@ -241,6 +241,8 @@
  "prf.calidad_qsv": "Calidad",
  "prf.calidad_vaapi": "QP",
  "prf.codec": "Códec",
+ "prf.conservar_nombre": "Conservar el nombre del archivo",
+ "prf.conservar_nombre_ayuda": "El archivo nuevo ocupa el lugar del original con el mismo nombre, como hace Tdarr. Sonarr, Radarr y los subtítulos sueltos no notan nada; solo cambia lo que pesa. Si está apagado, «x264» o «AVC» pasan a «h265».",
  "prf.contenedor": "Contenedor",
  "prf.etiqueta": "Añadir [h265] al nombre si no lleva códec",
  "prf.etiqueta_ayuda": "Si el nombre ya dice x264, se cambia por h265 de todos modos.",
