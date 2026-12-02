@@ -435,3 +435,50 @@ async function guardarAjustes() {
 }
 
 arrancar();
+
+/* ───────────── efectos «gelatina» ─────────────
+   Al pulsar, el elemento se aplasta un poco; al soltar, rebota como un bloque de gelatina.
+   Cuando la ventana cambia de tamaño y la rejilla recoloca las tarjetas, cada una se desliza a su sitio nuevo. */
+(() => {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !Element.prototype.animate) return;
+  const SEL = ".tarjeta, .btn, #menu a, .pestanas a, .pildora, .check-fila, .kpi";
+  let pulsado = null;
+  addEventListener("pointerdown", e => {
+    const el = e.target.closest(SEL);
+    if (!el || e.button) return;
+    pulsado = el;
+    const grande = el.classList.contains("tarjeta");
+    el.animate([{transform: "scale(1)"}, {transform: grande ? "scale(.985, .97)" : "scale(.93, .88)"}],
+      {duration: 140, easing: "ease-out", fill: "forwards"});
+  }, {passive: true});
+  const soltar = () => {
+    const el = pulsado; pulsado = null;
+    if (!el) return;
+    const g = el.classList.contains("tarjeta") ? 0.35 : 1;
+    const k = (x, y) => ({transform: `scale(${1 + (x - 1) * g}, ${1 + (y - 1) * g})`});
+    el.getAnimations().forEach(a => a.cancel());
+    el.animate([k(.93, .88), k(1.06, .95), k(.97, 1.04), k(1.015, .99), k(1, 1)],
+      {duration: 560, easing: "cubic-bezier(.2,.8,.3,1)"});
+  };
+  addEventListener("pointerup", soltar, {passive: true});
+  addEventListener("pointercancel", soltar, {passive: true});
+
+  // deslizamiento al recolocarse (técnica FLIP: se recuerda dónde estaba cada tarjeta y se anima el salto)
+  const sitio = new WeakMap();
+  const medir = () => document.querySelectorAll("#vista .tarjeta").forEach(el => {
+    const r = el.getBoundingClientRect();
+    const antes = sitio.get(el);
+    sitio.set(el, {x: r.left + scrollX, y: r.top + scrollY});
+    if (!antes) return;
+    const dx = antes.x - (r.left + scrollX), dy = antes.y - (r.top + scrollY);
+    if (Math.abs(dx) < 40 && Math.abs(dy) < 40) return;      // solo cuando salta de fila o columna
+    el.animate([{transform: `translate(${dx}px, ${dy}px) scale(.96)`}, {transform: "translate(0,0) scale(1)"}],
+      {duration: 650, easing: "cubic-bezier(.34,1.45,.5,1)"});
+  });
+  let pend = 0;
+  new ResizeObserver(() => { cancelAnimationFrame(pend); pend = requestAnimationFrame(medir); }).observe(document.documentElement);
+  // al cambiar de pantalla las tarjetas son nuevas: se apuntan sin animar
+  new MutationObserver(() => requestAnimationFrame(() => document.querySelectorAll("#vista .tarjeta").forEach(el => {
+    if (!sitio.has(el)) { const r = el.getBoundingClientRect(); sitio.set(el, {x: r.left + scrollX, y: r.top + scrollY}); }
+  }))).observe(document.getElementById("vista"), {childList: true, subtree: true});
+})();

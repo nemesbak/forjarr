@@ -314,3 +314,50 @@ pre{background:var(--panel2);border-radius:12px;padding:12px 14px;overflow:auto;
 .tarjetas{align-items:start}
 .anadir .titulo-ico small{white-space:normal}
 .bib .datos{grid-template-columns:repeat(4,minmax(0,1fr))}
+
+/* ───────── v2: sello, botones flotantes, ancho completo y efectos «gelatina» ───────── */
+:root{--muelle:cubic-bezier(.34,1.56,.64,1);--sello:#c2410c}
+[data-tema="oscuro"]{--sello:#f97316}
+.contenedor{max-width:none;padding:0 clamp(16px,3vw,44px)}
+
+/* sello de la casa, estampado arriba a la izquierda */
+.sello{position:absolute;top:14px;left:clamp(10px,2vw,30px);width:118px;height:118px;z-index:15;color:var(--sello);
+  transform:rotate(-14deg);animation:estampar .7s var(--muelle) both .1s;transition:transform .35s var(--muelle)}
+.sello svg{width:100%;height:100%;overflow:visible}
+.sello .tinta{opacity:.82}
+[data-tema="oscuro"] .sello .tinta{opacity:.7}
+.sello image{filter:drop-shadow(0 2px 6px rgba(0,0,0,.25))}
+.sello:hover{transform:rotate(-6deg) scale(1.05)}
+.sello:active{transform:rotate(-10deg) scale(.92)}
+@keyframes estampar{0%{opacity:0;transform:rotate(-34deg) scale(1.9)}55%{opacity:1;transform:rotate(-12deg) scale(.9)}
+  75%{transform:rotate(-15deg) scale(1.04)}100%{transform:rotate(-14deg) scale(1)}}
+
+/* botones flotantes (sin barra) */
+.barra-sup{display:none}
+.acciones-cab.flotante{position:fixed;top:16px;right:clamp(12px,2vw,28px);z-index:30;padding:5px;gap:4px;border-radius:999px;
+  background:color-mix(in srgb,var(--panel) 80%,transparent);backdrop-filter:saturate(1.5) blur(16px);
+  border:1px solid var(--borde2);box-shadow:var(--sombra-g)}
+.acciones-cab.flotante .btn,.acciones-cab.flotante #idioma{border-color:transparent;background:transparent}
+.acciones-cab.flotante .btn:hover,.acciones-cab.flotante #idioma:hover{background:var(--hover)}
+.cab-pagina{padding:46px 0 26px 150px;min-height:150px}
+.cab-pagina h1{font-size:30px}
+#toast{top:84px}
+
+/* rejillas que se recolocan solas */
+.kpis{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.dos{grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}
+.tarjetas{grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+.rejilla,.tarjetas{gap:18px}
+
+/* gelatina: al pulsar se aplasta y al soltar rebota (lo anima app.js) */
+.tarjeta,.btn,#menu a,.pestanas a,.pildora,.check-fila{will-change:transform}
+.tarjeta{transition:box-shadow .25s,border-color .25s,transform .45s var(--muelle)}
+.tarjeta:hover{border-color:var(--borde2);box-shadow:0 10px 30px rgba(0,0,0,.18);transform:translateY(-2px)}
+@media (prefers-reduced-motion:reduce){.sello{animation:none}.tarjeta,.tarjeta:hover{transition:none;transform:none}}
+
+@media(max-width:760px){
+  .sello{width:78px;height:78px;top:10px}
+  .cab-pagina{padding:66px 0 18px 92px;min-height:112px}
+  .cab-pagina h1{font-size:23px}
+  .acciones-cab.flotante{top:10px}
+}
