@@ -5,31 +5,69 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 function t(k, v) { let s = I[k] || k; for (const x in (v || {})) s = s.replaceAll("{" + x + "}", v[x]); return s; }
 const tn = o => (o && typeof o === "object") ? (o[LANG] || o.es || o.en || "") : (o || "");
-const GB = b => (b || 0) >= 1e12 ? ((b / 1e12).toFixed(2) + " TB") : ((b || 0) / 1e9).toFixed(2) + " GB";
+const num = n => (n || 0).toLocaleString(LANG);
+const GB = b => (b || 0) >= 1e12 ? (b / 1e12).toLocaleString(LANG, {maximumFractionDigits: 2}) + " TB" : ((b || 0) / 1e9).toLocaleString(LANG, {maximumFractionDigits: 2}) + " GB";
 const pct = (a, b) => b ? Math.round(a / b * 100) + " %" : "—";
 const dur = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${m} min` : m ? `${m} min` : `${s} s`; };
+
+/* ───────────── iconos (trazos estilo Lucide) ───────────── */
+const P = {
+  panel: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  cola: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  bibliotecas: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>',
+  perfiles: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  nodos: '<rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/>',
+  plugins: '<path d="M14 4a2 2 0 1 0-4 0v2H6a2 2 0 0 0-2 2v3h2a2 2 0 1 1 0 4H4v3a2 2 0 0 0 2 2h3v-2a2 2 0 1 1 4 0v2h3a2 2 0 0 0 2-2v-4h2a2 2 0 1 0 0-4h-2V8a2 2 0 0 0-2-2h-2z"/>',
+  ajustes: '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  pausa: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  play: '<path d="M7 4.5v15l12-7.5z"/>',
+  sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+  luna: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
+  mas: '<path d="M12 5v14M5 12h14"/>',
+  editar: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
+  borrar: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  copiar: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  refrescar: '<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>',
+  ok: '<path d="M20 6 9 17l-5-5"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  estrella: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2L5.8 21 7 14.2 2 9.3l6.9-1z"/>',
+  cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
+  prohibido: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  disco: '<path d="M22 12H2M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/><path d="M6 16h.01M10 16h.01"/>',
+  hecho: '<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
+  reloj: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  llama: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  grafico: '<path d="M3 3v18h18"/><path d="M7 16v-5M12 16V7M17 16v-8"/>',
+  actividad: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  carpeta: '<path d="M6 14l1.5-2.9A2 2 0 0 1 9.2 10H20a2 2 0 0 1 1.9 2.5l-1.5 6a2 2 0 0 1-1.9 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.7.9l.8 1.2a2 2 0 0 0 1.7.9H18a2 2 0 0 1 2 2v2"/>',
+  arriba: '<path d="m18 15-6-6-6 6"/>', abajo: '<path d="m6 9 6 6 6-6"/>', izq: '<path d="m15 18-6-6 6-6"/>', der: '<path d="m9 18 6-6-6-6"/>',
+  buscar: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  terminal: '<path d="m4 17 6-6-6-6M12 19h8"/>',
+  aviso: '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z"/><path d="M12 9v4M12 17h.01"/>',
+};
+const ico = (n, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ""}</svg>`;
 
 async function api(ruta, datos) {
   const op = datos === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(datos)};
   const r = await fetch(ruta, op);
   if (r.status === 401) { mostrarLogin(); throw new Error("login"); }
   const j = await r.json();
-  if (j && j.error) { toast("⚠️ " + j.error); throw new Error(j.error); }
+  if (j && j.error) { toast(j.error, "mal"); throw new Error(j.error); }
   return j;
 }
-function toast(m) { const d = document.createElement("div"); d.textContent = m; $("#toast").appendChild(d); setTimeout(() => d.remove(), 4000); }
+function toast(m, tipo = "ok") { const d = document.createElement("div"); d.className = tipo; d.innerHTML = ico(tipo === "mal" ? "aviso" : "ok") + `<span>${esc(m)}</span>`; $("#toast").appendChild(d); setTimeout(() => d.remove(), 3500); }
 async function cargarIdioma(l) { LANG = l; localStorage.forjarrLang = l; I = await (await fetch(`/i18n/${l}.json`)).json(); document.documentElement.lang = l;
   document.querySelectorAll("[data-t]").forEach(e => e.textContent = t(e.dataset.t));
   document.querySelectorAll("[data-ph]").forEach(e => e.placeholder = t(e.dataset.ph)); }
 async function cambiarIdioma(l) { await cargarIdioma(l); api("/api/ajustes", {idioma: l}).catch(() => {}); pintarMenu(); ir(VISTA, true); }
 
-const MENU = [["panel", "🔥"], ["cola", "📋"], ["bibliotecas", "📚"], ["perfiles", "🎛️"], ["nodos", "🖥️"], ["plugins", "🧩"], ["ajustes", "⚙️"]];
+const MENU = ["panel", "cola", "bibliotecas", "perfiles", "nodos", "plugins", "ajustes"];
 function pintarMenu() {
   const pend = EST ? EST.nodos.filter(n => n.estado === "pendiente").length : 0;
-  $("#menu").innerHTML = MENU.map(([k, ic]) => `<a href="#${k}" class="${VISTA === k ? "activo" : ""}">${ic} <span class="txt">${t("menu." + k)}</span>${k === "nodos" && pend ? `<span class="n">${pend}</span>` : ""}</a>`).join("");
+  $("#menu").innerHTML = MENU.map(k => `<a href="#${k}" class="${VISTA === k ? "activo" : ""}" title="${esc(t("menu." + k))}">${ico(k)}<span class="txt">${t("menu." + k)}</span>${k === "nodos" && pend ? `<span class="n">${pend}</span>` : ""}</a>`).join("");
 }
 function ir(v, forzar) { v = v || "panel"; if (!VISTAS[v]) v = "panel"; if (VISTA === v && !forzar && $("#vista").dataset.v === v) return;
-  VISTA = v; $("#vista").dataset.v = v; $("#titulo").textContent = t("menu." + v); pintarMenu(); VISTAS[v](); }
+  VISTA = v; $("#vista").dataset.v = v; $("#titulo").textContent = t("menu." + v); $("#subtitulo").textContent = t("sub." + v);
+  pintarMenu(); window.scrollTo(0, 0); VISTAS[v](); }
 window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
 
 function mostrarLogin() { $("#app").classList.add("oculto"); $("#login").classList.remove("oculto"); }
@@ -37,118 +75,125 @@ async function entrar(e) { e.preventDefault();
   const r = await fetch("/api/login", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({clave: $("#clave").value})});
   if (r.ok) { $("#login").classList.add("oculto"); arrancar(); } else $("#login-error").textContent = t("login.mal"); return false; }
 
-function tema(x) { x = x || (localStorage.forjarrTema === "claro" ? "oscuro" : "claro"); localStorage.forjarrTema = x;
-  document.documentElement.dataset.tema = x; const b = $("#btn-tema"); if (b) b.textContent = x === "claro" ? "🌙" : "☀️"; }
+function tema(x) { x = x || (document.documentElement.dataset.tema === "claro" ? "oscuro" : "claro"); localStorage.forjarrTema = x;
+  document.documentElement.dataset.tema = x; const b = $("#btn-tema"); if (b) { b.innerHTML = ico(x === "claro" ? "luna" : "sol"); b.title = t(x === "claro" ? "cab.oscuro" : "cab.claro"); } }
 tema(localStorage.forjarrTema || (matchMedia("(prefers-color-scheme: light)").matches ? "claro" : "oscuro"));
+
 async function arrancar() {
   const s = await (await fetch("/api/sesion")).json();
   await cargarIdioma(localStorage.forjarrLang || s.idioma || "es");
-  $("#idioma").value = LANG;
+  $("#idioma").value = LANG; tema(document.documentElement.dataset.tema);
   if (!s.ok) return mostrarLogin();
   $("#app").classList.remove("oculto");
-  $("#version").textContent = "Forjarr " + s.version;
+  $("#version").textContent = "v" + s.version;
   await refrescar();
   ir(location.hash.slice(1) || "panel", true);
   setInterval(refrescar, 3000);
 }
 async function refrescar() {
   try { EST = await api("/api/estado"); } catch (e) { return; }
-  $("#btn-pausa").textContent = EST.pausa ? "▶️ " + t("cab.reanudar") : "⏸️ " + t("cab.pausar");
-  $("#btn-pausa").className = "btn" + (EST.pausa ? " ascua" : "");
-  const f = $("#freno"); f.classList.toggle("oculto", !EST.freno); f.textContent = "⏸️ " + (EST.freno || "");
+  const b = $("#btn-pausa");
+  b.innerHTML = ico(EST.pausa ? "play" : "pausa") + `<span>${t(EST.pausa ? "cab.reanudar" : "cab.pausar")}</span>`;
+  b.className = "btn" + (EST.pausa ? " ascua" : "");
+  const f = $("#freno"); f.classList.toggle("oculto", !EST.freno); f.innerHTML = ico("pausa") + esc(EST.freno || "");
   pintarMenu();
   if (VISTA === "panel") VISTAS.panel();
-  const firma = EST.nodos.map(n => n.id + n.estado).join();
-  if (VISTA === "nodos" && firma !== window._firmaNodos) VISTAS.nodos();
+  const firma = EST.nodos.map(n => n.id + n.estado + n.conectado).join();
+  if (VISTA === "nodos" && firma !== window._firmaNodos && $("#modal").classList.contains("oculto")) VISTAS.nodos();
   window._firmaNodos = firma;
 }
 async function pausar() { await api("/api/pausa", {pausa: !EST.pausa}); refrescar(); }
-function modal(html) { $("#modal-cuerpo").innerHTML = html; $("#modal").classList.remove("oculto"); }
-function cerrar() { $("#modal").classList.add("oculto"); }
-$("#modal")?.addEventListener("click", e => { if (e.target.id === "modal") cerrar(); });
+function modal(html) { $("#modal-cuerpo").innerHTML = html; $("#modal").classList.remove("oculto"); document.body.style.overflow = "hidden"; }
+function cerrar() { $("#modal").classList.add("oculto"); document.body.style.overflow = ""; }
+$("#modal")?.addEventListener("mousedown", e => { if (e.target.id === "modal") cerrar(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") cerrar(); });
+const cabModal = (titulo, sub) => `<div class="modal-cab"><div><h3>${esc(titulo)}</h3>${sub ? `<p>${esc(sub)}</p>` : ""}</div><button class="btn btn-icono plano" onclick="cerrar()" title="${t("comun.cerrar")}">${ico("x")}</button></div>`;
+const pieModal = accion => `<div class="modal-pie"><button class="btn plano" onclick="cerrar()">${t("comun.cancelar")}</button><button class="btn ascua" onclick="${accion}">${ico("ok")}<span>${t("comun.guardar")}</span></button></div>`;
+const seccion = (titulo, cuerpo) => `<div class="seccion"><div class="seccion-t">${esc(titulo)}</div><div class="form">${cuerpo}</div></div>`;
 
 /* ───────────── campos de formulario ───────────── */
 function campo(tipo, k, v, label, extra = {}) {
-  const id = "f_" + k;
+  const id = "f_" + k, ay = extra.ayuda ? `<div class="ayuda">${esc(extra.ayuda)}</div>` : "";
+  if (tipo === "bool") return `<div class="campo interruptor-campo ${extra.ancho ? "ancho" : ""}"><label class="interruptor"><input type="checkbox" class="sw" id="${id}" ${v ? "checked" : ""}><span>${esc(label)}</span></label>${ay}</div>`;
   let inp;
-  if (tipo === "bool") return `<div class="campo ${extra.ancho ? "ancho" : ""}"><label class="interruptor"><input type="checkbox" id="${id}" ${v ? "checked" : ""}> ${esc(label)}</label>${extra.ayuda ? `<div class="ayuda">${esc(extra.ayuda)}</div>` : ""}</div>`;
   if (tipo === "seleccion") inp = `<select id="${id}">${extra.valores.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(v) ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
-  else if (tipo === "area") inp = `<textarea id="${id}">${esc(v)}</textarea>`;
-  else inp = `<input id="${id}" type="${tipo === "numero" ? "number" : tipo === "clave" ? "password" : "text"}" value="${esc(v)}" ${extra.step ? `step="${extra.step}"` : ""} ${extra.ph ? `placeholder="${esc(extra.ph)}"` : ""}>`;
-  return `<div class="campo ${extra.ancho ? "ancho" : ""}"><label for="${id}">${esc(label)}</label>${inp}${extra.ayuda ? `<div class="ayuda">${esc(extra.ayuda)}</div>` : ""}</div>`;
+  else if (tipo === "area") inp = `<textarea id="${id}" ${extra.ph ? `placeholder="${esc(extra.ph)}"` : ""}>${esc(v)}</textarea>`;
+  else inp = `<input id="${id}" type="${tipo === "numero" ? "number" : tipo === "clave" ? "password" : "text"}" value="${esc(v)}" ${extra.step ? `step="${extra.step}"` : ""} ${extra.ph ? `placeholder="${esc(extra.ph)}"` : ""} autocomplete="off">`;
+  return `<div class="campo ${extra.ancho ? "ancho" : ""}"><label for="${id}">${esc(label)}</label>${inp}${ay}</div>`;
 }
 function leer(k, tipo) { const e = document.getElementById("f_" + k); if (!e) return undefined;
   if (tipo === "bool") return e.checked; if (tipo === "numero") return e.value === "" ? 0 : Number(e.value); return e.value; }
+const vacio = (icono, titulo, texto, boton = "") => `<div class="vacio">${ico(icono, "grande")}<b>${esc(titulo)}</b>${texto ? `<span>${esc(texto)}</span>` : ""}${boton}</div>`;
 
 /* ───────────── PANEL ───────────── */
 const VISTAS = {};
+const TIPO_EV = {hecho: "ok", saltado: "neutro", error: "mal", nodo: "info", escaneo: "info", info: "neutro", resumen: "neutro"};
 VISTAS.panel = function () {
   if (!EST) return;
   const T = EST.totales, pe = T.por_estado || {};
   const hechos = pe.hecho || 0, total = hechos + T.faltan + (pe.saltado || 0) + (pe.error || 0);
-  const maxDia = Math.max(1, ...EST.dias.map(d => (d.antes || 0) - (d.despues || 0)));
+  const dias = EST.dias.slice(-14), maxDia = Math.max(1, ...dias.map(d => (d.antes || 0) - (d.despues || 0)));
+  const kpi = (icono, titulo, valor, sub, cls = "") => `<div class="tarjeta kpi"><div class="kpi-cab"><span class="kpi-ico ${cls}">${ico(icono)}</span>${esc(titulo)}</div><div class="v">${valor}</div><div class="s">${sub}</div></div>`;
   const trab = EST.trabajos.length ? EST.trabajos.map(x => `<div class="trabajo">
-      <div class="fila"><span class="nom" title="${esc(x.fichero)}">${esc(x.fichero)}</span><span class="meta">${x.pct ?? 0}%</span></div>
-      <div class="fila"><span class="meta">🖥️ ${esc(x.nombre_nodo || x.nodo)} · <span class="chip">${esc(x.motor)}</span> · ${esc(t("fase." + (x.fase || "convirtiendo")))}${x.fps ? ` · ${x.fps} fps` : ""} · ${dur(x.seg)} · ${GB(x.size)}</span>
-      ${x.pausado ? `<span class="chip aviso">⏸️ ${esc(x.pausado)}</span>` : ""}</div>
-      <div class="barra ${x.pausado ? "pausa" : ""}"><i style="width:${x.pct || 0}%"></i></div></div>`).join("")
-    : `<div class="vacio">${EST.pausa ? "⏸️ " + t("panel.en_pausa") : t("panel.nada")}</div>`;
-  const nodos = EST.nodos.map(n => `<div class="trabajo"><div class="fila"><span><span class="punto ${n.conectado ? "on" : ""}"></span> <b>${esc(n.nombre)}</b> ${n.estado === "pendiente" ? `<span class="chip aviso">${t("nodos.pendiente")}</span>` : ""}</span>
-      <span class="meta">${(n.caps.gpus || []).map(esc).join(", ") || "CPU"}</span></div></div>`).join("") || `<div class="vacio">${t("nodos.ninguno")}</div>`;
-  const esc_ = Object.entries(EST.escaneando || {}).map(([k, v]) => `<span class="chip aviso">🔎 ${t("panel.escaneando")} ${v.vistos} / ${t("panel.nuevos")} ${v.nuevos}</span>`).join(" ");
-  $("#vista").innerHTML = `
+      <div class="fila"><span class="nom" title="${esc(x.fichero)}">${esc(x.fichero)}</span><span class="pct">${Math.round(x.pct || 0)}%</span></div>
+      <div class="barra ${x.pausado ? "pausa" : ""}"><i style="width:${x.pct || 0}%"></i></div>
+      <div class="fila meta"><span>${esc(x.nombre_nodo || x.nodo)} · ${esc(x.motor)} · ${esc(t("fase." + (x.fase || "convirtiendo")))}${x.fps ? ` · ${Math.round(x.fps)} fps` : ""}</span><span>${x.pausado ? `<span class="chip aviso">${esc(x.pausado)}</span>` : dur(x.seg)}</span></div></div>`).join("")
+    : vacio("llama", EST.pausa ? t("panel.en_pausa") : t("panel.nada"), EST.pausa ? t("panel.en_pausa_txt") : t("panel.nada_txt"));
+  const nodos = EST.nodos.map(n => `<div class="lista-fila"><span class="punto ${n.conectado ? "on" : ""}"></span><div class="lista-txt"><b>${esc(n.nombre)}</b><small>${esc((n.caps.gpus || []).filter(g => !g.startsWith("VAAPI"))[0] || "CPU")}</small></div>${n.estado === "pendiente" ? `<a class="chip aviso" href="#nodos">${t("nodos.pendiente")}</a>` : `<span class="chip">${n.conectado ? t("nodos.conectado") : t("nodos.desconectado")}</span>`}</div>`).join("");
+  const esc_ = Object.values(EST.escaneando || {}).map(v => `<div class="aviso-linea">${ico("refrescar", "gira")}${t("panel.escaneando", {n: num(v.vistos), nuevos: num(v.nuevos)})}</div>`).join("");
+  $("#vista").innerHTML = `${esc_}
   <div class="rejilla kpis">
-    <div class="tarjeta kpi"><h3>💰 ${t("panel.ahorrado")}</h3><div class="v ascua">${GB(T.ahorro)}</div><div class="s">${GB(T.antes)} → ${GB(T.despues)} (${pct(T.despues, T.antes)})</div></div>
-    <div class="tarjeta kpi"><h3>✅ ${t("panel.hechos")}</h3><div class="v">${hechos.toLocaleString()}</div><div class="s">${t("panel.de")} ${total.toLocaleString()} · ${pct(hechos, total)}</div></div>
-    <div class="tarjeta kpi"><h3>📋 ${t("panel.en_cola")}</h3><div class="v">${T.faltan.toLocaleString()}</div><div class="s">${GB(T.faltan_bytes)}</div></div>
-    <div class="tarjeta kpi"><h3>⏱️ ${t("panel.ritmo")}</h3><div class="v">${T.ritmo_24h}</div><div class="s">${T.dias ? t("panel.dias", {d: Math.round(T.dias)}) : t("panel.sin_ritmo")}</div></div>
+    ${kpi("disco", t("panel.ahorrado"), `<span class="ascua">${GB(T.ahorro)}</span>`, T.antes ? t("panel.ahorrado_sub", {a: GB(T.antes), d: GB(T.despues)}) : t("panel.aun_nada"), "azul")}
+    ${kpi("hecho", t("panel.hechos"), num(hechos), total ? t("panel.hechos_sub", {total: num(total), p: pct(hechos, total)}) : "—", "verde")}
+    ${kpi("cola", t("panel.en_cola"), num(T.faltan), T.faltan ? GB(T.faltan_bytes) : t("panel.cola_vacia"), "ambar")}
+    ${kpi("reloj", t("panel.ritmo"), num(T.ritmo_24h), T.dias ? t("panel.dias", {d: Math.max(1, Math.round(T.dias))}) : t("panel.sin_ritmo"), "violeta")}
   </div>
-  <div style="margin:10px 0">${esc_}</div>
-  <div class="rejilla dos" style="margin-top:16px">
-    <div class="tarjeta"><h3>🔥 ${t("panel.forjando")} <span class="chip">${EST.trabajos.length}</span></h3>${trab}</div>
-    <div class="rejilla">
-      <div class="tarjeta"><h3>🖥️ ${t("menu.nodos")}</h3>${nodos}</div>
-      <div class="tarjeta"><h3>📈 ${t("panel.ahorro_dia")}</h3><div class="grafico">${EST.dias.map(d => { const a = (d.antes || 0) - (d.despues || 0);
-        return `<div class="col" title="${d.dia}: ${d.n} · ${GB(a)}"><i style="height:${Math.max(2, a / maxDia * 120)}px"></i><small>${d.dia.slice(8)}</small></div>`; }).join("") || `<div class="vacio">—</div>`}</div></div>
+  <div class="rejilla dos">
+    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.forjando")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div>${trab}</div>
+    <div class="rejilla col">
+      <div class="tarjeta"><div class="t-cab"><h3>${t("menu.nodos")}</h3><a class="enlace" href="#nodos">${t("comun.ver")}</a></div>${nodos}</div>
+      <div class="tarjeta"><div class="t-cab"><h3>${t("panel.ahorro_dia")}</h3></div>${dias.length ? `<div class="grafico">${dias.map(d => { const a = (d.antes || 0) - (d.despues || 0);
+        return `<div class="col" title="${esc(d.dia)} · ${num(d.n)} · ${GB(a)}"><i style="height:${Math.max(3, a / maxDia * 110)}px"></i><small>${+d.dia.slice(8)}</small></div>`; }).join("")}</div>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
     </div>
   </div>
-  <div class="rejilla dos" style="margin-top:16px">
-    <div class="tarjeta"><h3>📜 ${t("panel.eventos")}</h3><div class="eventos">${EST.eventos.map(e => `<div><small>${esc(e.fecha.slice(5, 16))}</small>${esc(e.texto)}</div>`).join("")}</div></div>
-    <div class="tarjeta"><h3>⚙️ ${t("panel.por_motor")}</h3><table><tr><th>${t("col.motor")}</th><th class="num">${t("col.n")}</th><th class="num">${t("col.ahorro")}</th><th class="num">VMAF</th></tr>
-      ${EST.por_motor.map(m => `<tr><td><span class="chip">${esc(m.motor)}</span></td><td class="num">${m.n}</td><td class="num">${GB((m.antes || 0) - (m.despues || 0))} (${pct(m.despues, m.antes)})</td><td class="num">${m.vmaf ? m.vmaf.toFixed(1) : "—"}</td></tr>`).join("")}</table></div>
+  <div class="rejilla dos">
+    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.eventos")}</h3></div><div class="eventos">${EST.eventos.map(e => `<div class="ev"><span class="punto ${TIPO_EV[e.tipo] || "neutro"}"></span><span class="ev-txt">${esc(e.texto.split("\n")[0])}</span><time>${esc(e.fecha.slice(11, 16))}</time></div>`).join("") || `<p class="tenue">—</p>`}</div></div>
+    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.por_motor")}</h3></div>${EST.por_motor.length ? `<table><thead><tr><th>${t("col.motor")}</th><th class="num">${t("col.n")}</th><th class="num">${t("col.ahorro")}</th><th class="num">VMAF</th></tr></thead><tbody>
+      ${EST.por_motor.map(m => `<tr><td><span class="chip">${esc(m.motor)}</span></td><td class="num">${num(m.n)}</td><td class="num">${GB((m.antes || 0) - (m.despues || 0))} <small class="tenue">${pct(m.despues, m.antes)}</small></td><td class="num">${m.vmaf ? m.vmaf.toFixed(1) : "—"}</td></tr>`).join("")}</tbody></table>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
   </div>`;
 };
 
 /* ───────────── COLA ───────────── */
 let COLA = {estado: "pendiente", q: "", pag: 0, sel: new Set()};
+const ESTADO_CHIP = {hecho: "ok", saltado: "", error: "mal", ignorado: "", pendiente: "ascua", en_curso: "aviso", cambiando: "aviso"};
 VISTAS.cola = async function () {
   const ests = ["pendiente", "en_curso", "hecho", "saltado", "error", "ignorado", "todos"];
   const d = await api(`/api/cola?estado=${COLA.estado}&q=${encodeURIComponent(COLA.q)}&pag=${COLA.pag}`);
   const pe = EST?.totales.por_estado || {};
   const filas = d.filas.map(f => `<tr>
-    <td><input type="checkbox" data-id="${f.id}" ${COLA.sel.has(f.id) ? "checked" : ""} onchange="selCola(this)"></td>
-    <td class="ruta" title="${esc(f.ruta)}">${esc(f.ruta.split("/").pop())}<br><small style="color:var(--tenue)">${esc(f.bib || "")} · ${esc((f.codec || "?").toUpperCase())} ${f.alto ? f.alto + "p" : ""} · ${f.kbps ? f.kbps + " kbps" : ""}</small></td>
+    <td class="chk"><input type="checkbox" data-id="${f.id}" ${COLA.sel.has(f.id) ? "checked" : ""} onchange="selCola(this)"></td>
+    <td class="ruta"><div class="nom" title="${esc(f.ruta)}">${esc(f.ruta.split("/").pop())}</div><small>${esc(f.bib || "")} · ${esc((f.codec || "?").toUpperCase())}${f.alto ? " · " + f.alto + "p" : ""}${f.kbps ? " · " + num(f.kbps) + " kbps" : ""}</small></td>
     <td class="num">${GB(f.size)}</td>
-    <td class="num">${f.nuevo ? GB(f.nuevo) + `<br><small>${pct(f.nuevo, f.size)}</small>` : "—"}</td>
+    <td class="num">${f.nuevo ? `${GB(f.nuevo)}<small>${pct(f.nuevo, f.size)}</small>` : "—"}</td>
     <td class="num">${f.vmaf ? f.vmaf.toFixed(1) : "—"}</td>
-    <td>${f.motor ? `<span class="chip">${esc(f.motor)}</span>` : ""} ${f.prioridad ? "⭐" : ""}</td>
-    <td>${esc(f.motivo || "")}<br><small style="color:var(--tenue)">${esc(f.fecha || "")}</small></td></tr>`).join("");
-  $("#vista").innerHTML = `<div class="pestanas">${ests.map(e => `<a href="#cola" onclick="COLA.estado='${e}';COLA.pag=0;COLA.sel.clear();VISTAS.cola();return false" class="${COLA.estado === e ? "activo" : ""}">${t("estado." + e)}${pe[e] !== undefined ? ` · ${pe[e].toLocaleString()}` : ""}</a>`).join("")}</div>
-  <div class="barra-herr"><input type="search" placeholder="${t("cola.buscar")}" value="${esc(COLA.q)}" onkeydown="if(event.key==='Enter'){COLA.q=this.value;COLA.pag=0;VISTAS.cola()}">
-    <button class="btn" onclick="accionCola('reintentar')">🔁 ${t("cola.reintentar")}</button>
-    <button class="btn" onclick="accionCola('priorizar')">⭐ ${t("cola.priorizar")}</button>
-    <button class="btn" onclick="accionCola('solo_cpu')">🧠 ${t("cola.solo_cpu")}</button>
-    <button class="btn peligro" onclick="accionCola('ignorar')">🚫 ${t("cola.ignorar")}</button></div>
-  <div class="tarjeta" style="padding:0;overflow:auto"><table><tr><th><input type="checkbox" onchange="document.querySelectorAll('[data-id]').forEach(c=>{c.checked=this.checked;selCola(c)})"></th>
-    <th>${t("col.archivo")}</th><th class="num">${t("col.tamano")}</th><th class="num">${t("col.nuevo")}</th><th class="num">VMAF</th><th>${t("col.motor")}</th><th>${t("col.motivo")}</th></tr>
-    ${filas || `<tr><td colspan="7" class="vacio">${t("cola.vacia")}</td></tr>`}</table></div>
-  <div class="barra-herr" style="margin-top:12px;justify-content:center">
-    <button class="btn peq" ${COLA.pag ? "" : "disabled"} onclick="COLA.pag--;VISTAS.cola()">←</button>
-    <span>${COLA.pag * 100 + 1}–${Math.min((COLA.pag + 1) * 100, d.total)} / ${d.total.toLocaleString()}</span>
-    <button class="btn peq" ${(COLA.pag + 1) * 100 < d.total ? "" : "disabled"} onclick="COLA.pag++;VISTAS.cola()">→</button></div>`;
+    <td>${COLA.estado === "todos" ? `<span class="chip ${ESTADO_CHIP[f.estado] || ""}">${t("estado1." + f.estado)}</span> ` : ""}${f.motor ? `<span class="chip">${esc(f.motor)}</span>` : ""}${f.prioridad ? ` <span class="chip aviso">${t("cola.prioritario")}</span>` : ""}</td>
+    <td class="motivo">${esc(f.motivo || "")}${f.fecha ? `<small>${esc(f.fecha.slice(0, 16))}</small>` : ""}</td></tr>`).join("");
+  $("#vista").innerHTML = `<div class="pestanas">${ests.map(e => `<a href="#cola" onclick="COLA.estado='${e}';COLA.pag=0;COLA.sel.clear();VISTAS.cola();return false" class="${COLA.estado === e ? "activo" : ""}">${t("estado." + e)}${pe[e] ? `<span class="cuenta">${num(pe[e])}</span>` : ""}</a>`).join("")}</div>
+  <div class="barra-herr"><label class="buscador">${ico("buscar")}<input type="search" placeholder="${t("cola.buscar")}" value="${esc(COLA.q)}" onkeydown="if(event.key==='Enter'){COLA.q=this.value;COLA.pag=0;VISTAS.cola()}"></label>
+    <div class="grupo-btn">
+      <button class="btn" onclick="accionCola('reintentar')">${ico("refrescar")}<span>${t("cola.reintentar")}</span></button>
+      <button class="btn" onclick="accionCola('priorizar')">${ico("estrella")}<span>${t("cola.priorizar")}</span></button>
+      <button class="btn" onclick="accionCola('solo_cpu')">${ico("cpu")}<span>${t("cola.solo_cpu")}</span></button>
+      <button class="btn peligro" onclick="accionCola('ignorar')">${ico("prohibido")}<span>${t("cola.ignorar")}</span></button></div></div>
+  <div class="tarjeta sin-relleno">${d.filas.length ? `<div class="tabla-scroll"><table class="cola"><thead><tr><th class="chk"><input type="checkbox" onchange="document.querySelectorAll('[data-id]').forEach(c=>{c.checked=this.checked;selCola(c)})"></th>
+    <th>${t("col.archivo")}</th><th class="num">${t("col.tamano")}</th><th class="num">${t("col.nuevo")}</th><th class="num">VMAF</th><th>${t("col.motor")}</th><th>${t("col.motivo")}</th></tr></thead><tbody>${filas}</tbody></table></div>`
+    : vacio("cola", t("cola.vacia"), t("cola.vacia_txt"))}</div>
+  ${d.total > 100 ? `<div class="paginas"><button class="btn btn-icono" ${COLA.pag ? "" : "disabled"} onclick="COLA.pag--;VISTAS.cola()">${ico("izq")}</button>
+    <span>${num(COLA.pag * 100 + 1)}–${num(Math.min((COLA.pag + 1) * 100, d.total))} ${t("comun.de")} ${num(d.total)}</span>
+    <button class="btn btn-icono" ${(COLA.pag + 1) * 100 < d.total ? "" : "disabled"} onclick="COLA.pag++;VISTAS.cola()">${ico("der")}</button></div>` : ""}`;
 };
 function selCola(c) { const id = Number(c.dataset.id); c.checked ? COLA.sel.add(id) : COLA.sel.delete(id); }
-async function accionCola(a) { if (!COLA.sel.size) return toast(t("cola.elige")); const r = await api("/api/cola/accion", {ids: [...COLA.sel], accion: a}); toast("✔ " + r.n); COLA.sel.clear(); VISTAS.cola(); }
+async function accionCola(a) { if (!COLA.sel.size) return toast(t("cola.elige"), "mal"); const r = await api("/api/cola/accion", {ids: [...COLA.sel], accion: a}); toast(t("cola.hecho", {n: r.n})); COLA.sel.clear(); VISTAS.cola(); }
 
 /* ───────────── BIBLIOTECAS ───────────── */
 let PLUGINS = [], PERFILES = [];
@@ -156,198 +201,226 @@ VISTAS.bibliotecas = async function () {
   const [bibs, prfs, plgs] = await Promise.all([api("/api/bibliotecas"), api("/api/perfiles"), api("/api/plugins")]);
   PERFILES = prfs; PLUGINS = plgs;
   const nomPerfil = id => (prfs.find(p => p.id === id) || {}).nombre || "?";
-  $("#vista").innerHTML = `<div class="barra-herr"><button class="btn ascua" onclick="editarBib()">➕ ${t("bib.nueva")}</button></div>
-  <div class="tarjetas">${bibs.map(b => `<div class="tarjeta">
-    <div class="cab-tarjeta"><b>📚 ${esc(b.nombre)}</b>${b.activa ? `<span class="chip ok">${t("bib.activa")}</span>` : `<span class="chip">${t("bib.parada")}</span>`}</div>
-    <div class="mono" style="color:var(--suave)">${esc(b.ruta)}</div>
-    <div class="caps"><span class="chip ascua">🎛️ ${esc(nomPerfil(b.perfil))}</span>${(b.filtros || []).map(f => `<span class="chip">${esc(tn((plgs.find(p => p.id === f) || {}).nombre) || f)}</span>`).join("")}</div>
-    <div class="caps">${Object.entries(b.cuenta || {}).map(([k, v]) => `<span class="chip">${t("estado." + k)}: ${v.toLocaleString()}</span>`).join("")}</div>
-    <div style="color:var(--tenue);font-size:12px">${t("bib.escaneada")}: ${esc(b.escaneada || "—")} ${b.escaneando ? "· 🔎 " + t("panel.escaneando") : ""}</div>
-    <div class="fila-btn"><button class="btn peq" onclick="escanearBib(${b.id})">🔎 ${t("bib.escanear")}</button>
-      <button class="btn peq" onclick='editarBib(${JSON.stringify(b).replace(/'/g, "&#39;")})'>✏️ ${t("comun.editar")}</button>
-      <button class="btn peq peligro" onclick="borrarBib(${b.id})">🗑️</button></div></div>`).join("") || `<div class="tarjeta vacio">${t("bib.ninguna")}</div>`}</div>`;
+  const nuevo = `<button class="btn ascua" onclick="editarBib()">${ico("mas")}<span>${t("bib.nueva")}</span></button>`;
+  $("#vista").innerHTML = bibs.length ? `<div class="barra-herr derecha">${nuevo}</div>
+  <div class="tarjetas">${bibs.map(b => { const c = b.cuenta || {}, tot = Object.values(c).reduce((a, x) => a + x, 0);
+    return `<div class="tarjeta bib">
+    <div class="cab-tarjeta"><div class="titulo-ico"><span class="kpi-ico azul">${ico("bibliotecas")}</span><div><b>${esc(b.nombre)}</b><small class="mono">${esc(b.ruta)}</small></div></div>
+      <span class="chip ${b.activa ? "ok" : ""}">${t(b.activa ? "bib.activa" : "bib.parada")}</span></div>
+    <div class="datos">
+      <div><small>${t("bib.perfil")}</small><b>${esc(nomPerfil(b.perfil))}</b></div>
+      <div><small>${t("bib.videos")}</small><b>${num(tot)}</b></div>
+      <div><small>${t("estado.hecho")}</small><b>${num(c.hecho)}</b></div>
+      <div><small>${t("estado.pendiente")}</small><b>${num(c.pendiente)}</b></div>
+    </div>
+    ${tot ? `<div class="barra fina"><i style="width:${(c.hecho || 0) / tot * 100}%"></i></div>` : ""}
+    <div class="pie-tarjeta"><small class="tenue">${b.escaneando ? t("bib.escaneando_ahora") : t("bib.escaneada", {f: b.escaneada ? b.escaneada.slice(0, 16) : "—"})}</small>
+      <div class="grupo-btn"><button class="btn btn-icono plano" title="${t("bib.escanear")}" onclick="escanearBib(${b.id})">${ico("refrescar")}</button>
+      <button class="btn btn-icono plano" title="${t("comun.editar")}" onclick='editarBib(${JSON.stringify(b).replace(/'/g, "&#39;")})'>${ico("editar")}</button>
+      <button class="btn btn-icono plano peligro" title="${t("comun.quitar")}" onclick="borrarBib(${b.id})">${ico("borrar")}</button></div></div></div>`; }).join("")}</div>`
+    : `<div class="tarjeta">${vacio("bibliotecas", t("bib.ninguna"), t("bib.ninguna_txt"), nuevo)}</div>`;
 };
-async function escanearBib(id) { await api(`/api/bibliotecas/${id}/escanear`, {}); toast("🔎 " + t("panel.escaneando")); }
+async function escanearBib(id) { await api(`/api/bibliotecas/${id}/escanear`, {}); toast(t("bib.escaneo_lanzado")); }
 async function borrarBib(id) { if (!confirm(t("bib.borrar_seguro"))) return; await api(`/api/bibliotecas/${id}/borrar`, {}); VISTAS.bibliotecas(); }
 function editarBib(b) {
   b = b || {nombre: "", ruta: "", perfil: PERFILES[0]?.id, activa: 1, cada_min: 360, filtros: ["filtro_bitrate", "filtro_hdr"], prioridad: 0};
   const filtros = PLUGINS.filter(p => p.tipo === "filtro");
-  modal(`<h3>📚 ${b.id ? t("comun.editar") : t("bib.nueva")}</h3><div class="form">
-    ${campo("texto", "nombre", b.nombre, t("bib.nombre"))}
-    <div class="campo ancho"><label>${t("bib.ruta")}</label><div style="display:flex;gap:8px"><input id="f_ruta" value="${esc(b.ruta)}" style="flex:1"><button class="btn" onclick="explorar(document.getElementById('f_ruta').value||'/')">📂</button></div><div id="explorador"></div></div>
-    ${campo("seleccion", "perfil", b.perfil, t("bib.perfil"), {valores: PERFILES.map(p => [p.id, p.nombre])})}
-    ${campo("numero", "cada_min", b.cada_min, t("bib.cada"), {ayuda: t("bib.cada_ayuda")})}
-    ${campo("numero", "prioridad", b.prioridad, t("bib.prioridad"))}
-    ${campo("bool", "activa", b.activa, t("bib.activa"))}
-    <div class="campo ancho"><label>${t("bib.filtros")}</label>${filtros.map(p => `<label class="interruptor" title="${esc(tn(p.desc))}"><input type="checkbox" class="filtro" value="${p.id}" ${(b.filtros || []).includes(p.id) ? "checked" : ""}> ${esc(tn(p.nombre))} <small style="color:var(--tenue)">— ${esc(tn(p.desc))}</small></label>`).join("")}
-      <div class="ayuda">${t("bib.filtros_ayuda")}</div></div>
-  </div><div class="fila-btn"><button class="btn ascua" onclick="guardarBib(${b.id || 0})">💾 ${t("comun.guardar")}</button><button class="btn" onclick="cerrar()">${t("comun.cancelar")}</button></div>`);
+  modal(cabModal(b.id ? b.nombre : t("bib.nueva"), t("bib.modal_sub")) +
+    seccion(t("bib.sec_carpeta"), `${campo("texto", "nombre", b.nombre, t("bib.nombre"), {ph: t("bib.nombre_ph")})}
+      <div class="campo ancho"><label for="f_ruta">${t("bib.ruta")}</label><div class="con-boton"><input id="f_ruta" value="${esc(b.ruta)}" placeholder="/mnt/user/media/series"><button class="btn" onclick="explorar(document.getElementById('f_ruta').value||'/')">${ico("carpeta")}<span>${t("bib.explorar")}</span></button></div><div id="explorador"></div></div>`) +
+    seccion(t("bib.sec_como"), `${campo("seleccion", "perfil", b.perfil, t("bib.perfil"), {valores: PERFILES.map(p => [p.id, p.nombre])})}
+      ${campo("numero", "cada_min", b.cada_min, t("bib.cada"), {ayuda: t("bib.cada_ayuda")})}
+      ${campo("numero", "prioridad", b.prioridad, t("bib.prioridad"), {ayuda: t("bib.prioridad_ayuda")})}
+      ${campo("bool", "activa", b.activa, t("bib.activa_larga"))}`) +
+    `<div class="seccion"><div class="seccion-t">${t("bib.filtros")}</div><p class="ayuda">${t("bib.filtros_ayuda")}</p><div class="lista-check">${filtros.map(p => `<label class="check-fila"><input type="checkbox" class="filtro" value="${p.id}" ${(b.filtros || []).includes(p.id) ? "checked" : ""}><span><b>${esc(tn(p.nombre))}</b><small>${esc(tn(p.desc))}</small></span></label>`).join("")}</div></div>` +
+    pieModal(`guardarBib(${b.id || 0})`));
 }
 async function explorar(r) { const d = await api("/api/explorar?ruta=" + encodeURIComponent(r));
   $("#f_ruta").value = d.ruta;
-  $("#explorador").innerHTML = `<div class="explorador"><div onclick="explorar('${esc(d.padre).replace(/'/g, "\\'")}')">⬆️ ..</div>${d.dirs.map(x => `<div onclick="explorar('${esc((d.ruta.replace(/\/$/, "") + "/" + x)).replace(/'/g, "\\'")}')">📁 ${esc(x)}</div>`).join("")}</div>`; }
+  const q = x => esc(x).replace(/'/g, "\\'");
+  $("#explorador").innerHTML = `<div class="explorador"><div onclick="explorar('${q(d.padre)}')">${ico("arriba")}<span>..</span></div>${d.dirs.map(x => `<div onclick="explorar('${q(d.ruta.replace(/\/$/, "") + "/" + x)}')">${ico("bibliotecas")}<span>${esc(x)}</span></div>`).join("") || `<div class="tenue">${t("bib.sin_carpetas")}</div>`}</div>`; }
 async function guardarBib(id) {
   const d = {id: id || undefined, nombre: leer("nombre"), ruta: leer("ruta"), perfil: Number(leer("perfil")), cada_min: leer("cada_min", "numero"),
     prioridad: leer("prioridad", "numero"), activa: leer("activa", "bool"), filtros: [...document.querySelectorAll(".filtro:checked")].map(c => c.value)};
-  await api("/api/bibliotecas", d); cerrar(); toast("💾 " + t("comun.guardado")); VISTAS.bibliotecas();
+  if (!d.ruta) return toast(t("bib.falta_ruta"), "mal");
+  await api("/api/bibliotecas", d); cerrar(); toast(t("comun.guardado")); VISTAS.bibliotecas();
 }
 
 /* ───────────── PERFILES ───────────── */
 const MOTORES = ["nvenc", "amf", "qsv", "vaapi", "cpu"];
 VISTAS.perfiles = async function () {
   PERFILES = await api("/api/perfiles");
-  $("#vista").innerHTML = `<div class="barra-herr"><button class="btn ascua" onclick="editarPerfil()">➕ ${t("prf.nuevo")}</button></div>
-  <div class="tarjetas">${PERFILES.map(p => `<div class="tarjeta"><div class="cab-tarjeta"><b>🎛️ ${esc(p.nombre)}</b><span class="chip ascua">${esc(p.codec.toUpperCase())}${p.bits10 ? " · 10 bits" : ""}</span></div>
-    <div class="caps">${p.motores.map(m => `<span class="chip">${m} ${p.calidad?.[m] ?? ""}</span>`).join("→")}</div>
-    <div style="color:var(--suave);font-size:13px">${p.vmaf ? `VMAF ≥ ${p.vmaf_gpu} GPU / ${p.vmaf_cpu} CPU · ` : t("prf.sin_vmaf") + " · "}${t("prf.max_ratio")} ${Math.round(p.max_ratio * 100)} % · ${esc(p.contenedor)} · ${t("prf.audio_" + p.audio)}</div>
-    <div class="fila-btn"><button class="btn peq" onclick='editarPerfil(${JSON.stringify(p).replace(/'/g, "&#39;")})'>✏️ ${t("comun.editar")}</button>
-      <button class="btn peq" onclick='editarPerfil(Object.assign(${JSON.stringify(p).replace(/'/g, "&#39;")},{id:0,nombre:"${esc(p.nombre)} (2)"}))'>📄 ${t("comun.duplicar")}</button>
-      <button class="btn peq peligro" onclick="borrarPerfil(${p.id})">🗑️</button></div></div>`).join("")}</div>`;
+  const j = p => JSON.stringify(p).replace(/'/g, "&#39;");
+  $("#vista").innerHTML = `<div class="barra-herr derecha"><button class="btn ascua" onclick="editarPerfil()">${ico("mas")}<span>${t("prf.nuevo")}</span></button></div>
+  <div class="tarjetas">${PERFILES.map(p => `<div class="tarjeta">
+    <div class="cab-tarjeta"><div class="titulo-ico"><span class="kpi-ico violeta">${ico("perfiles")}</span><div><b>${esc(p.nombre)}</b><small>${esc(p.codec.toUpperCase())}${p.bits10 && p.codec !== "h264" ? " · 10 bits" : ""} · ${esc(p.contenedor.toUpperCase())}</small></div></div></div>
+    <div class="motores-mini">${p.motores.map((m, i) => `<span class="chip">${i + 1}. ${m} <b>${p.calidad?.[m] ?? ""}</b></span>`).join("")}</div>
+    <div class="datos">
+      <div><small>VMAF</small><b>${p.vmaf ? `≥ ${p.vmaf_gpu} / ${p.vmaf_cpu}` : t("comun.no")}</b></div>
+      <div><small>${t("prf.max_tam")}</small><b>${Math.round(p.max_ratio * 100)} %</b></div>
+      <div><small>${t("prf.audio")}</small><b>${t("prf.audio_" + p.audio)}</b></div>
+    </div>
+    <div class="pie-tarjeta"><span></span><div class="grupo-btn">
+      <button class="btn btn-icono plano" title="${t("comun.editar")}" onclick='editarPerfil(${j(p)})'>${ico("editar")}</button>
+      <button class="btn btn-icono plano" title="${t("comun.duplicar")}" onclick='editarPerfil(Object.assign(${j(p)},{id:0,nombre:${JSON.stringify(p.nombre + " (2)").replace(/'/g, "&#39;")}}))'>${ico("copiar")}</button>
+      <button class="btn btn-icono plano peligro" title="${t("comun.borrar")}" onclick="borrarPerfil(${p.id})">${ico("borrar")}</button></div></div></div>`).join("")}</div>`;
 };
 let PRF_MOT = [];
 function editarPerfil(p) {
-  p = p || JSON.parse(JSON.stringify(PERFILES[0] || {})); if (!p.id) p.id = 0; if (!PERFILES.length) p = {nombre: "", codec: "hevc", motores: [...MOTORES], calidad: {}, bits10: true};
+  p = p || Object.assign(JSON.parse(JSON.stringify(PERFILES[0] || {codec: "hevc", motores: [...MOTORES], calidad: {}, bits10: true})), {id: 0, nombre: ""});
   PRF_MOT = MOTORES.map(m => ({m, on: p.motores.includes(m)})).sort((a, b) => (p.motores.indexOf(a.m) + 1 || 99) - (p.motores.indexOf(b.m) + 1 || 99));
   temp = p;
-  modal(`<h3>🎛️ ${p.id ? t("comun.editar") : t("prf.nuevo")}</h3><div class="form">
-    ${campo("texto", "nombre", p.nombre, t("prf.nombre"))}
-    ${campo("seleccion", "codec", p.codec, t("prf.codec"), {valores: [["hevc", "HEVC / H.265"], ["av1", "AV1"], ["h264", "H.264"]]})}
-    ${campo("seleccion", "contenedor", p.contenedor || "mkv", t("prf.contenedor"), {valores: [["mkv", "MKV"], ["mp4", "MP4"]]})}
-    ${campo("seleccion", "audio", p.audio || "copiar", t("prf.audio"), {valores: [["copiar", t("prf.audio_copiar")], ["aac", t("prf.audio_aac")], ["opus", t("prf.audio_opus")]]})}
-    ${campo("bool", "bits10", p.bits10, t("prf.bits10"), {ayuda: t("prf.bits10_ayuda")})}
-    ${campo("numero", "max_alto", p.max_alto || 0, t("prf.max_alto"), {ayuda: t("prf.max_alto_ayuda")})}
-    <div class="campo ancho"><label>${t("prf.motores")}</label><div class="motores" id="motores"></div><div class="ayuda">${t("prf.motores_ayuda")}</div></div>
-    ${campo("bool", "vmaf", p.vmaf, t("prf.vmaf"), {ayuda: t("prf.vmaf_ayuda"), ancho: 1})}
-    ${campo("numero", "vmaf_gpu", p.vmaf_gpu, t("prf.vmaf_gpu"), {step: "0.5"})}
-    ${campo("numero", "vmaf_cpu", p.vmaf_cpu, t("prf.vmaf_cpu"), {step: "0.5"})}
-    ${campo("numero", "vmaf_trozos", p.vmaf_trozos || 3, t("prf.vmaf_trozos"))}
-    ${campo("numero", "max_ratio", Math.round((p.max_ratio || .85) * 100), t("prf.max_ratio_pct"), {ayuda: t("prf.max_ratio_ayuda")})}
-    ${campo("bool", "a_cpu_si_falla", p.a_cpu_si_falla, t("prf.a_cpu"), {ayuda: t("prf.a_cpu_ayuda")})}
-    ${campo("texto", "preset_cpu", (p.preset_cpu || {})[p.codec] || "", t("prf.preset_cpu"), {ayuda: t("prf.preset_cpu_ayuda")})}
-    ${campo("bool", "etiqueta", p.etiqueta, t("prf.etiqueta"), {ayuda: t("prf.etiqueta_ayuda")})}
-  </div><div class="fila-btn"><button class="btn ascua" onclick="guardarPerfil()">💾 ${t("comun.guardar")}</button><button class="btn" onclick="cerrar()">${t("comun.cancelar")}</button></div>`);
+  modal(cabModal(p.id ? p.nombre : t("prf.nuevo"), t("prf.modal_sub")) +
+    seccion(t("prf.sec_salida"), `${campo("texto", "nombre", p.nombre, t("prf.nombre"), {ph: t("prf.nombre_ph")})}
+      ${campo("seleccion", "codec", p.codec, t("prf.codec"), {valores: [["hevc", "HEVC (H.265)"], ["av1", "AV1"], ["h264", "H.264"]]})}
+      ${campo("seleccion", "contenedor", p.contenedor || "mkv", t("prf.contenedor"), {valores: [["mkv", "MKV"], ["mp4", "MP4"]]})}
+      ${campo("seleccion", "audio", p.audio || "copiar", t("prf.audio"), {valores: [["copiar", t("prf.audio_copiar")], ["aac", t("prf.audio_aac")], ["opus", t("prf.audio_opus")]]})}
+      ${campo("numero", "max_alto", p.max_alto || 0, t("prf.max_alto"), {ayuda: t("prf.max_alto_ayuda")})}
+      ${campo("bool", "bits10", p.bits10, t("prf.bits10"), {ayuda: t("prf.bits10_ayuda")})}`) +
+    `<div class="seccion"><div class="seccion-t">${t("prf.motores")}</div><p class="ayuda">${t("prf.motores_ayuda")}</p><div class="motores" id="motores"></div></div>` +
+    seccion(t("prf.sec_calidad"), `${campo("bool", "vmaf", p.vmaf, t("prf.vmaf"), {ayuda: t("prf.vmaf_ayuda"), ancho: 1})}
+      ${campo("numero", "vmaf_gpu", p.vmaf_gpu, t("prf.vmaf_gpu"), {step: "0.5"})}
+      ${campo("numero", "vmaf_cpu", p.vmaf_cpu, t("prf.vmaf_cpu"), {step: "0.5"})}
+      ${campo("numero", "vmaf_trozos", p.vmaf_trozos || 3, t("prf.vmaf_trozos"))}
+      ${campo("numero", "max_ratio", Math.round((p.max_ratio || .85) * 100), t("prf.max_ratio_pct"), {ayuda: t("prf.max_ratio_ayuda")})}
+      ${campo("bool", "a_cpu_si_falla", p.a_cpu_si_falla, t("prf.a_cpu"), {ayuda: t("prf.a_cpu_ayuda"), ancho: 1})}`) +
+    seccion(t("prf.sec_mas"), `${campo("texto", "preset_cpu", (p.preset_cpu || {})[p.codec] || "", t("prf.preset_cpu"), {ayuda: t("prf.preset_cpu_ayuda"), ph: "medium"})}
+      ${campo("bool", "etiqueta", p.etiqueta, t("prf.etiqueta"), {ayuda: t("prf.etiqueta_ayuda")})}`) +
+    pieModal("guardarPerfil()"));
+  document.getElementById("f_codec").onchange = () => { guardarQ(); temp.calidad = {}; pintarMotores(); };
   pintarMotores();
 }
 const DEF_Q = {hevc: {nvenc: 28, amf: 23, qsv: 24, vaapi: 24, cpu: 21}, av1: {nvenc: 32, amf: 30, qsv: 28, vaapi: 30, cpu: 30}, h264: {nvenc: 23, amf: 20, qsv: 22, vaapi: 22, cpu: 20}};
 function pintarMotores() {
   const cod = document.getElementById("f_codec")?.value || temp.codec;
-  $("#motores").innerHTML = PRF_MOT.map((x, i) => `<div class="motor"><label class="interruptor"><input type="checkbox" ${x.on ? "checked" : ""} onchange="PRF_MOT[${i}].on=this.checked"> <b>${x.m}</b></label>
-    <small style="color:var(--tenue)">${t("motor." + x.m)}</small>
-    <span style="margin-left:12px">${t("prf.calidad_" + x.m)}</span><input type="number" id="q_${x.m}" value="${temp.calidad?.[x.m] ?? DEF_Q[cod][x.m]}">
-    <span class="flechas"><button class="btn peq" onclick="moverMotor(${i},-1)">▲</button><button class="btn peq" onclick="moverMotor(${i},1)">▼</button></span></div>`).join("");
+  $("#motores").innerHTML = PRF_MOT.map((x, i) => `<div class="motor ${x.on ? "" : "apagado"}">
+    <span class="orden">${i + 1}</span>
+    <label class="interruptor"><input type="checkbox" class="sw" ${x.on ? "checked" : ""} onchange="PRF_MOT[${i}].on=this.checked;this.closest('.motor').classList.toggle('apagado',!this.checked)"><span><b>${x.m}</b> <small>${t("motor." + x.m)}</small></span></label>
+    <label class="q"><span>${t("prf.calidad_" + x.m)}</span><input type="number" id="q_${x.m}" value="${temp.calidad?.[x.m] ?? DEF_Q[cod][x.m]}"></label>
+    <span class="flechas"><button class="btn btn-icono peq plano" ${i ? "" : "disabled"} onclick="moverMotor(${i},-1)">${ico("arriba")}</button><button class="btn btn-icono peq plano" ${i < PRF_MOT.length - 1 ? "" : "disabled"} onclick="moverMotor(${i},1)">${ico("abajo")}</button></span></div>`).join("");
 }
 function moverMotor(i, d) { const j = i + d; if (j < 0 || j >= PRF_MOT.length) return; guardarQ(); [PRF_MOT[i], PRF_MOT[j]] = [PRF_MOT[j], PRF_MOT[i]]; pintarMotores(); }
 function guardarQ() { temp.calidad = temp.calidad || {}; MOTORES.forEach(m => { const e = document.getElementById("q_" + m); if (e) temp.calidad[m] = Number(e.value); }); }
 async function guardarPerfil() {
   guardarQ();
   const codec = leer("codec");
-  const d = {id: temp.id || undefined, nombre: leer("nombre") || "Perfil", codec, contenedor: leer("contenedor"), audio: leer("audio"), bits10: leer("bits10", "bool"),
+  const d = {id: temp.id || undefined, nombre: leer("nombre") || t("prf.sin_nombre"), codec, contenedor: leer("contenedor"), audio: leer("audio"), bits10: leer("bits10", "bool"),
     max_alto: leer("max_alto", "numero"), motores: PRF_MOT.filter(x => x.on).map(x => x.m), calidad: temp.calidad, vmaf: leer("vmaf", "bool"),
     vmaf_gpu: leer("vmaf_gpu", "numero"), vmaf_cpu: leer("vmaf_cpu", "numero"), vmaf_trozos: leer("vmaf_trozos", "numero"),
     max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), etiqueta: leer("etiqueta", "bool"),
     preset_cpu: Object.assign({}, temp.preset_cpu || {}, leer("preset_cpu") ? {[codec]: leer("preset_cpu")} : {})};
-  if (!d.motores.length) return toast(t("prf.sin_motores"));
-  await api("/api/perfiles", d); cerrar(); toast("💾 " + t("comun.guardado")); VISTAS.perfiles();
+  if (!d.motores.length) return toast(t("prf.sin_motores"), "mal");
+  await api("/api/perfiles", d); cerrar(); toast(t("comun.guardado")); VISTAS.perfiles();
 }
 async function borrarPerfil(id) { if (!confirm(t("prf.borrar_seguro"))) return; await api(`/api/perfiles/${id}/borrar`, {}); VISTAS.perfiles(); }
 
 /* ───────────── NODOS ───────────── */
+let NODOS = [], BIBS = [];
 VISTAS.nodos = async function () {
-  const [ns, bibs] = await Promise.all([api("/api/nodos"), api("/api/bibliotecas")]);
-  const caps = n => Object.entries(n.caps.codecs || {}).map(([c, ms]) => ms.length ? `<span class="chip">${c.toUpperCase()}: ${ms.join(", ")}</span>` : "").join("");
-  $("#vista").innerHTML = `<div class="tarjetas">${ns.map(n => `<div class="tarjeta" data-nodo="${esc(n.id)}">
-    <div class="cab-tarjeta"><b><span class="punto ${n.conectado ? "on" : ""}"></span> ${esc(n.nombre)}</b>
-      ${n.estado === "pendiente" ? `<span class="chip aviso">${t("nodos.pendiente")}</span>` : n.estado === "rechazado" ? `<span class="chip mal">${t("nodos.rechazado")}</span>` : n.interno ? `<span class="chip ascua">${t("nodos.interno")}</span>` : `<span class="chip ok">${n.conectado ? t("nodos.conectado") : t("nodos.hace", {t: dur(n.hace)})}</span>`}</div>
-    <div style="color:var(--suave);font-size:12.5px">${esc(n.ip || "")} · v${esc(n.version || "?")} · ${esc(n.caps.so || "")} · ${n.caps.cpus || "?"} CPU · ${(n.caps.gpus || []).map(esc).join(", ")}</div>
+  [NODOS, BIBS] = await Promise.all([api("/api/nodos"), api("/api/bibliotecas")]);
+  const caps = n => Object.entries(n.caps.codecs || {}).filter(([, ms]) => ms.length).map(([c, ms]) => `<span class="chip"><b>${c.toUpperCase()}</b>&nbsp;${ms.join(" · ")}</span>`).join("");
+  const resumenCfg = n => [t("nodos.r_gpu", {n: n.cfg.huecos_gpu}), t("nodos.r_cpu", {n: n.cfg.huecos_cpu}), n.cfg.horario ? t("nodos.r_horario", {h: n.cfg.horario}) : t("nodos.r_siempre"),
+    (n.cfg.pausar_si || []).length ? t("nodos.r_pausa", {p: n.cfg.pausar_si.join(", ")}) : ""].filter(Boolean).join(" · ");
+  $("#vista").innerHTML = `<div class="tarjetas">${NODOS.map(n => `<div class="tarjeta nodo">
+    <div class="cab-tarjeta"><div class="titulo-ico"><span class="kpi-ico ${n.conectado ? "verde" : ""}">${ico(n.interno ? "nodos" : "cpu")}</span><div><b>${esc(n.nombre)}</b><small>${esc(n.ip || "")} · ${esc(n.caps.so || "")} · v${esc(n.version || "?")}</small></div></div>
+      ${n.estado === "pendiente" ? `<span class="chip aviso">${t("nodos.pendiente")}</span>` : n.estado === "rechazado" ? `<span class="chip mal">${t("nodos.rechazado")}</span>` : `<span class="chip ${n.conectado ? "ok" : ""}"><span class="punto ${n.conectado ? "on" : ""}"></span>${n.conectado ? t("nodos.conectado") : t("nodos.hace", {t: dur(n.hace)})}</span>`}</div>
+    <div class="hw">${esc((n.caps.gpus || []).filter(g => !g.startsWith("VAAPI")).join(" + ") || "—")} · ${n.caps.cpus || "?"} ${t("nodos.hilos")}</div>
     <div class="caps">${caps(n)}${n.caps.vmaf ? `<span class="chip ok">VMAF</span>` : `<span class="chip mal">${t("nodos.sin_vmaf")}</span>`}</div>
-    ${n.estado === "pendiente" ? `<div class="fila-btn"><button class="btn ascua" onclick="accionNodo('${n.id}','aceptar')">✔ ${t("nodos.aceptar")}</button><button class="btn peligro" onclick="accionNodo('${n.id}','rechazar')">✖ ${t("nodos.rechazar")}</button></div>` : `
-    <div class="form" style="margin-top:10px">
-      ${campo("texto", n.id + "_nombre", n.nombre, t("nodos.nombre"))}
-      ${campo("numero", n.id + "_huecos_gpu", n.cfg.huecos_gpu, t("nodos.huecos_gpu"))}
-      ${campo("numero", n.id + "_huecos_cpu", n.cfg.huecos_cpu, t("nodos.huecos_cpu"))}
-      ${campo("texto", n.id + "_horario", n.cfg.horario, t("nodos.horario"), {ph: "01:00-08:00, 14:00-16:00", ayuda: t("nodos.horario_ayuda")})}
-      <div class="campo ancho"><label>${t("nodos.motores")}</label><div class="caps">${MOTORES.map(m => `<label class="interruptor"><input type="checkbox" class="mot_${esc(n.id)}" value="${m}" ${!n.cfg.motores.length || n.cfg.motores.includes(m) ? "checked" : ""}> ${m}</label>`).join("")}</div></div>
-      ${campo("texto", n.id + "_pausar_si", (n.cfg.pausar_si || []).join(", "), t("nodos.pausar_si"), {ph: "Wow.exe, eldenring.exe", ayuda: t("nodos.pausar_si_ayuda"), ancho: 1})}
-      ${campo("area", n.id + "_rutas", (n.cfg.rutas || []).map(r => r.join(" => ")).join("\n"), t("nodos.rutas"), {ayuda: t("nodos.rutas_ayuda"), ancho: 1})}
-      <div class="campo ancho"><label>${t("nodos.bibliotecas")}</label><div class="caps">${bibs.map(b => `<label class="interruptor"><input type="checkbox" class="bib_${esc(n.id)}" value="${b.id}" ${!n.cfg.bibliotecas.length || n.cfg.bibliotecas.includes(b.id) ? "checked" : ""}> ${esc(b.nombre)}</label>`).join("")}</div></div>
-      ${campo("bool", n.id + "_ceder", n.cfg.ceder, t("nodos.ceder"), {ayuda: t("nodos.ceder_ayuda")})}
-      ${campo("bool", n.id + "_prioridad_baja", n.cfg.prioridad_baja, t("nodos.prioridad_baja"))}
-      ${campo("bool", n.id + "_salida_directa", n.cfg.salida_directa, t("nodos.salida_directa"), {ayuda: t("nodos.salida_directa_ayuda")})}
-    </div>
-    <div class="fila-btn"><button class="btn ascua" onclick="guardarNodo('${n.id}')">💾 ${t("comun.guardar")}</button>${n.interno ? "" : `<button class="btn peligro" onclick="accionNodo('${n.id}','borrar')">🗑️ ${t("nodos.olvidar")}</button>`}</div>`}
+    ${n.estado === "pendiente" ? `<p class="ayuda">${t("nodos.pendiente_txt")}</p><div class="pie-tarjeta"><span></span><div class="grupo-btn"><button class="btn peligro" onclick="accionNodo('${n.id}','rechazar')">${ico("x")}<span>${t("nodos.rechazar")}</span></button><button class="btn ascua" onclick="accionNodo('${n.id}','aceptar')">${ico("ok")}<span>${t("nodos.aceptar")}</span></button></div></div>`
+      : `<div class="pie-tarjeta"><small class="tenue">${esc(resumenCfg(n))}${n.interno ? " · " + t("nodos.interno") : ""}</small><div class="grupo-btn">
+      <button class="btn btn-icono plano" title="${t("nodos.configurar")}" onclick="editarNodo('${n.id}')">${ico("ajustes")}</button>
+      ${n.interno ? "" : `<button class="btn btn-icono plano peligro" title="${t("nodos.olvidar")}" onclick="accionNodo('${n.id}','borrar')">${ico("borrar")}</button>`}</div></div>`}
   </div>`).join("")}
-  <div class="tarjeta"><h3>➕ ${t("nodos.anadir")}</h3><p style="color:var(--suave)">${t("nodos.anadir_texto")}</p>
-    <b>Docker / Unraid</b><pre>docker run -d --name forjarr-node --network host --restart unless-stopped \\
-  -e FORJARR_MODE=node -v /mnt/user:/mnt/user -v forjarr-node:/config \\
-  --gpus all nemesbak/forjarr:latest</pre>
-    <b>Windows</b><pre>${t("nodos.windows")}</pre></div></div>`;
+  <div class="tarjeta anadir"><div class="titulo-ico"><span class="kpi-ico azul">${ico("mas")}</span><div><b>${t("nodos.anadir")}</b><small>${t("nodos.anadir_texto")}</small></div></div>
+    <div class="paso"><span>1</span><div><b>Docker / Unraid</b><pre>docker run -d --name forjarr-node --network host \\
+  -e FORJARR_MODE=node --runtime=nvidia \\
+  -v /mnt/user:/mnt/user nemesbak/forjarr</pre></div></div>
+    <div class="paso"><span>2</span><div><b>Windows</b><p class="ayuda">${t("nodos.windows")}</p></div></div>
+    <div class="paso"><span>3</span><div><b>${t("nodos.paso3")}</b><p class="ayuda">${t("nodos.paso3_txt")}</p></div></div></div></div>`;
 };
-async function accionNodo(id, a) { if (a === "borrar" && !confirm(t("nodos.olvidar_seguro"))) return; await api(`/api/nodos/${id}`, {accion: a}); VISTAS.nodos(); }
+async function accionNodo(id, a) { if (a === "borrar" && !confirm(t("nodos.olvidar_seguro"))) return; await api(`/api/nodos/${id}`, {accion: a}); if (a === "aceptar") toast(t("nodos.aceptado")); VISTAS.nodos(); refrescar(); }
+function editarNodo(id) {
+  const n = NODOS.find(x => x.id === id), c = n.cfg;
+  modal(cabModal(n.nombre, t("nodos.modal_sub")) +
+    seccion(t("nodos.sec_trabajo"), `${campo("texto", "n_nombre", n.nombre, t("nodos.nombre"))}
+      ${campo("numero", "n_huecos_gpu", c.huecos_gpu, t("nodos.huecos_gpu"))}
+      ${campo("numero", "n_huecos_cpu", c.huecos_cpu, t("nodos.huecos_cpu"))}
+      <div class="campo ancho"><label>${t("nodos.motores")}</label><div class="caps">${MOTORES.map(m => `<label class="pildora"><input type="checkbox" class="n_mot" value="${m}" ${!c.motores.length || c.motores.includes(m) ? "checked" : ""}><span>${m}</span></label>`).join("")}</div></div>
+      <div class="campo ancho"><label>${t("nodos.bibliotecas")}</label><div class="caps">${BIBS.map(b => `<label class="pildora"><input type="checkbox" class="n_bib" value="${b.id}" ${!c.bibliotecas.length || c.bibliotecas.includes(b.id) ? "checked" : ""}><span>${esc(b.nombre)}</span></label>`).join("") || `<span class="tenue">—</span>`}</div></div>`) +
+    seccion(t("nodos.sec_cuando"), `${campo("texto", "n_horario", c.horario, t("nodos.horario"), {ph: "01:00-08:00", ayuda: t("nodos.horario_ayuda")})}
+      ${campo("texto", "n_pausar_si", (c.pausar_si || []).join(", "), t("nodos.pausar_si"), {ph: "game.exe", ayuda: t("nodos.pausar_si_ayuda")})}
+      ${campo("bool", "n_ceder", c.ceder, t("nodos.ceder"), {ayuda: t("nodos.ceder_ayuda")})}
+      ${campo("bool", "n_prioridad_baja", c.prioridad_baja, t("nodos.prioridad_baja"), {ayuda: t("nodos.prioridad_baja_ayuda")})}`) +
+    seccion(t("nodos.sec_archivos"), `${campo("area", "n_rutas", (c.rutas || []).map(r => r.join(" => ")).join("\n"), t("nodos.rutas"), {ayuda: t("nodos.rutas_ayuda"), ph: "/mnt/user => Z:/", ancho: 1})}
+      ${campo("bool", "n_salida_directa", c.salida_directa, t("nodos.salida_directa"), {ayuda: t("nodos.salida_directa_ayuda"), ancho: 1})}`) +
+    pieModal(`guardarNodo('${id}')`));
+}
 async function guardarNodo(id) {
-  const g = k => leer(id + "_" + k);
-  const cfg = {huecos_gpu: Number(g("huecos_gpu")), huecos_cpu: Number(g("huecos_cpu")), horario: g("horario"),
-    motores: [...document.querySelectorAll(`.mot_${CSS.escape(id)}:checked`)].map(c => c.value),
-    bibliotecas: [...document.querySelectorAll(`.bib_${CSS.escape(id)}:checked`)].map(c => Number(c.value)),
-    pausar_si: g("pausar_si").split(",").map(s => s.trim()).filter(Boolean),
-    rutas: g("rutas").split("\n").map(l => l.split("=>").map(s => s.trim())).filter(r => r.length === 2 && r[0]),
-    ceder: leer(id + "_ceder", "bool"), prioridad_baja: leer(id + "_prioridad_baja", "bool"), salida_directa: leer(id + "_salida_directa", "bool")};
+  const cfg = {huecos_gpu: leer("n_huecos_gpu", "numero"), huecos_cpu: leer("n_huecos_cpu", "numero"), horario: leer("n_horario").trim(),
+    motores: [...document.querySelectorAll(".n_mot:checked")].map(c => c.value),
+    bibliotecas: [...document.querySelectorAll(".n_bib:checked")].map(c => Number(c.value)),
+    pausar_si: leer("n_pausar_si").split(",").map(s => s.trim()).filter(Boolean),
+    rutas: leer("n_rutas").split("\n").map(l => l.split("=>").map(s => s.trim())).filter(r => r.length === 2 && r[0]),
+    ceder: leer("n_ceder", "bool"), prioridad_baja: leer("n_prioridad_baja", "bool"), salida_directa: leer("n_salida_directa", "bool")};
   if (cfg.motores.length === MOTORES.length) cfg.motores = [];
-  if (cfg.bibliotecas.length === document.querySelectorAll(`.bib_${CSS.escape(id)}`).length) cfg.bibliotecas = [];
-  await api(`/api/nodos/${id}`, {cfg, nombre: g("nombre")}); toast("💾 " + t("comun.guardado"));
+  if (cfg.bibliotecas.length === document.querySelectorAll(".n_bib").length) cfg.bibliotecas = [];
+  await api(`/api/nodos/${id}`, {cfg, nombre: leer("n_nombre")}); cerrar(); toast(t("comun.guardado")); VISTAS.nodos();
 }
 
 /* ───────────── PLUGINS ───────────── */
+const ICO_TIPO = {filtro: "buscar", integracion: "plugins", aviso: "actividad"};
 VISTAS.plugins = async function () {
   PLUGINS = await api("/api/plugins");
-  const grupos = ["filtro", "integracion", "aviso"];
-  $("#vista").innerHTML = grupos.map(g => `<h3 style="margin:22px 0 10px">${t("plg.tipo_" + g)}</h3><p style="color:var(--suave);margin-top:-4px">${t("plg.tipo_" + g + "_ayuda")}</p>
-    <div class="tarjetas">${PLUGINS.filter(p => p.tipo === g).map(p => `<div class="tarjeta">
-      <div class="cab-tarjeta"><b>🧩 ${esc(tn(p.nombre))}</b><label class="interruptor"><input type="checkbox" id="f_${p.id}__on" ${p.activo ? "checked" : ""}> ${t("plg.activo")}</label></div>
-      <p style="color:var(--suave);margin-top:0">${esc(tn(p.desc))}</p>
-      ${p.tipo === "filtro" ? `<p class="ayuda" style="color:var(--tenue);font-size:12px">${t("plg.filtro_nota")}</p>` : ""}
-      <div class="form">${(p.opciones || []).map(o => campo(o.tipo === "lista" ? "texto" : o.tipo, p.id + "__" + o.k, p.opts[o.k], tn(o.label), o.tipo === "seleccion" ? {valores: o.valores} : {})).join("")}</div>
-      <div class="fila-btn"><button class="btn ascua" onclick="guardarPlugin('${p.id}')">💾 ${t("comun.guardar")}</button>${p.origen === "usuario" ? `<span class="chip">${t("plg.tuyo")}</span>` : ""}</div></div>`).join("")}</div>`).join("") +
-    `<div class="tarjeta" style="margin-top:22px"><h3>🛠️ ${t("plg.crear")}</h3><p style="color:var(--suave)">${t("plg.crear_texto")}</p><pre>${esc(`PLUGIN = {
-    "id": "mi_filtro", "tipo": "filtro",
-    "nombre": {"es": "Mi filtro", "en": "My filter"},
-    "desc": {"es": "Salta lo que dure menos de X minutos", "en": "Skip anything shorter than X minutes"},
-    "opciones": [{"k": "min", "tipo": "numero", "def": 10, "label": {"es": "Minutos", "en": "Minutes"}}],
+  $("#vista").innerHTML = ["filtro", "integracion", "aviso"].map(g => `<div class="grupo"><div class="grupo-cab"><h3>${t("plg.tipo_" + g)}</h3><p>${t("plg.tipo_" + g + "_ayuda")}</p></div>
+    <div class="tarjetas">${PLUGINS.filter(p => p.tipo === g).map(p => `<div class="tarjeta plugin">
+      <div class="cab-tarjeta"><div class="titulo-ico"><span class="kpi-ico ${p.activo ? "azul" : ""}">${ico(ICO_TIPO[g])}</span><div><b>${esc(tn(p.nombre))}</b><small>${esc(tn(p.desc))}</small></div></div>
+        ${g === "filtro" ? "" : `<label class="interruptor solo" title="${t("plg.activo")}"><input type="checkbox" class="sw" id="f_${p.id}__on" ${p.activo ? "checked" : ""} onchange="guardarPlugin('${p.id}')"></label>`}</div>
+      ${(p.opciones || []).length ? `<details><summary>${t("plg.opciones")}</summary><div class="form">${p.opciones.map(o => campo(o.tipo === "lista" ? "texto" : o.tipo, p.id + "__" + o.k, p.opts[o.k], tn(o.label), o.tipo === "seleccion" ? {valores: o.valores} : {})).join("")}</div>
+        <div class="pie-tarjeta"><small class="tenue">${p.origen === "usuario" ? t("plg.tuyo") : ""}</small><button class="btn ascua peq" onclick="guardarPlugin('${p.id}', true)">${t("comun.guardar")}</button></div></details>` : ""}
+    </div>`).join("")}</div></div>`).join("") +
+    `<div class="tarjeta"><div class="titulo-ico"><span class="kpi-ico violeta">${ico("terminal")}</span><div><b>${t("plg.crear")}</b><small>${t("plg.crear_texto")}</small></div></div><pre>${esc(`PLUGIN = {
+    "id": "sin_cortos", "tipo": "filtro",
+    "nombre": {"es": "Sin cortos", "en": "No shorts"},
+    "opciones": [{"k": "min", "tipo": "numero", "def": 10,
+                  "label": {"es": "Minutos", "en": "Minutes"}}],
 }
 
 def filtro(ruta, info, opts):
     if info["dur"] < opts["min"] * 60:
-        return "muy corto"`)}</pre></div>`;
+        return "dura menos de lo indicado"`)}</pre></div>`;
 };
-async function guardarPlugin(id) {
-  const p = PLUGINS.find(x => x.id === id);
-  const opts = {};
-  (p.opciones || []).forEach(o => { opts[o.k] = leer(id + "__" + o.k, o.tipo === "bool" ? "bool" : o.tipo === "numero" ? "numero" : "texto"); });
-  await api(`/api/plugins/${id}`, {activo: document.getElementById(`f_${id}__on`).checked, opts}); toast("💾 " + t("comun.guardado"));
+async function guardarPlugin(id, aviso) {
+  const p = PLUGINS.find(x => x.id === id), opts = {};
+  (p.opciones || []).forEach(o => { const v = leer(id + "__" + o.k, o.tipo === "bool" ? "bool" : o.tipo === "numero" ? "numero" : "texto"); opts[o.k] = v === undefined ? p.opts[o.k] : v; });
+  const on = document.getElementById(`f_${id}__on`);
+  await api(`/api/plugins/${id}`, {activo: on ? on.checked : p.activo, opts});
+  p.activo = on ? on.checked : p.activo;
+  if (aviso) toast(t("comun.guardado")); else toast(t(p.activo ? "plg.activado" : "plg.desactivado", {n: tn(p.nombre)}));
 }
 
 /* ───────────── AJUSTES ───────────── */
 VISTAS.ajustes = async function () {
   const a = await api("/api/ajustes");
-  $("#vista").innerHTML = `<div class="tarjeta"><div class="form">
-    ${campo("texto", "nombre", a.nombre, t("aj.nombre"))}
-    ${campo("seleccion", "idioma", a.idioma, t("aj.idioma"), {valores: [["es", "Español"], ["en", "English"]]})}
-    ${campo("clave", "clave", a.clave, t("aj.clave"), {ayuda: t("aj.clave_ayuda")})}
-    ${campo("seleccion", "orden", a.orden, t("aj.orden"), {valores: [["grande", t("aj.orden_grande")], ["pequeno", t("aj.orden_pequeno")], ["ruta", t("aj.orden_ruta")], ["antiguo", t("aj.orden_antiguo")]]})}
-    ${campo("seleccion", "original", a.original, t("aj.original"), {valores: [["borrar", t("aj.original_borrar")], ["papelera", t("aj.original_papelera")]]})}
-    ${campo("texto", "papelera", a.papelera, t("aj.papelera"), {ayuda: t("aj.papelera_ayuda")})}
-    ${campo("numero", "max_intentos", a.max_intentos, t("aj.max_intentos"))}
-    ${campo("numero", "resumen_hora", a.resumen_hora, t("aj.resumen_hora"))}
-    ${campo("numero", "caduca_nodo", a.caduca_nodo, t("aj.caduca_nodo"))}
-    ${campo("bool", "auto_aceptar", a.auto_aceptar, t("aj.auto_aceptar"), {ayuda: t("aj.auto_aceptar_ayuda")})}
-    ${campo("bool", "nodo_interno", a.nodo_interno, t("aj.nodo_interno"), {ayuda: t("aj.nodo_interno_ayuda")})}
-    <div class="campo ancho"><label>API key</label><code>${esc(a.api_key)}</code><div class="ayuda">${t("aj.api_ayuda")}</div></div>
-  </div><div class="fila-btn"><button class="btn ascua" onclick="guardarAjustes()">💾 ${t("comun.guardar")}</button></div></div>`;
+  $("#vista").innerHTML = `<div class="tarjeta ajustes">
+    ${seccion(t("aj.sec_general"), `${campo("texto", "nombre", a.nombre, t("aj.nombre"))}
+      ${campo("seleccion", "idioma", a.idioma, t("aj.idioma"), {valores: [["es", "Español"], ["en", "English"]]})}
+      ${campo("clave", "clave", a.clave, t("aj.clave"), {ayuda: t("aj.clave_ayuda")})}`)}
+    ${seccion(t("aj.sec_cola"), `${campo("seleccion", "orden", a.orden, t("aj.orden"), {valores: [["grande", t("aj.orden_grande")], ["pequeno", t("aj.orden_pequeno")], ["ruta", t("aj.orden_ruta")], ["antiguo", t("aj.orden_antiguo")]]})}
+      ${campo("numero", "max_intentos", a.max_intentos, t("aj.max_intentos"))}
+      ${campo("seleccion", "original", a.original, t("aj.original"), {valores: [["borrar", t("aj.original_borrar")], ["papelera", t("aj.original_papelera")]]})}
+      ${campo("texto", "papelera", a.papelera, t("aj.papelera"), {ayuda: t("aj.papelera_ayuda"), ph: "/mnt/user/forjarr-papelera"})}`)}
+    ${seccion(t("aj.sec_nodos"), `${campo("numero", "caduca_nodo", a.caduca_nodo, t("aj.caduca_nodo"), {ayuda: t("aj.caduca_nodo_ayuda")})}
+      ${campo("numero", "resumen_hora", a.resumen_hora, t("aj.resumen_hora"), {ayuda: t("aj.resumen_hora_ayuda")})}
+      ${campo("bool", "auto_aceptar", a.auto_aceptar, t("aj.auto_aceptar"), {ayuda: t("aj.auto_aceptar_ayuda")})}
+      ${campo("bool", "nodo_interno", a.nodo_interno, t("aj.nodo_interno"), {ayuda: t("aj.nodo_interno_ayuda")})}`)}
+    <div class="seccion"><div class="seccion-t">API</div><div class="con-boton"><input readonly value="${esc(a.api_key)}" class="mono"><button class="btn" onclick="navigator.clipboard.writeText('${esc(a.api_key)}');toast(t('comun.copiado'))">${ico("copiar")}<span>${t("comun.copiar")}</span></button></div><p class="ayuda">${t("aj.api_ayuda")}</p></div>
+    <div class="modal-pie"><button class="btn ascua" onclick="guardarAjustes()">${ico("ok")}<span>${t("comun.guardar")}</span></button></div></div>`;
 };
 async function guardarAjustes() {
   const d = {};
   [["nombre"], ["idioma"], ["clave"], ["orden"], ["original"], ["papelera"], ["max_intentos", "numero"], ["resumen_hora", "numero"], ["caduca_nodo", "numero"],
     ["auto_aceptar", "bool"], ["nodo_interno", "bool"]].forEach(([k, tp]) => d[k] = leer(k, tp));
-  await api("/api/ajustes", d); toast("💾 " + t("comun.guardado"));
+  await api("/api/ajustes", d); toast(t("comun.guardado"));
   if (d.idioma !== LANG) cambiarIdioma(d.idioma);
 }
 

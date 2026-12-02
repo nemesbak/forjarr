@@ -261,17 +261,17 @@ def resultado(n, d):
         threading.Thread(target=cambiar, args=(fid, parte, n, d), daemon=True).start()
     elif est == "saltado":
         marcar(fid, "saltado", nuevo=d.get("nuevo"), seg=d.get("seg"), vmaf=d.get("vmaf"), motivo=motivo)
-        evento("saltado", f"↩️ {nombre}: {motivo}", n["nombre"], {"ruta": f["ruta"]})
+        evento("saltado", t("ev.saltado", L(), nombre=nombre, motivo=motivo), n["nombre"], {"ruta": f["ruta"]})
     elif est == "solo_cpu":
         marcar(fid, "pendiente", solo_cpu=1, motivo=motivo, nodo=None)
-        evento("info", "🔁 " + t("ev.a_cpu", L(), nombre=nombre, motivo=motivo[:100]), n["nombre"])
+        evento("info", t("ev.a_cpu", L(), nombre=nombre, motivo=motivo[:100]), n["nombre"])
     elif est == "devolver":
         marcar(fid, "pendiente", nodo=None, motivo=motivo or None)
     else:
         i = (f["intentos"] or 0) + 1
         final = i >= int(ajuste("max_intentos") or 2) or not os.path.exists(f["ruta"])
         marcar(fid, "error" if final else "pendiente", intentos=i, motivo=motivo, nodo=None)
-        evento("error", f"❌ {nombre}: {motivo[:300]}", n["nombre"], {"ruta": f["ruta"]})
+        evento("error", t("ev.error", L(), nombre=nombre, motivo=motivo[:300]), n["nombre"], {"ruta": f["ruta"]})
     return {"ok": True}
 
 
@@ -305,7 +305,7 @@ def cambiar(fid, parte, n, d):
         except OSError:
             pass
         marcar(fid, "pendiente" if "ya no está" not in str(e) else "error", motivo=f"cambiar: {e}"[:300], nodo=None)
-        evento("error", f"❌ {os.path.basename(viejo)}: {e}", n["nombre"])
+        evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=e), n["nombre"])
         return
     papelera = ajuste("papelera") if ajuste("original") == "papelera" else ""
     if papelera:
@@ -325,8 +325,8 @@ def cambiar(fid, parte, n, d):
     with _lock:
         vivos.pop(fid, None)
     q = f" · VMAF {d['vmaf']:.1f}" if d.get("vmaf") else ""
-    evento("hecho", f"✅ {os.path.basename(nuevo)}: {gb(f['size'])} → {gb(tam)} ({tam / max(f['size'], 1):.0%}){q} · "
-           f"{f['motor']} · {int(d.get('seg') or 0) // 60} min", n["nombre"],
+    evento("hecho", t("ev.hecho", L(), nombre=os.path.basename(nuevo), a=gb(f["size"]), d=gb(tam), p=f"{tam / max(f['size'], 1):.0%}") +
+           f"{q} · {f['motor']} · {int(d.get('seg') or 0) // 60} min", n["nombre"],
            {"ruta": nuevo, "original": viejo, "antes": f["size"], "despues": tam, "vmaf": d.get("vmaf")})
     for m, opts in activos("despues_de_cambiar"):
         plugins.llamar(m, "despues_de_cambiar", ctx, opts)
@@ -345,23 +345,23 @@ def vigilar():
                     for r in filas:
                         marcar(r["id"], "pendiente", nodo=None)
                     if n["id"] not in avisado and n["visto"]:
-                        evento("nodo", "🔌 " + t("ev.desconectado", L(), nombre=n["nombre"], n=len(filas)), n["nombre"])
+                        evento("nodo", t("ev.desconectado", L(), nombre=n["nombre"], n=len(filas)), n["nombre"])
                     avisado.add(n["id"])
                 elif n["id"] in avisado:
                     avisado.discard(n["id"])
-                    evento("nodo", "🟢 " + t("ev.conectado", L(), nombre=n["nombre"]), n["nombre"])
+                    evento("nodo", t("ev.conectado", L(), nombre=n["nombre"]), n["nombre"])
             freno = None
             for m, opts in activos("ocupado"):
                 freno = plugins.llamar(m, "ocupado", opts)
                 if freno:
                     break
             if freno != estado_srv["freno"]:
-                evento("info", ("⏸️ " + freno) if freno else "▶️ " + t("ev.sin_freno", L()))
+                evento("info", freno if freno else t("ev.sin_freno", L()))
             estado_srv["freno"] = freno
             hoy = time.strftime("%Y-%m-%d")
             if time.localtime().tm_hour >= int(ajuste("resumen_hora") or 9) and ajuste("resumen_dia") != hoy:
                 poner("resumen_dia", hoy)
-                evento("resumen", "<b>🔥 Forjarr</b>\n" + "\n".join(resumen_txt()))
+                evento("resumen", "<b>" + t("res.titulo", L()) + "</b>\n" + "\n".join(resumen_txt()))
             c.execute("DELETE FROM eventos WHERE fecha < ?", (time.strftime("%Y-%m-%d", time.localtime(time.time() - 30 * 86400)),))
         except Exception:
             traceback.print_exc()
@@ -391,7 +391,7 @@ def resumen_txt():
                                                                   if tt["dias"] else ""),
          t("res.otros", L(), saltados=pe.get("saltado", 0), errores=pe.get("error", 0))]
     ns = db().execute("SELECT nombre, visto FROM nodos WHERE estado='aceptado'").fetchall()
-    l.append(" · ".join(f"{n['nombre']} {'🟢' if time.time() - (n['visto'] or 0) < 180 else '⚫'}" for n in ns))
+    l.append(" · ".join(f"{n['nombre']} {'conectado' if time.time() - (n['visto'] or 0) < 180 else 'desconectado'}" for n in ns))
     return l
 
 
@@ -432,7 +432,7 @@ def hola(d, ip):
         c.execute("INSERT INTO nodos(id,nombre,token,estado,caps,cfg,visto,ip,version) VALUES(?,?,?,?,?,?,?,?,?)",
                   (nid, nombre, secrets.token_hex(24), est, json.dumps(d.get("caps") or {}), json.dumps(NODO_CFG), time.time(), ip,
                    d.get("version")))
-        evento("nodo", "🆕 " + t("ev.nodo_nuevo" if est == "pendiente" else "ev.nodo_aceptado", L(), nombre=nombre, ip=ip), nombre)
+        evento("nodo", t("ev.nodo_nuevo" if est == "pendiente" else "ev.nodo_aceptado", L(), nombre=nombre, ip=ip), nombre)
         n = c.execute("SELECT * FROM nodos WHERE id=?", (nid,)).fetchone()
     else:
         c.execute("UPDATE nodos SET ip=?, version=?, caps=?, visto=? WHERE id=?",
@@ -703,7 +703,7 @@ class H(BaseHTTPRequestHandler):
         c = db()
         if p == "/api/pausa":
             poner("pausa", bool(d.get("pausa")))
-            evento("info", ("⏸️ " if d.get("pausa") else "▶️ ") + t("ev.pausa" if d.get("pausa") else "ev.reanudar", L()))
+            evento("info", t("ev.pausa" if d.get("pausa") else "ev.reanudar", L()))
             return {"ok": True}
         if p == "/api/bibliotecas":
             campos = (d.get("nombre") or os.path.basename(d["ruta"].rstrip("/")) or d["ruta"], d["ruta"], int(d.get("perfil") or 1),
@@ -813,5 +813,5 @@ def main():
     srv.daemon_threads = True
     if ajuste("nodo_interno"):
         threading.Timer(2, nodo_interno).start()
-    evento("info", f"🔥 Forjarr {VERSION}")
+    evento("info", t("ev.arranque", L(), v=VERSION))
     srv.serve_forever()

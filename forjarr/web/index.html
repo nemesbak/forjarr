@@ -2,7 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
 <title>Forjarr</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
@@ -10,31 +11,34 @@
 <body>
 <div id="login" class="oculto">
   <form class="caja-login" onsubmit="return entrar(event)">
-    <img src="logo.svg" alt="" width="96" height="96">
+    <img src="logo.svg" alt="" width="72" height="72">
     <h1>Forjarr</h1>
-    <input type="password" id="clave" autocomplete="current-password" data-ph="login.clave">
+    <p class="tenue" data-t="login.sub"></p>
+    <input type="password" id="clave" autocomplete="current-password" data-ph="login.clave" autofocus>
     <button class="btn ascua" data-t="login.entrar">Entrar</button>
     <p id="login-error" class="error"></p>
   </form>
 </div>
 <div id="app" class="oculto">
-  <aside>
-    <a class="marca" href="#panel"><img src="logo.svg" alt="" width="40" height="40"><span>Forjarr</span></a>
-    <nav id="menu"></nav>
-    <div class="pie-menu"><span id="version"></span></div>
-  </aside>
-  <main>
-    <header>
-      <h2 id="titulo"></h2>
+  <div class="barra-sup">
+    <div class="contenedor barra-sup-in">
+      <a class="marca" href="#panel"><img src="logo.svg" alt=""><span>Forjarr</span><small id="version"></small></a>
       <div class="acciones-cab">
         <span id="freno" class="chip aviso oculto"></span>
-        <button id="btn-tema" class="btn btn-icono" onclick="tema()" title="Tema">🌙</button>
         <button id="btn-pausa" class="btn" onclick="pausar()"></button>
-        <select id="idioma" onchange="cambiarIdioma(this.value)"><option value="es">ES</option><option value="en">EN</option></select>
+        <button id="btn-tema" class="btn btn-icono" onclick="tema()"></button>
+        <select id="idioma" onchange="cambiarIdioma(this.value)" aria-label="Idioma"><option value="es">ES</option><option value="en">EN</option></select>
       </div>
-    </header>
+    </div>
+  </div>
+  <main class="contenedor">
+    <div class="cab-pagina">
+      <h1 id="titulo"></h1>
+      <p id="subtitulo"></p>
+    </div>
     <section id="vista"></section>
   </main>
+  <nav id="menu"></nav>
 </div>
 <div id="modal" class="oculto"><div class="modal-caja"><div id="modal-cuerpo"></div></div></div>
 <div id="toast"></div>

@@ -501,7 +501,7 @@ class Trabajo:
             self._subir(out)
         self.fase = "entregando"
         self.resultado(estado="entregado", nuevo=nuevo, vmaf=q, seg=seg, motor=motor)
-        log(f"[{self.fid}] ✅ {d['size'] / 1e9:.2f} → {nuevo / 1e9:.2f} GB" + (f" · VMAF {q:.1f}" if q else ""))
+        log(f"[{self.fid}] listo: {d['size'] / 1e9:.2f} → {nuevo / 1e9:.2f} GB" + (f" · VMAF {q:.1f}" if q else ""))
 
 
 def main():
