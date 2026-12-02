@@ -148,14 +148,16 @@ class Nodo:
         avisado = False
         while True:
             try:
-                r = self.api("/api/nodo/hola", {"id": self.id, "nombre": self.nombre, "caps": self.caps, "version": VERSION})
+                r = self.api("/api/nodo/hola", {"id": self.id, "nombre": self.nombre, "caps": self.caps, "version": VERSION,
+                                                   "invita": os.environ.get("FORJARR_INVITA", "")})
                 if r.get("estado") == "aceptado":
                     self.token = r["token"]
                     self._guardar()
                     log(f"aceptado por el servidor como «{r.get('nombre')}»")
                     return
                 if r.get("estado") == "rechazado":
-                    log("el servidor ha rechazado este nodo; esperando…")
+                    log("el servidor no acepta este nodo (desde fuera de casa hace falta una invitación nueva); esperando…"
+                        if r.get("error") == "invitacion" else "el servidor ha rechazado este nodo; esperando…")
                 elif not avisado:
                     log("esperando a que aceptes este nodo en la interfaz de Forjarr (Nodos → Aceptar)")
                     avisado = True

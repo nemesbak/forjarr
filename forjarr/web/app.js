@@ -404,11 +404,18 @@ VISTAS.nodos = async function () {
   <div class="tarjeta anadir"><div class="titulo-ico"><span class="kpi-ico azul">${ico("mas")}</span><div><b>${t("nodos.anadir")}</b><small>${t("nodos.anadir_texto")}</small></div></div>
     <div class="paso"><span>1</span><div><b>Docker / Unraid</b><pre>docker run -d --name forjarr-node --network host \\
   -e FORJARR_MODE=node --runtime=nvidia \\
-  -v /mnt/user:/mnt/user nemesbak/forjarr</pre></div></div>
+  -v /mnt/user:/mnt/user ghcr.io/nemesbak/forjarr</pre></div></div>
     <div class="paso"><span>2</span><div><b>Windows</b><p class="ayuda">${t("nodos.windows")}</p>
       <div class="con-boton"><input readonly class="mono" id="linea-win" value="irm ${esc(location.origin)}/nodo.ps1 | iex"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-win')">${ico("copiar")}</button></div></div></div>
-    <div class="paso"><span>3</span><div><b>${t("nodos.paso3")}</b><p class="ayuda">${t("nodos.paso3_txt")}</p></div></div></div></div>`;
+    <div class="paso"><span>3</span><div><b>${t("nodos.remoto")}</b><p class="ayuda">${t("nodos.remoto_ayuda")}</p>
+      <div id="invitacion"><button class="btn" onclick="invitarNodo()">${ico("nodos")}<span>${t("nodos.invitar")}</span></button></div></div></div>
+    <div class="paso"><span>4</span><div><b>${t("nodos.paso3")}</b><p class="ayuda">${t("nodos.paso3_txt")}</p></div></div></div></div>`;
 };
+async function invitarNodo() {
+  const r = await api("/api/nodos/invitar", {});
+  if (r.error) return toast(r.error, "mal");
+  $("#invitacion").innerHTML = `<div class="con-boton"><input readonly class="mono" id="linea-inv" value="${esc(r.linea)}"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-inv')">${ico("copiar")}</button></div><p class="ayuda">${t("nodos.invitacion_dura", {h: r.horas})}</p>`;
+}
 async function accionNodo(id, a) { if (a === "borrar" && !confirm(t("nodos.olvidar_seguro"))) return; await api(`/api/nodos/${id}`, {accion: a}); if (a === "aceptar") toast(t("nodos.aceptado")); VISTAS.nodos(); refrescar(); }
 function editarNodo(id) {
   const n = NODOS.find(x => x.id === id), c = n.cfg;
@@ -484,6 +491,7 @@ VISTAS.ajustes = async function () {
       ${campo("texto", "papelera", a.papelera, t("aj.papelera"), {ayuda: t("aj.papelera_ayuda"), ph: "/mnt/user/forjarr-papelera"})}`)}
     ${seccion(t("aj.sec_nodos"), `${campo("numero", "caduca_nodo", a.caduca_nodo, t("aj.caduca_nodo"), {ayuda: t("aj.caduca_nodo_ayuda")})}
       ${campo("numero", "resumen_hora", a.resumen_hora, t("aj.resumen_hora"), {ayuda: t("aj.resumen_hora_ayuda")})}
+      ${campo("texto", "url_publica", a.url_publica || "", t("aj.url_publica"), {ayuda: t("aj.url_publica_ayuda"), ph: "https://forjarr.midominio.com"})}
       ${campo("bool", "auto_aceptar", a.auto_aceptar, t("aj.auto_aceptar"), {ayuda: t("aj.auto_aceptar_ayuda")})}
       ${campo("bool", "nodo_interno", a.nodo_interno, t("aj.nodo_interno"), {ayuda: t("aj.nodo_interno_ayuda")})}`)}
     <div class="seccion"><div class="seccion-t">API</div><div class="con-boton"><input readonly id="api-key" value="${esc(a.api_key)}" class="mono"><button class="btn" onclick="copiar('api-key')">${ico("copiar")}<span>${t("comun.copiar")}</span></button></div><p class="ayuda">${t("aj.api_ayuda")}</p></div>
@@ -492,7 +500,7 @@ VISTAS.ajustes = async function () {
 async function guardarAjustes() {
   const d = {};
   [["nombre"], ["idioma"], ["clave"], ["orden"], ["original"], ["papelera"], ["max_intentos", "numero"], ["resumen_hora", "numero"], ["caduca_nodo", "numero"],
-    ["auto_aceptar", "bool"], ["nodo_interno", "bool"]].forEach(([k, tp]) => d[k] = leer(k, tp));
+    ["url_publica"], ["auto_aceptar", "bool"], ["nodo_interno", "bool"]].forEach(([k, tp]) => d[k] = leer(k, tp));
   cambiarEstilo("equipos", leer("estilo_equipos"));
   await api("/api/ajustes", d); toast(t("comun.guardado"));
   if (d.idioma !== LANG) cambiarIdioma(d.idioma);

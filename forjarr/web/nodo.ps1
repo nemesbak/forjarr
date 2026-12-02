@@ -6,6 +6,8 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Servidor = '__SERVIDOR__'                      # lo rellena el servidor al servir este archivo
 if ($Servidor -like '__*') { $Servidor = '' }   # descargado de GitHub: el nodo busca el servidor en la red
+$Invita = '__INVITA__'                          # invitación de un solo uso (nodos de fuera de casa)
+if ($Invita -like '__*') { $Invita = '' }
 $Dir   = Join-Path $env:LOCALAPPDATA 'Forjarr'
 $App   = Join-Path $Dir 'app'
 $Tarea = 'Forjarr nodo'
@@ -81,6 +83,7 @@ function Instalar {
     Bien "Forjarr en $App"
 
     if ($Servidor) { [Environment]::SetEnvironmentVariable('FORJARR_SERVER', $Servidor, 'User') }
+    if ($Invita) { [Environment]::SetEnvironmentVariable('FORJARR_INVITA', $Invita, 'User') }
     [Environment]::SetEnvironmentVariable('FORJARR_NODE_NAME', $env:COMPUTERNAME, 'User')
 
     Paso 'Creando el arranque automático...'
@@ -108,6 +111,7 @@ function Desinstalar {
     Unregister-ScheduledTask -TaskName $Tarea -Confirm:$false -ErrorAction SilentlyContinue
     if (Test-Path $App) { Remove-Item $App -Recurse -Force }
     [Environment]::SetEnvironmentVariable('FORJARR_SERVER', $null, 'User')
+    [Environment]::SetEnvironmentVariable('FORJARR_INVITA', $null, 'User')
     [Environment]::SetEnvironmentVariable('FORJARR_NODE_NAME', $null, 'User')
     Bien 'Nodo desinstalado. Python y ffmpeg se quedan por si los usas para otra cosa.'
 }

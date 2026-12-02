@@ -314,5 +314,12 @@
  "ult.tiempo": "Time",
  "ult.cuando": "When",
  "ult.grafica": "GPU",
- "ult.procesador": "CPU"
+ "ult.procesador": "CPU",
+ "aj.url_publica": "Public address",
+ "aj.url_publica_ayuda": "To invite machines outside your home, e.g. https://forjarr.example.com (behind an HTTPS proxy). From outside the dashboard requires a password.",
+ "nodos.remoto": "Machine outside your home",
+ "nodos.remoto_ayuda": "Creates a one-time line: whoever pastes it into PowerShell is installed and accepted without a VPN. It downloads files and uploads the result over the internet.",
+ "nodos.invitar": "Invite remote node",
+ "nodos.invitacion_dura": "Works once and expires in {h} hours.",
+ "nodos.sin_url": "Set the public address in Settings first."
 }

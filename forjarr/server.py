@@ -460,7 +460,25 @@ def estado():
 
 
 # ───────────────────────── nodos: alta ─────────────────────────
-def hola(d, ip):
+def invitacion_nueva(horas=24):
+    """Código de un solo uso para que un equipo de fuera de casa se una como nodo."""
+    inv = {k: v for k, v in (ajuste("invitaciones") or {}).items() if v > time.time()}
+    cod = secrets.token_urlsafe(9)
+    inv[cod] = time.time() + horas * 3600
+    poner("invitaciones", inv)
+    return cod
+
+
+def invitacion_valida(cod, gastar=False):
+    inv = ajuste("invitaciones") or {}
+    ok = bool(cod) and inv.get(str(cod), 0) > time.time()
+    if ok and gastar:
+        inv.pop(str(cod), None)
+        poner("invitaciones", inv)
+    return ok
+
+
+def hola(d, ip, externo=False):
     nid = re.sub(r"[^A-Za-z0-9_-]", "", str(d.get("id") or ""))[:64]
     if not nid:
         return {"error": "id"}
@@ -468,7 +486,12 @@ def hola(d, ip):
     n = c.execute("SELECT * FROM nodos WHERE id=?", (nid,)).fetchone()
     nombre = str(d.get("nombre") or nid)[:40]
     if not n:
-        est = "aceptado" if ajuste("auto_aceptar") else "pendiente"
+        if invitacion_valida(d.get("invita"), gastar=True):
+            est = "aceptado"
+        elif externo:          # desde internet solo se entra con invitación
+            return {"estado": "rechazado", "error": "invitacion"}
+        else:
+            est = "aceptado" if ajuste("auto_aceptar") else "pendiente"
         c.execute("INSERT INTO nodos(id,nombre,token,estado,caps,cfg,visto,ip,version) VALUES(?,?,?,?,?,?,?,?,?)",
                   (nid, nombre, secrets.token_hex(24), est, json.dumps(d.get("caps") or {}), json.dumps(NODO_CFG), time.time(), ip,
                    d.get("version")))
@@ -520,9 +543,13 @@ class H(BaseHTTPRequestHandler):
     def _ip(self):
         return self.client_address[0]
 
+    def _externo(self):
+        """Llega por el proxy (Caddy añade X-Forwarded-For): es alguien de fuera de casa."""
+        return bool(self.headers.get("X-Forwarded-For"))
+
     def _sesion_ok(self):
         if not ajuste("clave"):
-            return True
+            return not self._externo()      # sin contraseña, solo desde la red de casa
         if self.headers.get("X-Api-Key") and self.headers.get("X-Api-Key") == ajuste("api_key"):
             return True
         ck = http.cookies.SimpleCookie(self.headers.get("Cookie") or "")
@@ -571,7 +598,11 @@ class H(BaseHTTPRequestHandler):
                 return self._fuente(int(p.rsplit("/", 1)[1]))
             if p == "/nodo.ps1":                 # instalador de Windows con la dirección de este servidor ya puesta
                 host = self.headers.get("Host") or f"{self.server.server_address[0]}:{HTTP_PORT}"
-                b = open(os.path.join(WEB, "nodo.ps1"), encoding="utf-8").read().replace("__SERVIDOR__", f"http://{host}")
+                proto = self.headers.get("X-Forwarded-Proto") or "http"
+                inv = q.get("invita") or ""
+                if self._externo() and not invitacion_valida(inv):
+                    return self._json({"error": "invitacion"}, 403)
+                b = open(os.path.join(WEB, "nodo.ps1"), encoding="utf-8").read().replace("__SERVIDOR__", f"{proto}://{host}")                     .replace("__INVITA__", re.sub(r"[^A-Za-z0-9_-]", "", inv))
                 b = b.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -720,7 +751,7 @@ class H(BaseHTTPRequestHandler):
         try:
             d = self._cuerpo()
             if p == "/api/nodo/hola":
-                return self._json(hola(d, self._ip()))
+                return self._json(hola(d, self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self._ip(), self._externo()))
             if p.startswith("/api/nodo/"):
                 n = self._nodo()
                 if not n:
@@ -755,6 +786,12 @@ class H(BaseHTTPRequestHandler):
 
     def _post_ui(self, p, d):
         c = db()
+        if p == "/api/nodos/invitar":     # línea de instalación para un equipo de fuera de casa
+            url = (ajuste("url_publica") or "").rstrip("/")
+            if not url:
+                return {"error": t("nodos.sin_url", L())}
+            cod = invitacion_nueva()
+            return {"linea": f"irm {url}/nodo.ps1?invita={cod} | iex", "horas": 24}
         if p == "/api/pausa":
             poner("pausa", bool(d.get("pausa")))
             evento("info", t("ev.pausa" if d.get("pausa") else "ev.reanudar", L()))

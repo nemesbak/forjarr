@@ -13,6 +13,7 @@ _local = threading.local()
 
 AJUSTES = {
     "idioma": "es",
+    "url_publica": "",              # dirección pública (https://...) para invitar nodos de fuera de casa
     "pausa": False,
     "auto_aceptar": False,          # aceptar nodos nuevos sin preguntar
     "clave": "",                    # contraseña de la interfaz (vacía = sin contraseña)

@@ -314,5 +314,12 @@
  "ult.tiempo": "Tiempo",
  "ult.cuando": "Cuándo",
  "ult.grafica": "gráfica",
- "ult.procesador": "procesador"
+ "ult.procesador": "procesador",
+ "aj.url_publica": "Dirección pública",
+ "aj.url_publica_ayuda": "Para invitar equipos de fuera de casa, por ejemplo https://forjarr.midominio.com (detrás de un proxy con HTTPS). Desde fuera el panel exige contraseña.",
+ "nodos.remoto": "Equipo de fuera de casa",
+ "nodos.remoto_ayuda": "Genera una línea de un solo uso: quien la pegue en PowerShell queda instalado y aceptado sin VPN. Descarga los archivos y sube el resultado por internet.",
+ "nodos.invitar": "Invitar nodo remoto",
+ "nodos.invitacion_dura": "Sirve una sola vez y caduca en {h} horas.",
+ "nodos.sin_url": "Pon primero la dirección pública en Ajustes."
 }
