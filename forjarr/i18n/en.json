@@ -192,7 +192,7 @@
  "nodos.sec_cuando": "When it works",
  "nodos.sec_trabajo": "Workload",
  "nodos.sin_vmaf": "no VMAF",
- "nodos.windows": "Install Python and ffmpeg, download Forjarr and open windows\\forjarr-nodo.bat.",
+ "nodos.windows": "Paste this line into PowerShell. It installs whatever is missing and sets the node to start on its own.",
  "panel.ahorrado": "Space saved",
  "panel.ahorrado_sub": "{a} now take up {d}",
  "panel.ahorro_dia": "Daily savings",

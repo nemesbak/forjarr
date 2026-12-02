@@ -555,6 +555,16 @@ class H(BaseHTTPRequestHandler):
                 if not n:
                     return self._json({"error": "token"}, 401)
                 return self._fuente(int(p.rsplit("/", 1)[1]))
+            if p == "/nodo.ps1":                 # instalador de Windows con la dirección de este servidor ya puesta
+                host = self.headers.get("Host") or f"{self.server.server_address[0]}:{HTTP_PORT}"
+                b = open(os.path.join(WEB, "nodo.ps1"), encoding="utf-8").read().replace("__SERVIDOR__", f"http://{host}")
+                b = b.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+                return
             if not p.startswith("/api/"):
                 return self._estatico(p)
             if p == "/api/sesion":

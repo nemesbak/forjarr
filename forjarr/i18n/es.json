@@ -192,7 +192,7 @@
  "nodos.sec_cuando": "Cuándo trabaja",
  "nodos.sec_trabajo": "Trabajo",
  "nodos.sin_vmaf": "sin VMAF",
- "nodos.windows": "Instala Python y ffmpeg, descarga Forjarr y abre windows\\forjarr-nodo.bat.",
+ "nodos.windows": "Pega esta línea en PowerShell. Instala lo que falte y deja el nodo arrancando solo.",
  "panel.ahorrado": "Espacio ahorrado",
  "panel.ahorrado_sub": "{a} pasaron a ocupar {d}",
  "panel.ahorro_dia": "Ahorro diario",

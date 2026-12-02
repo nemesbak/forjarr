@@ -123,6 +123,13 @@ function campo(tipo, k, v, label, extra = {}) {
 }
 function leer(k, tipo) { const e = document.getElementById("f_" + k); if (!e) return undefined;
   if (tipo === "bool") return e.checked; if (tipo === "numero") return e.value === "" ? 0 : Number(e.value); return e.value; }
+/* copiar también por http (navigator.clipboard solo existe en https) */
+function copiar(id) {
+  const e = document.getElementById(id);
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(e.value);
+  else { e.select(); document.execCommand("copy"); e.setSelectionRange(0, 0); }
+  toast(t("comun.copiado"));
+}
 const vacio = (icono, titulo, texto, boton = "") => `<div class="vacio">${ico(icono, "grande")}<b>${esc(titulo)}</b>${texto ? `<span>${esc(texto)}</span>` : ""}${boton}</div>`;
 
 /* ───────────── PANEL ───────────── */
@@ -336,7 +343,8 @@ VISTAS.nodos = async function () {
     <div class="paso"><span>1</span><div><b>Docker / Unraid</b><pre>docker run -d --name forjarr-node --network host \\
   -e FORJARR_MODE=node --runtime=nvidia \\
   -v /mnt/user:/mnt/user nemesbak/forjarr</pre></div></div>
-    <div class="paso"><span>2</span><div><b>Windows</b><p class="ayuda">${t("nodos.windows")}</p></div></div>
+    <div class="paso"><span>2</span><div><b>Windows</b><p class="ayuda">${t("nodos.windows")}</p>
+      <div class="con-boton"><input readonly class="mono" id="linea-win" value="irm ${esc(location.origin)}/nodo.ps1 | iex"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-win')">${ico("copiar")}</button></div></div></div>
     <div class="paso"><span>3</span><div><b>${t("nodos.paso3")}</b><p class="ayuda">${t("nodos.paso3_txt")}</p></div></div></div></div>`;
 };
 async function accionNodo(id, a) { if (a === "borrar" && !confirm(t("nodos.olvidar_seguro"))) return; await api(`/api/nodos/${id}`, {accion: a}); if (a === "aceptar") toast(t("nodos.aceptado")); VISTAS.nodos(); refrescar(); }
@@ -415,7 +423,7 @@ VISTAS.ajustes = async function () {
       ${campo("numero", "resumen_hora", a.resumen_hora, t("aj.resumen_hora"), {ayuda: t("aj.resumen_hora_ayuda")})}
       ${campo("bool", "auto_aceptar", a.auto_aceptar, t("aj.auto_aceptar"), {ayuda: t("aj.auto_aceptar_ayuda")})}
       ${campo("bool", "nodo_interno", a.nodo_interno, t("aj.nodo_interno"), {ayuda: t("aj.nodo_interno_ayuda")})}`)}
-    <div class="seccion"><div class="seccion-t">API</div><div class="con-boton"><input readonly value="${esc(a.api_key)}" class="mono"><button class="btn" onclick="navigator.clipboard.writeText('${esc(a.api_key)}');toast(t('comun.copiado'))">${ico("copiar")}<span>${t("comun.copiar")}</span></button></div><p class="ayuda">${t("aj.api_ayuda")}</p></div>
+    <div class="seccion"><div class="seccion-t">API</div><div class="con-boton"><input readonly id="api-key" value="${esc(a.api_key)}" class="mono"><button class="btn" onclick="copiar('api-key')">${ico("copiar")}<span>${t("comun.copiar")}</span></button></div><p class="ayuda">${t("aj.api_ayuda")}</p></div>
     <div class="modal-pie"><button class="btn ascua" onclick="guardarAjustes()">${ico("ok")}<span>${t("comun.guardar")}</span></button></div></div>`;
 };
 async function guardarAjustes() {

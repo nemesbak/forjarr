@@ -96,7 +96,15 @@ For NVIDIA cards, install the *Nvidia Driver* plugin; the template already inclu
 | Where | How |
 |---|---|
 | Linux / Unraid | The same image with `FORJARR_MODE=node` |
-| Windows | Install Python 3.10+ and ffmpeg, then run `windows\forjarr-nodo.bat`. `windows\instalar-tarea.ps1` makes it start hidden when you log in. `pip install psutil` lets it pause while you play. |
+| Windows | One line in PowerShell, below |
+
+On Windows, paste this into PowerShell. A small menu opens: it installs Python and ffmpeg if they're missing, downloads Forjarr and sets the node to start when you log in.
+
+```powershell
+irm https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/web/nodo.ps1 | iex
+```
+
+If the node can't find the server on its own (VPN, another subnet), use the copy your server hands out, which already knows its address: `irm http://YOUR-IP:8108/nodo.ps1 | iex`. The same line is on the **Nodes** screen with a copy button.
 
 <p align="center"><img src="docs/nodos.png" width="860" alt="Nodes screen"></p>
 
