@@ -295,5 +295,10 @@
  "aj.estilo_a": "Barritas",
  "aj.estilo_b": "Fichas y anillos",
  "aj.estilo_c": "Carriles por equipo (predeterminado)",
- "ev.desconectado_libre": "{nombre} se ha desconectado (no estaba convirtiendo nada)"
+ "ev.desconectado_libre": "{nombre} se ha desconectado (no estaba convirtiendo nada)",
+ "aj.estilo_equipos": "Aspecto de «En curso» y «Nodos»",
+ "aj.estilo_act": "Aspecto de «Actividad»",
+ "aj.estilo_act_a": "Lista con barras (predeterminado)",
+ "aj.estilo_act_b": "Tabla",
+ "aj.estilo_act_c": "Fichas"
 }

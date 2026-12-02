@@ -134,8 +134,9 @@ const vacio = (icono, titulo, texto, boton = "") => `<div class="vacio">${ico(ic
 
 /* ───────────── PANEL ───────────── */
 const VISTAS = {};
-let ESTILO = (() => { try { return localStorage.forjarrPanel || "c"; } catch (e) { return "c"; } })();
-function cambiarEstilo(v) { ESTILO = v; try { localStorage.forjarrPanel = v; } catch (e) {} }
+// Aspecto de cada apartado del panel (por navegador). Más apartados: añadir clave aquí y su selector en Ajustes.
+const ESTILO = Object.assign({equipos: "c", act: "a"}, (() => { try { return JSON.parse(localStorage.forjarrEstilos || "{}"); } catch (e) { return {}; } })());
+function cambiarEstilo(k, v) { if (v) ESTILO[k] = v; try { localStorage.forjarrEstilos = JSON.stringify(ESTILO); } catch (e) {} }
 const MOT = {nvenc: "NVIDIA", amf: "AMD", qsv: "Intel", vaapi: "VAAPI", cpu: "CPU"};
 // «Serie (2021) - S01E02 - Título [WEBDL-1080p][x264].mkv» → «Serie (2021) · S01E02 · Título»
 const nombreLimpio = f => String(f || "").replace(/\.[a-z0-9]{2,4}$/i, "").replace(/\s*\[[^\]]*\]/g, "").replace(/-[A-Za-z0-9]+$/, "").replace(/\s+-\s+/g, " · ").replace(/[\s·-]+$/, "").trim();
@@ -145,7 +146,7 @@ function huecosNodo(n) { const mis = EST.trabajos.filter(x => x.nodo === n.id), 
   return {g: [...Array(Math.max(cf.huecos_gpu || 0, g.length))].map((_, i) => g[i]), c: [...Array(Math.max(cf.huecos_cpu || 0, c.length))].map((_, i) => c[i])}; }
 const hwNodo = n => (n.caps.gpus || []).filter(g => !g.startsWith("VAAPI"))[0] || "CPU";
 const barritas = (p, n = 32) => `<div class="barritas">${[...Array(n)].map((_, i) => `<i class="${i < p / 100 * n ? "on" : ""}" style="height:${34 + (i * 37) % 66}%"></i>`).join("")}</div>`;
-function bloquesPanel() {
+function bloquesPanel(st) {
   const T = EST.trabajos, nada = vacio("llama", EST.pausa ? t("panel.en_pausa") : t("panel.nada"), EST.pausa ? t("panel.en_pausa_txt") : t("panel.nada_txt"));
   const meta = x => `${esc(x.nombre_nodo || x.nodo)} · ${MOT[x.motor] || esc(x.motor)}${x.fps ? ` · ${Math.round(x.fps)} fps` : ` · ${esc(t("fase." + (x.fase || "convirtiendo")))}`}`;
   const evs = EST.eventos.map(e => ({e, x: e.tipo === "hecho" ? evento(e) : null}));
@@ -153,12 +154,12 @@ function bloquesPanel() {
   const linea = e => { const [l0, ...mas] = e.texto.split("\n");
     return `<div class="ev"><span class="punto ${TIPO_EV[e.tipo] || "neutro"}"></span><span class="ev-txt">${esc(l0)}${e.tipo === "nodo" && mas.length ? `<small class="ev-lista">${mas.slice(0, 6).map(x => esc(nombreLimpio(x))).join("<br>")}</small>` : ""}</span><time>${esc(e.fecha.slice(11, 16))}</time></div>`; };
   const pausa = x => x.pausado ? `<span class="chip aviso">${esc(x.pausado)}</span>` : "";
-  if (ESTILO === "a") return {
+  if (st === "a") return {
     curso: T.length ? T.map(x => `<div class="a-job"><div class="lista-txt"><b title="${esc(x.fichero)}">${esc(nombreLimpio(x.fichero))}</b><small>${meta(x)} · ${dur(x.seg)} ${pausa(x)}</small></div><span class="pct">${Math.round(x.pct || 0)}%</span>${barritas(x.pct || 0)}</div>`).join("") : nada,
     nodos: EST.nodos.map(n => { const h = huecosNodo(n);
       return `<div class="a-nodo"><span class="punto ${n.conectado ? "on" : ""}"></span><div class="lista-txt"><b>${esc(n.nombre)}</b><small>${esc(hwNodo(n))}</small></div><div class="a-huecos">${h.g.map(x => `<span><i style="height:${x ? x.pct : 0}%"></i></span>`).join("")}${h.c.map(x => `<span class="cpu"><i style="height:${x ? x.pct : 0}%"></i></span>`).join("")}</div></div>`; }).join(""),
-    act: evs.map(({e, x}) => x ? `<div class="a-ev"><time>${esc(e.fecha.slice(11, 16))}</time><div class="lista-txt"><b>${esc(x.n)}</b><small>${x.a.toFixed(2)} → ${x.d.toFixed(2)} GB${x.v ? " · VMAF " + esc(x.v) : ""}${x.m ? " · " + (MOT[x.m] || esc(x.m)) : ""}</small></div><div class="a-peso" style="width:${x.a / maxA * 100}%"><i style="width:${x.p}%"></i></div></div>` : linea(e)).join("") || `<p class="tenue">—</p>`};
-  if (ESTILO === "b") return {
+    act: evs.map(({e, x}) => x ? `<div class="a-ev"><time>${esc(e.fecha.slice(11, 16))}</time><div class="lista-txt"><b title="${esc(x.n)}">${esc(x.n)}</b><small>${x.a.toFixed(2)} → ${x.d.toFixed(2)} GB${x.v ? " · VMAF " + esc(x.v) : ""}${x.dur ? " · " + esc(x.dur) : ""}</small></div><span class="a-chips">${x.m ? `<span class="chip">${MOT[x.m] || esc(x.m)}</span>` : ""}<span class="chip ok">−${100 - x.p}%</span></span><div class="a-peso" style="width:${x.a / maxA * 100}%"><i style="width:${x.p}%"></i></div></div>` : linea(e)).join("") || `<p class="tenue">—</p>`};
+  if (st === "b") return {
     curso: T.length ? `<div class="b-fichas">${T.map(x => `<div class="b-ficha"><div class="b-anillo ${x.motor === "cpu" ? "cpu" : ""}" style="--p:${(x.pct || 0) * 3.6}deg"><b>${Math.round(x.pct || 0)}%</b></div><div class="lista-txt"><b title="${esc(x.fichero)}">${esc(nombreLimpio(x.fichero))}</b><small>${meta(x)}</small><small>${dur(x.seg)} ${pausa(x)}</small></div></div>`).join("")}</div>` : nada,
     nodos: EST.nodos.map(n => { const h = huecosNodo(n), tot = h.g.length + h.c.length, oc = [...h.g, ...h.c].filter(Boolean).length;
       return `<div class="b-rack"><div class="lista-txt"><b><span class="punto ${n.conectado ? "on" : ""}"></span> ${esc(n.nombre)}</b><small>${esc(hwNodo(n))} · ${oc}/${tot}</small></div><div class="b-carga">${[...Array(10)].map((_, i) => `<i class="${tot && i < Math.round(oc / tot * 10) ? "on" : ""}"></i>`).join("")}</div></div>`; }).join(""),
@@ -178,7 +179,7 @@ VISTAS.panel = function () {
   const hechos = pe.hecho || 0, total = hechos + T.faltan + (pe.saltado || 0) + (pe.error || 0);
   const dias = EST.dias.slice(-14), maxDia = Math.max(1, ...dias.map(d => (d.antes || 0) - (d.despues || 0)));
   const kpi = (icono, titulo, valor, sub, cls = "") => `<div class="tarjeta kpi"><div class="kpi-cab"><span class="kpi-ico ${cls}">${ico(icono)}</span>${esc(titulo)}</div><div class="v">${valor}</div><div class="s">${sub}</div></div>`;
-  const B = bloquesPanel();
+  const B = bloquesPanel(ESTILO.equipos); B.act = bloquesPanel(ESTILO.act).act;
   const esc_ = Object.values(EST.escaneando || {}).map(v => `<div class="aviso-linea">${ico("refrescar", "gira")}${t("panel.escaneando", {n: num(v.vistos), nuevos: num(v.nuevos)})}</div>`).join("");
   $("#vista").innerHTML = `${esc_}
   <div class="rejilla kpis">
@@ -187,10 +188,10 @@ VISTAS.panel = function () {
     ${kpi("cola", t("panel.en_cola"), num(T.faltan), T.faltan ? GB(T.faltan_bytes) : t("panel.cola_vacia"), "ambar")}
     ${kpi("reloj", t("panel.ritmo"), num(T.ritmo_24h), T.dias ? t("panel.dias", {d: Math.max(1, Math.round(T.dias))}) : t("panel.sin_ritmo"), "violeta")}
   </div>
-  ${ESTILO === "c" ? `<div class="tarjeta"><div class="t-cab"><h3>${t("panel.equipos")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div>${B.carriles}</div>
+  ${ESTILO.equipos === "c" ? `<div class="tarjeta"><div class="t-cab"><h3>${t("panel.equipos")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div>${B.carriles}</div>
   <div class="rejilla dos">
     <div class="tarjeta"><div class="t-cab"><h3>${t("panel.ahorro_dia")}</h3></div>${dias.length ? `<div class="grafico">${dias.map(d => { const a = (d.antes || 0) - (d.despues || 0);
-        return `<div class="col" title="${esc(d.dia)} · ${num(d.n)} · ${GB(a)}"><i style="height:${Math.max(3, a / maxDia * 110)}px"></i><small>${+d.dia.slice(8)}</small></div>`; }).join("")}</div>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
+        return `<div class="col" title="${esc(d.dia)} · ${num(d.n)} · ${GB(a)}"><i style="height:${Math.max(2, a / maxDia * 88)}%"></i><small>${+d.dia.slice(8)}</small></div>`; }).join("")}</div>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
     <div class="tarjeta"><div class="t-cab"><h3>${t("panel.por_motor")}</h3></div>${EST.por_motor.length ? `<table><thead><tr><th>${t("col.motor")}</th><th class="num">${t("col.n")}</th><th class="num">${t("col.ahorro")}</th><th class="num">VMAF</th></tr></thead><tbody>
       ${EST.por_motor.map(m => `<tr><td><span class="chip">${esc(m.motor)}</span></td><td class="num">${num(m.n)}</td><td class="num">${GB((m.antes || 0) - (m.despues || 0))} <small class="tenue">${pct(m.despues, m.antes)}</small></td><td class="num">${m.vmaf ? m.vmaf.toFixed(1) : "—"}</td></tr>`).join("")}</tbody></table>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
   </div>
@@ -200,7 +201,7 @@ VISTAS.panel = function () {
     <div class="rejilla col">
       <div class="tarjeta"><div class="t-cab"><h3>${t("menu.nodos")}</h3><a class="enlace" href="#nodos">${t("comun.ver")}</a></div>${B.nodos}</div>
       <div class="tarjeta"><div class="t-cab"><h3>${t("panel.ahorro_dia")}</h3></div>${dias.length ? `<div class="grafico">${dias.map(d => { const a = (d.antes || 0) - (d.despues || 0);
-        return `<div class="col" title="${esc(d.dia)} · ${num(d.n)} · ${GB(a)}"><i style="height:${Math.max(3, a / maxDia * 110)}px"></i><small>${+d.dia.slice(8)}</small></div>`; }).join("")}</div>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
+        return `<div class="col" title="${esc(d.dia)} · ${num(d.n)} · ${GB(a)}"><i style="height:${Math.max(2, a / maxDia * 88)}%"></i><small>${+d.dia.slice(8)}</small></div>`; }).join("")}</div>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
     </div>
   </div>
   <div class="rejilla dos">
@@ -457,7 +458,8 @@ VISTAS.ajustes = async function () {
     ${seccion(t("aj.sec_general"), `${campo("texto", "nombre", a.nombre, t("aj.nombre"))}
       ${campo("seleccion", "idioma", a.idioma, t("aj.idioma"), {valores: [["es", "Español"], ["en", "English"]]})}
       ${campo("clave", "clave", a.clave, t("aj.clave"), {ayuda: t("aj.clave_ayuda")})}
-      ${campo("seleccion", "estilo_panel", ESTILO, t("aj.estilo_panel"), {valores: [["c", t("aj.estilo_c")], ["a", t("aj.estilo_a")], ["b", t("aj.estilo_b")]], ayuda: t("aj.estilo_panel_ayuda")})}`)}
+      ${campo("seleccion", "estilo_equipos", ESTILO.equipos, t("aj.estilo_equipos"), {valores: [["c", t("aj.estilo_c")], ["a", t("aj.estilo_a")], ["b", t("aj.estilo_b")]], ayuda: t("aj.estilo_panel_ayuda")})}
+      ${campo("seleccion", "estilo_act", ESTILO.act, t("aj.estilo_act"), {valores: [["a", t("aj.estilo_act_a")], ["b", t("aj.estilo_act_b")], ["c", t("aj.estilo_act_c")]]})}`)}
     ${seccion(t("aj.sec_cola"), `${campo("seleccion", "orden", a.orden, t("aj.orden"), {valores: [["grande", t("aj.orden_grande")], ["pequeno", t("aj.orden_pequeno")], ["ruta", t("aj.orden_ruta")], ["antiguo", t("aj.orden_antiguo")]]})}
       ${campo("numero", "max_intentos", a.max_intentos, t("aj.max_intentos"))}
       ${campo("seleccion", "original", a.original, t("aj.original"), {valores: [["borrar", t("aj.original_borrar")], ["papelera", t("aj.original_papelera")]]})}
@@ -473,7 +475,7 @@ async function guardarAjustes() {
   const d = {};
   [["nombre"], ["idioma"], ["clave"], ["orden"], ["original"], ["papelera"], ["max_intentos", "numero"], ["resumen_hora", "numero"], ["caduca_nodo", "numero"],
     ["auto_aceptar", "bool"], ["nodo_interno", "bool"]].forEach(([k, tp]) => d[k] = leer(k, tp));
-  cambiarEstilo(leer("estilo_panel"));
+  cambiarEstilo("equipos", leer("estilo_equipos")); cambiarEstilo("act", leer("estilo_act"));
   await api("/api/ajustes", d); toast(t("comun.guardado"));
   if (d.idioma !== LANG) cambiarIdioma(d.idioma);
 }

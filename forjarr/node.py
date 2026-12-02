@@ -305,6 +305,11 @@ class Trabajo:
         return not ES_WINDOWS or (psutil is not None and self.motor == "cpu")
 
     def resultado(self, **kw):
+        if self._cancel and kw.get("estado") != "hecho":
+            # El servidor ya lo devolvió a la cola (reinicio, desconexión): matar ffmpeg no es un fallo
+            # del archivo ni de la GPU, así que no se informa nada.
+            log(f"[{self.fid}] cancelado por el servidor; no cuenta como fallo")
+            return None
         kw["fid"] = self.fid
         for i in range(10):
             try:

@@ -295,5 +295,10 @@
  "aj.estilo_a": "Bars",
  "aj.estilo_b": "Cards and rings",
  "aj.estilo_c": "Lanes per machine (default)",
- "ev.desconectado_libre": "{nombre} went offline (it was idle)"
+ "ev.desconectado_libre": "{nombre} went offline (it was idle)",
+ "aj.estilo_equipos": "“In progress” and “Nodes” look",
+ "aj.estilo_act": "“Activity” look",
+ "aj.estilo_act_a": "List with bars (default)",
+ "aj.estilo_act_b": "Table",
+ "aj.estilo_act_c": "Cards"
 }
