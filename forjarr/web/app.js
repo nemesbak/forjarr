@@ -283,7 +283,8 @@ function editarPerfil(p) {
       ${campo("numero", "vmaf_cpu", p.vmaf_cpu, t("prf.vmaf_cpu"), {step: "0.5"})}
       ${campo("numero", "vmaf_trozos", p.vmaf_trozos || 3, t("prf.vmaf_trozos"))}
       ${campo("numero", "max_ratio", Math.round((p.max_ratio || .85) * 100), t("prf.max_ratio_pct"), {ayuda: t("prf.max_ratio_ayuda")})}
-      ${campo("bool", "a_cpu_si_falla", p.a_cpu_si_falla, t("prf.a_cpu"), {ayuda: t("prf.a_cpu_ayuda"), ancho: 1})}`) +
+      ${campo("bool", "a_cpu_si_falla", p.a_cpu_si_falla, t("prf.a_cpu"), {ayuda: t("prf.a_cpu_ayuda"), ancho: 1})}
+      ${campo("bool", "prueba", p.prueba !== false, t("prf.prueba"), {ayuda: t("prf.prueba_ayuda"), ancho: 1})}`) +
     seccion(t("prf.sec_mas"), `${campo("texto", "preset_cpu", (p.preset_cpu || {})[p.codec] || "", t("prf.preset_cpu"), {ayuda: t("prf.preset_cpu_ayuda"), ph: "medium"})}
       ${campo("bool", "etiqueta", p.etiqueta, t("prf.etiqueta"), {ayuda: t("prf.etiqueta_ayuda")})}`) +
     pieModal("guardarPerfil()"));
@@ -307,7 +308,7 @@ async function guardarPerfil() {
   const d = {id: temp.id || undefined, nombre: leer("nombre") || t("prf.sin_nombre"), codec, contenedor: leer("contenedor"), audio: leer("audio"), bits10: leer("bits10", "bool"),
     max_alto: leer("max_alto", "numero"), motores: PRF_MOT.filter(x => x.on).map(x => x.m), calidad: temp.calidad, vmaf: leer("vmaf", "bool"),
     vmaf_gpu: leer("vmaf_gpu", "numero"), vmaf_cpu: leer("vmaf_cpu", "numero"), vmaf_trozos: leer("vmaf_trozos", "numero"),
-    max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), etiqueta: leer("etiqueta", "bool"),
+    max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), prueba: leer("prueba", "bool"), etiqueta: leer("etiqueta", "bool"),
     preset_cpu: Object.assign({}, temp.preset_cpu || {}, leer("preset_cpu") ? {[codec]: leer("preset_cpu")} : {})};
   if (!d.motores.length) return toast(t("prf.sin_motores"), "mal");
   await api("/api/perfiles", d); cerrar(); toast(t("comun.guardado")); VISTAS.perfiles();
@@ -349,6 +350,7 @@ function editarNodo(id) {
       <div class="campo ancho"><label>${t("nodos.bibliotecas")}</label><div class="caps">${BIBS.map(b => `<label class="pildora"><input type="checkbox" class="n_bib" value="${b.id}" ${!c.bibliotecas.length || c.bibliotecas.includes(b.id) ? "checked" : ""}><span>${esc(b.nombre)}</span></label>`).join("") || `<span class="tenue">—</span>`}</div></div>`) +
     seccion(t("nodos.sec_cuando"), `${campo("texto", "n_horario", c.horario, t("nodos.horario"), {ph: "01:00-08:00", ayuda: t("nodos.horario_ayuda")})}
       ${campo("texto", "n_pausar_si", (c.pausar_si || []).join(", "), t("nodos.pausar_si"), {ph: "game.exe", ayuda: t("nodos.pausar_si_ayuda")})}
+      ${campo("bool", "n_pausar_solo_gpu", c.pausar_solo_gpu, t("nodos.pausar_solo_gpu"), {ayuda: t("nodos.pausar_solo_gpu_ayuda")})}
       ${campo("bool", "n_ceder", c.ceder, t("nodos.ceder"), {ayuda: t("nodos.ceder_ayuda")})}
       ${campo("bool", "n_prioridad_baja", c.prioridad_baja, t("nodos.prioridad_baja"), {ayuda: t("nodos.prioridad_baja_ayuda")})}`) +
     seccion(t("nodos.sec_archivos"), `${campo("area", "n_rutas", (c.rutas || []).map(r => r.join(" => ")).join("\n"), t("nodos.rutas"), {ayuda: t("nodos.rutas_ayuda"), ph: "/mnt/user => Z:/", ancho: 1})}
@@ -361,7 +363,7 @@ async function guardarNodo(id) {
     bibliotecas: [...document.querySelectorAll(".n_bib:checked")].map(c => Number(c.value)),
     pausar_si: leer("n_pausar_si").split(",").map(s => s.trim()).filter(Boolean),
     rutas: leer("n_rutas").split("\n").map(l => l.split("=>").map(s => s.trim())).filter(r => r.length === 2 && r[0]),
-    ceder: leer("n_ceder", "bool"), prioridad_baja: leer("n_prioridad_baja", "bool"), salida_directa: leer("n_salida_directa", "bool")};
+    pausar_solo_gpu: leer("n_pausar_solo_gpu", "bool"), ceder: leer("n_ceder", "bool"), prioridad_baja: leer("n_prioridad_baja", "bool"), salida_directa: leer("n_salida_directa", "bool")};
   if (cfg.motores.length === MOTORES.length) cfg.motores = [];
   if (cfg.bibliotecas.length === document.querySelectorAll(".n_bib").length) cfg.bibliotecas = [];
   await api(`/api/nodos/${id}`, {cfg, nombre: leer("n_nombre")}); cerrar(); toast(t("comun.guardado")); VISTAS.nodos();

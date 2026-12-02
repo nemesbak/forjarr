@@ -18,14 +18,20 @@ PLUGIN = {
         {"k": "plex_token", "tipo": "clave", "def": "", "label": {"es": "Token de Plex", "en": "Plex token"}},
         {"k": "mapa", "tipo": "lista", "def": "",
          "label": {"es": "Rutas distintas (ruta en Forjarr=ruta en el servidor)", "en": "Path mappings (Forjarr path=server path)"}},
+        {"k": "emby_mapa", "tipo": "lista", "def": "",
+         "label": {"es": "Rutas distintas solo para Emby", "en": "Path mappings for Emby only"}},
+        {"k": "jellyfin_mapa", "tipo": "lista", "def": "",
+         "label": {"es": "Rutas distintas solo para Jellyfin", "en": "Path mappings for Jellyfin only"}},
+        {"k": "plex_mapa", "tipo": "lista", "def": "",
+         "label": {"es": "Rutas distintas solo para Plex", "en": "Path mappings for Plex only"}},
         {"k": "ceder", "tipo": "bool", "def": True,
          "label": {"es": "Congelar mientras alguien ve algo transcodificado", "en": "Pause while someone watches a transcode"}},
     ],
 }
 
 
-def _mapa(p, opts):
-    for par in str(opts.get("mapa") or "").split(","):
+def _mapa(p, opts, servidor=None):
+    for par in str((servidor and opts.get(f"{servidor}_mapa")) or opts.get("mapa") or "").split(","):
         if "=" in par:
             a, b = (x.strip().rstrip("/") for x in par.split("=", 1))
             if p.startswith(a + "/"):
@@ -42,18 +48,18 @@ def _mb(opts):
 
 
 def despues_de_cambiar(ctx, opts):
-    viejo, nuevo = _mapa(ctx["viejo"], opts), _mapa(ctx["nuevo"], opts)
-    ups = [{"Path": nuevo, "UpdateType": "Created"}]
-    if viejo != nuevo:
-        ups.append({"Path": viejo, "UpdateType": "Deleted"})
-    else:
-        ups = [{"Path": nuevo, "UpdateType": "Modified"}]
     for n, url, cab in _mb(opts):
+        viejo, nuevo = _mapa(ctx["viejo"], opts, n), _mapa(ctx["nuevo"], opts, n)
+        if viejo != nuevo:
+            ups = [{"Path": nuevo, "UpdateType": "Created"}, {"Path": viejo, "UpdateType": "Deleted"}]
+        else:
+            ups = [{"Path": nuevo, "UpdateType": "Modified"}]
         try:
             pedir(f"{url}/Library/Media/Updated", "POST", {"Updates": ups}, cab)
         except Exception as e:
             print(f"servidor_multimedia {n}: {e}")
     url, tok = (opts.get("plex_url") or "").rstrip("/"), opts.get("plex_token")
+    nuevo = _mapa(ctx["nuevo"], opts, "plex")
     if url and tok:
         h = {"X-Plex-Token": tok, "Accept": "application/json"}
         secs = pedir(f"{url}/library/sections", cabeceras=h)["MediaContainer"].get("Directory", [])

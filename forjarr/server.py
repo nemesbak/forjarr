@@ -62,11 +62,32 @@ def evento(tipo, texto, nodo="", datos=None):
 
 
 # ───────────────────────── escaneo ─────────────────────────
+# un archivo que ya está en un códec igual o mejor que el del perfil no se toca (un AV1 nunca se pasa a HEVC)
+MODERNOS = {"hevc": {"hevc", "av1"}, "av1": {"av1"}, "h264": {"h264", "hevc", "av1"}}
+SUBS_EXT = (".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt", ".sup")
+
+
+def subtitulos_externos(viejo, nuevo):
+    """Renombra los subtítulos sueltos (Peli.es.srt, Peli.forced.ass…) para que sigan al vídeo con su nombre nuevo."""
+    base_v, base_n = os.path.splitext(viejo)[0], os.path.splitext(nuevo)[0]
+    if base_v == base_n:
+        return 0
+    carpeta, pref = os.path.dirname(viejo), os.path.basename(base_v) + "."
+    movidos = 0
+    for f in os.listdir(carpeta):
+        if f.startswith(pref) and f.lower().endswith(SUBS_EXT):
+            destino = os.path.join(carpeta, os.path.basename(base_n) + "." + f[len(pref):])
+            if not os.path.exists(destino):
+                os.replace(os.path.join(carpeta, f), destino)
+                movidos += 1
+    return movidos
+
+
 def decidir(bib, ruta, inf, prf):
     if not inf.get("codec"):
         return "error", "sin vídeo"
-    if inf["codec"] == prf["codec"]:
-        return "ignorado", t("motivo.ya_esta", L(), codec=prf["codec"].upper())
+    if inf["codec"] in MODERNOS.get(prf["codec"], {prf["codec"]}):
+        return "ignorado", t("motivo.ya_esta", L(), codec=inf["codec"].upper())
     for pid in json.loads(bib["filtros"] or "[]"):
         mods = plugins.cargar()
         m = mods.get(pid)
@@ -187,6 +208,9 @@ def coger(n, libres):
                           ORDER BY a.prioridad DESC, b.prioridad DESC, {ORDEN.get(ajuste('orden'), 'a.size DESC')} LIMIT 300""").fetchall()
     for f in filas:
         if bibs and f["biblioteca"] not in bibs:
+            continue
+        if not os.path.exists(f["ruta"]):          # borrado o renombrado por fuera: no repartirlo en bucle
+            c.execute("UPDATE archivos SET estado='error', motivo=? WHERE id=?", (t("motivo.desaparecido", L()), f["id"]))
             continue
         prf = perfiles.get(f["perfil"]) or perfil(f["perfil"]) or dict(PERFILES[0])
         perfiles[f["perfil"]] = prf
@@ -318,6 +342,10 @@ def cambiar(fid, parte, n, d):
     else:
         os.replace(parte, nuevo)
         os.remove(viejo)
+    try:
+        ctx["subtitulos"] = subtitulos_externos(viejo, nuevo)
+    except OSError as e:
+        log(f"subtítulos de {os.path.basename(viejo)}: {e}")
     tam = os.path.getsize(nuevo)
     db().execute("""UPDATE archivos SET ruta=?, original=?, estado='hecho', fecha=?, nuevo=?, vmaf=?, seg=?, codec=?, mtime=?,
                     motivo=NULL WHERE id=?""", (nuevo, viejo, ahora(), tam, d.get("vmaf"), d.get("seg"), prf["codec"],
@@ -771,6 +799,10 @@ class H(BaseHTTPRequestHandler):
                 if v == "********":
                     opts[k] = previas.get(k)
             c.execute("INSERT OR REPLACE INTO plugins VALUES(?,?,?)", (pid, int(bool(d.get("activo"))), json.dumps(opts, ensure_ascii=False)))
+            # un filtro con otros valores: lo ya escaneado de las bibliotecas que lo usan se vuelve a decidir
+            for b in c.execute("SELECT id, filtros FROM bibliotecas").fetchall():
+                if pid in json.loads(b["filtros"] or "[]"):
+                    threading.Thread(target=reconsiderar, args=(b["id"],), daemon=True).start()
             return {"ok": True}
         if p == "/api/plugins/probar":
             return {"ok": True}

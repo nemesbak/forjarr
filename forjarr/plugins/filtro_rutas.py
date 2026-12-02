@@ -6,7 +6,7 @@ PLUGIN = {
     "desc": {"es": "Deja fuera rutas que contengan alguno de estos textos (p. ej. /anime/, sample). Admite expresiones regulares.",
              "en": "Leaves out paths containing any of these texts (e.g. /anime/, sample). Regular expressions allowed."},
     "opciones": [
-        {"k": "excluir", "tipo": "lista", "def": "sample, /extras/, /featurettes/",
+        {"k": "excluir", "tipo": "lista", "def": "sample, /extras/, /featurettes/, /trailers/, /interviews/, /behind the scenes/, /deleted scenes/, /scenes/, /shorts/, /other/",
          "label": {"es": "Excluir (separado por comas)", "en": "Exclude (comma separated)"}},
         {"k": "solo", "tipo": "lista", "def": "", "label": {"es": "Solo estas (vacío = todas)", "en": "Only these (empty = all)"}},
     ],

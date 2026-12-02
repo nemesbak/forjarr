@@ -1,55 +1,67 @@
-<p align="center"><img src="forjarr/web/logo.png" width="150" alt="Logo de Forjarr"></p>
+<p align="center"><img src="forjarr/web/logo.png" width="128" alt="Forjarr"></p>
 <h1 align="center">Forjarr</h1>
-<p align="center"><b>La forja de tu biblioteca.</b><br>
-Conversión distribuida a HEVC / AV1 con control de calidad VMAF, nodos sin configuración y plugins.<br>
-100 % gratis y libre: sin plan de pago, sin límite de nodos ni de tamaño.</p>
 <p align="center">
-<a href="README.md">🇬🇧 Read in English</a> ·
-<a href="#-empezar">Empezar</a> ·
-<a href="#-docker-compose">Docker Compose</a> ·
-<a href="#-añadir-nodos">Nodos</a> ·
+Reduce tu biblioteca a HEVC o AV1 con todos los equipos que tengas,<br>
+sin cambiar nunca un archivo por otro que haya salido peor.
+</p>
+<p align="center">
+<a href="README.md">Read in English</a> ·
+<a href="#instalación-rápida">Instalación rápida</a> ·
+<a href="#docker-compose">Docker Compose</a> ·
+<a href="#nodos">Nodos</a> ·
 <a href="docs/plugins.md">Plugins</a>
 </p>
 
----
+<p align="center"><img src="docs/panel.png" width="860" alt="Panel de Forjarr"></p>
 
-## ✨ ¿Por qué Forjarr?
+## Qué es
 
-Tdarr es potente, pero su versión 2 es cerrada y algunas funciones son de pago, como los nodos que no ven las carpetas compartidas, que en el plan gratis se limitan a 10 MB. Unmanic es libre, pero solo funciona en una máquina. FileFlows es freemium.
+Forjarr vigila las carpetas de tu biblioteca, encuentra los vídeos que siguen en H.264 (o en lo que tú elijas), los convierte con el hardware que tengas a mano y cambia el original por la versión más pequeña solo si pasa todas las comprobaciones.
 
-Forjarr nace de un sistema casero que lleva convertidas decenas de terabytes, y pone la seguridad primero:
+Empezó como unos scripts para convertir una biblioteca casera de decenas de terabytes. Tras unos meses descubriendo a base de golpes lo que puede salir mal (conversiones por GPU que se ven peor de lo que miden, archivos que crecen en vez de encoger, Radarr «mejorando» una película convertida para volver a bajarla en H.264), todo eso acabó convertido en una aplicación de verdad.
 
-| | |
-|---|---|
-| 💸 **Gratis, todo** | Nodos ilimitados, también los que no ven tus carpetas: descargan el original y suben el resultado, sin límite de tamaño. |
-| 🛰️ **Nodos sin configurar** | Encuentran el servidor solos en tu red por broadcast UDP. Tú solo pulsas **Aceptar**. |
-| 🎯 **Calidad primero** | VMAF en 3 trozos, y cuenta la **peor** nota. Si la GPU no llega al mínimo, se repite en CPU. Si la CPU tampoco, se queda el original. |
-| 🛡️ **No rompe nada** | Comprueba la duración, las pistas de audio y subtítulos y el número de fotogramas. Si no ahorra lo suficiente, no cambia nada. Papelera opcional para los originales. |
-| ⚡ **Salida anticipada** | Si una conversión va camino de pesar más que el original, se corta al 15 %: nada de horas de GPU tiradas. |
-| 🧰 **Todos los motores** | NVIDIA NVENC, AMD AMF, Intel QSV, VAAPI, x265, SVT-AV1 y x264. Cada nodo comprueba los suyos con una prueba real. |
-| 🤝 **Se aparta** | Se congela mientras alguien ve algo transcodificado en Emby, Jellyfin o Plex, o mientras juegas (por nombre de programa). Horarios por nodo. |
-| 🔗 **Integrado** | Sonarr/Radarr reescanean **conservando el grupo y los indexerFlags**, así Radarr no vuelve a bajar el H.264 como «mejora». Además, Emby/Jellyfin/Plex, Telegram, Discord y webhooks. |
-| 🧩 **Plugins** | Un `.py` es un plugin, y su pantalla de opciones se dibuja sola. |
-| 🌍 **Castellano e inglés** | Cambia el idioma desde la barra de arriba. |
+Es gratis y con licencia GPL. Sin versión de pago, sin límite de nodos y sin tope de tamaño de archivo.
 
-## 🚀 Empezar
+## ¿Por qué no Tdarr, Unmanic o FileFlows?
+
+Los tres son buenos proyectos. Forjarr existe porque:
+
+- **Tdarr** v2 es de código cerrado, y los nodos que no ven tus carpetas son de pago (la versión gratuita los limita a 10 MB por archivo).
+- **Unmanic** es libre, pero trabaja en una sola máquina.
+- **FileFlows** es freemium.
+
+Además, Forjarr es exigente con la calidad. La mayoría de herramientas convierten y cruzan los dedos; Forjarr mide y, si hay dudas, se queda con el original.
+
+## Qué hace
+
+- **Los nodos encuentran el servidor solos.** Arranca un nodo en cualquier equipo de tu red y aparecerá en la interfaz esperando a que lo aceptes. Si no ve tus carpetas, descarga el archivo y sube el resultado, sin límite de tamaño.
+- **Comprueba la calidad con VMAF.** Mide tres fragmentos y se queda con el peor. Si la conversión por GPU no llega, se repite en CPU; si tampoco llega, se conserva el original.
+- **No rompe archivos.** Antes de sustituir nada compara la duración, los fotogramas y todas las pistas de audio y subtítulos. Los originales pueden ir a una papelera en vez de borrarse.
+- **Abandona a tiempo.** Si un trabajo va camino de dar un archivo más grande, lo corta al 15 % en vez de gastar una hora de GPU.
+- **Funciona con cualquier hardware.** NVIDIA NVENC, AMD AMF, Intel Quick Sync, VAAPI, x265, SVT-AV1 y x264. Cada nodo hace una conversión de prueba para saber qué le funciona de verdad.
+- **No molesta.** Se pausa mientras alguien ve algo transcodificado en Emby, Jellyfin o Plex, o mientras juegas. Cada nodo puede tener su horario.
+- **Se lleva bien con Sonarr y Radarr.** Tras cada cambio les pide un reescaneo y conserva el grupo y los indexer flags, para que Radarr no vuelva a bajar la versión H.264 como si fuera una mejora.
+- **Ampliable.** Un plugin es un solo archivo `.py`, y su pantalla de ajustes se genera sola.
+- **En castellano y en inglés**, con selector en la barra superior.
+
+## Instalación rápida
 
 ```bash
 docker run -d --name forjarr --network host --restart unless-stopped \
   --runtime=nvidia -e NVIDIA_VISIBLE_DEVICES=all \
   -e FORJARR_LANG=es \
-  -v /ruta/appdata/forjarr:/config \
-  -v /ruta/media:/ruta/media \
+  -v /ruta/a/appdata/forjarr:/config \
+  -v /ruta/a/media:/ruta/a/media \
   nemesbak/forjarr:latest
 ```
 
 1. Abre `http://TU-IP:8108`.
-2. Ve a **Bibliotecas**, pulsa **Nueva biblioteca** y elige la carpeta y un perfil.
-3. Ya está. El propio servidor también convierte, y los nodos son opcionales.
+2. Ve a **Bibliotecas**, pulsa **Añadir biblioteca** y elige la carpeta y un perfil.
+3. Listo. El propio servidor también convierte, así que los nodos son opcionales.
 
-> **Hace falta red host** para que los nodos encuentren el servidor (UDP 8109). Sin NVIDIA, quita `--runtime=nvidia`. Para Intel/AMD, añade `--device /dev/dri`.
+Hace falta la red del host para que los nodos encuentren el servidor por el puerto UDP 8109. Sin tarjeta NVIDIA, quita `--runtime=nvidia`; con Intel o AMD en Linux, añade `--device /dev/dri`.
 
-## 🐳 Docker Compose
+## Docker Compose
 
 ```yaml
 services:
@@ -65,95 +77,88 @@ services:
       - TZ=Europe/Madrid
       - NVIDIA_VISIBLE_DEVICES=all
     # devices:
-    #   - /dev/dri:/dev/dri          # Intel QSV / AMD VAAPI
+    #   - /dev/dri:/dev/dri          # Intel Quick Sync / AMD VAAPI
     volumes:
       - ./config:/config
-      - /ruta/media:/ruta/media
+      - /ruta/a/media:/ruta/a/media
 ```
 
-Tienes un ejemplo completo, con nodo incluido, en [`docker-compose.yml`](docker-compose.yml).
+En [`docker-compose.yml`](docker-compose.yml) hay un ejemplo completo con un nodo.
 
-## 🟧 Unraid
+## Unraid
 
-Copia [`unraid/forjarr.xml`](unraid/forjarr.xml) (servidor) o [`unraid/forjarr-node.xml`](unraid/forjarr-node.xml) (nodo) en `/boot/config/plugins/dockerMan/templates-user/` y añádelo desde **Docker → Add Container**. Pronto estará en Community Applications.
-Para NVIDIA, instala el plugin *Nvidia Driver*. La plantilla ya lleva `--runtime=nvidia`.
+Copia [`unraid/forjarr.xml`](unraid/forjarr.xml) para el servidor, o [`unraid/forjarr-node.xml`](unraid/forjarr-node.xml) para un nodo, en `/boot/config/plugins/dockerMan/templates-user/` y añádelo desde **Docker → Add Container**. Pronto estará en Community Applications.
 
-## 🛰️ Añadir nodos
+Con tarjetas NVIDIA, instala el plugin *Nvidia Driver*; la plantilla ya lleva `--runtime=nvidia`.
+
+## Nodos
 
 | Dónde | Cómo |
 |---|---|
 | Linux / Unraid | La misma imagen con `FORJARR_MODE=node` |
-| Windows | Python 3.10+ y ffmpeg en el `PATH`, y ejecuta `windows\forjarr-nodo.bat`. Con `windows\instalar-tarea.ps1` arranca solo y sin ventana al iniciar sesión. Instala `pip install psutil` para congelar la CPU mientras juegas. |
+| Windows | Instala Python 3.10+ y ffmpeg y abre `windows\forjarr-nodo.bat`. `windows\instalar-tarea.ps1` hace que arranque oculto al iniciar sesión. Con `pip install psutil` se pausa mientras juegas. |
 
-El nodo busca el servidor, se presenta y aparece en **Nodos** esperando tu permiso. Desde ahí ajustas:
+<p align="center"><img src="docs/nodos.png" width="860" alt="Pantalla de nodos"></p>
 
-- conversiones a la vez en GPU y en CPU
-- motores permitidos
-- horario (`01:00-08:00`)
-- programas que lo pausan (`Wow.exe`)
-- equivalencias de rutas
-- qué bibliotecas atiende
+Una vez aceptado, cada nodo se configura desde la interfaz:
 
-Si el nodo ve tus carpetas, añade la equivalencia (`/mnt/user => Z:/`) y escribirá directamente en la biblioteca. Si no las ve, descarga y sube por HTTP.
+- cuántos trabajos hace a la vez en GPU y en CPU
+- qué motores puede usar
+- cuándo trabaja, por ejemplo `01:00-08:00`
+- qué programas lo pausan, por ejemplo `eldenring.exe`
+- equivalencias de rutas y qué bibliotecas atiende
 
-## 🎛️ Perfiles
+Si el nodo ve tus carpetas, añade una equivalencia como `/mnt/user => Z:/` y escribirá directamente en la biblioteca. Si no, descarga el original y sube el resultado por HTTP.
 
-Vienen tres perfiles de serie, calibrados con VMAF en una biblioteca real de 1080p:
+## Perfiles
+
+Vienen tres perfiles listos, ajustados con VMAF sobre una biblioteca real en 1080p:
 
 | Perfil | Ajustes |
 |---|---|
-| **HEVC 10 bits, equilibrado** | NVENC CQ 28 · AMF QP 23 · QSV 24 · x265 CRF 21 · VMAF ≥ 90 en GPU / ≥ 87 en CPU |
-| **AV1, máximo ahorro** | GPU con AV1 (RTX 40, RX 7000, Arc) o SVT-AV1 |
-| **HEVC rápido** | Solo GPU, sin VMAF |
+| **HEVC 10 bits** | NVENC CQ 28 · AMF QP 23 · QSV 24 · x265 CRF 21 · VMAF de al menos 90 en GPU y 87 en CPU |
+| **AV1 máximo ahorro** | GPU con AV1 (RTX 40, RX 7000, Arc) o SVT-AV1 |
+| **HEVC rápido (solo GPU)** | Sin comprobar VMAF |
 
-Todo es editable:
+Puedes cambiar el códec, el orden de los motores y la calidad de cada uno, 8 o 10 bits, una altura máxima (para pasar 4K a 1080p), el audio (copiar, AAC u Opus), el contenedor, el VMAF mínimo y el tamaño máximo aceptable.
 
-- códec de destino
-- orden de los motores y calidad de cada uno
-- 8 o 10 bits
-- altura máxima (bajar 4K a 1080p)
-- audio (copiar, AAC u Opus)
-- MKV o MP4
-- VMAF mínimo
-- tamaño máximo del resultado
+## Plugins
 
-## 🧩 Plugins
+Incluidos:
 
-Plugins de serie:
+- **Filtros:** bitrate, resolución, carpetas, HDR y Dolby Vision
+- **Integraciones:** Sonarr y Radarr, Emby, Jellyfin y Plex
+- **Avisos:** Telegram, Discord y webhooks
 
-- **Filtros:** bitrate, resolución, carpetas, HDR / Dolby Vision
-- **Integraciones:** Sonarr/Radarr, Emby/Jellyfin/Plex
-- **Avisos:** Telegram, Discord, webhook
-
-Para hacer el tuyo, deja un `.py` en `/config/plugins/`. Lo tienes explicado en [docs/plugins.md](docs/plugins.md).
+Para crear uno propio, deja un archivo `.py` en `/config/plugins/`. Los detalles están en [docs/plugins.md](docs/plugins.md).
 
 ```python
 PLUGIN = {"id": "sin_cortos", "tipo": "filtro",
           "nombre": {"es": "Sin cortos", "en": "No shorts"},
           "opciones": [{"k": "min", "tipo": "numero", "def": 10, "label": {"es": "Minutos", "en": "Minutes"}}]}
 
-def filtro(ruta, info, opts):
+def filtro(path, info, opts):
     if info["dur"] < opts["min"] * 60:
-        return "muy corto"
+        return "demasiado corto"
 ```
 
-## ⚙️ Variables de entorno
+## Variables de entorno
 
 | Variable | Por defecto | |
 |---|---|---|
 | `FORJARR_MODE` | `server` | `server` o `node` |
 | `FORJARR_PORT` | `8108` | Puerto de la web y la API |
 | `FORJARR_DISCOVERY_PORT` | `8109` | Puerto UDP del descubrimiento |
-| `FORJARR_SERVER` | — | Nodos: URL fija del servidor, para no tener que buscarlo |
-| `FORJARR_NODE_NAME` | nombre del equipo | Nodos: nombre visible |
-| `FORJARR_LANG` | `es` | `es` / `en` |
+| `FORJARR_SERVER` | | Nodos: URL fija del servidor, sin descubrimiento |
+| `FORJARR_NODE_NAME` | nombre del equipo | Nodos: nombre que se ve en la interfaz |
+| `FORJARR_LANG` | `es` | `es` o `en` |
 | `FORJARR_TMP` | `/tmp/forjarr` | Temporales de los nodos que descargan |
-| `FFMPEG` / `FFPROBE` | del `PATH` | ffmpeg propio |
+| `FFMPEG` / `FFPROBE` | del `PATH` | Usar otros binarios de ffmpeg |
 
-## 🔌 API
+## API
 
-Todo lo que hace la interfaz es una API JSON. Usa la cabecera `X-Api-Key` (la clave está en **Ajustes**). Por ejemplo: `GET /api/estado`, `GET /api/cola?estado=pendiente`, `POST /api/pausa {"pausa": true}`.
+Todo lo que hace la interfaz pasa por una API JSON. Envía la clave de **Ajustes** en la cabecera `X-Api-Key`. Por ejemplo: `GET /api/estado`, `GET /api/cola?estado=pendiente`, `POST /api/pausa {"pausa": true}`.
 
-## 📜 Licencia
+## Licencia
 
-[GPL-3.0](LICENSE). Hecho con 🔥 por un self-hoster, para self-hosters.
+[GPL-3.0](LICENSE).

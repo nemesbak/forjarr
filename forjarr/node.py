@@ -108,7 +108,7 @@ class Nodo:
         self.nombre = nombre or os.environ.get("FORJARR_NODE_NAME") or est.get("nombre") or socket.gethostname()
         self.interno = interno
         self.caps = {}
-        self.cfg = {"huecos_gpu": 1, "huecos_cpu": 1, "motores": [], "horario": "", "pausar_si": [], "rutas": [], "ceder": True,
+        self.cfg = {"huecos_gpu": 1, "huecos_cpu": 1, "motores": [], "horario": "", "pausar_si": [], "pausar_solo_gpu": False, "rutas": [], "ceder": True,
                     "prioridad_baja": True, "salida_directa": True}
         self.freno = None
         self.pausa = False
@@ -210,7 +210,7 @@ class Nodo:
         if self.cfg.get("ceder", True) and self.freno:
             return self.freno
         p = procesos_activos(self.cfg.get("pausar_si"))
-        if p:
+        if p and not (self.cfg.get("pausar_solo_gpu") and motor not in encoders.GPU_ENGINES):
             return f"{p} abierto"
         return None
 
@@ -225,8 +225,10 @@ class Nodo:
         while True:
             try:
                 espera = 20
-                if not self.pausa and en_horario(self.cfg.get("horario")) and not self.motivo_pausa():
+                if not self.pausa and en_horario(self.cfg.get("horario")) and not self.motivo_pausa("cpu" if self.cfg.get("pausar_solo_gpu") else None):
                     lib = self.libres()
+                    if self.motivo_pausa("nvenc"):        # el juego para la GPU; la CPU puede seguir
+                        lib["gpu"] = 0
                     if lib["gpu"] or lib["cpu"]:
                         r = self.api("/api/nodo/pedir", {"libres": lib})
                         tr = r.get("trabajo")
@@ -388,6 +390,27 @@ class Trabajo:
         self.prog = os.path.join(encoders.tmpdir(), f"{self.fid}.prog")
         p = encoders.probe(src)
         fi = encoders.resumen(p, d["size"])
+        # prueba previa con muestras: si no va a compensar o no llega a la calidad, se decide ya y no tras horas
+        if prf.get("prueba", True):
+            self.fase = "probando"
+            medir = bool(prf.get("vmaf", True) and self.n.caps.get("vmaf"))
+            try:
+                est, qm = encoders.prueba(src, p, d["size"], d["codec"], motor, prf,
+                                          os.path.join(encoders.tmpdir(), f"prueba-{self.fid}"), medir=medir,
+                                          prefijo=None if ES_WINDOWS or not self.n.cfg.get("prioridad_baja", True) else ["nice", "-n", "15"])
+            except Exception as e:          # si la prueba falla, se convierte como siempre: las comprobaciones finales siguen
+                est, qm = None, None
+                log(f"[{self.fid}] prueba: {e}")
+            minimo = float(prf.get("vmaf_cpu" if motor == "cpu" else "vmaf_gpu") or 0)
+            a_cpu = motor != "cpu" and prf.get("a_cpu_si_falla", True) and "cpu" in prf.get("motores", [])
+            if qm is not None and minimo and qm < minimo - 2:      # la estimación con muestras tiene un error de ±2
+                if a_cpu:
+                    return self.resultado(estado="solo_cpu", motivo=f"{motor}: prueba con VMAF {qm:.1f}")
+                return self.resultado(estado="saltado", motivo=f"calidad baja (prueba, VMAF {qm:.1f})", vmaf=qm)
+            if est is not None and est > float(prf.get("max_ratio") or 0.85) + 0.03:
+                if a_cpu:
+                    return self.resultado(estado="solo_cpu", motivo=f"{motor}: prueba, ~{est:.0%} del original")
+                return self.resultado(estado="saltado", motivo=f"no compensa (prueba, ~{est:.0%})")
         cmd, n_subs = encoders.comando(src, out, p, d["codec"], motor, prf, self.prog)
         # el muxer elige formato por la extensión: .part no la tiene
         cmd.insert(-1, "-f")

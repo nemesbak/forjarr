@@ -11,7 +11,8 @@ PLUGIN = {
 
 
 def filtro(ruta, info, opts):
-    h = info.get("height") or 0
+    # una peli panorámica en 1080p mide 1920x800: cuenta la altura que tendría en 16:9
+    h = max(info.get("height") or 0, round((info.get("width") or 0) * 9 / 16))
     if opts.get("min") and h < float(opts["min"]):
         return f"resolución {h}p < {opts['min']}p"
     if opts.get("max") and h > float(opts["max"]):

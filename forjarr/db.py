@@ -31,18 +31,18 @@ PERFILES = [
     {"nombre": "HEVC 10 bits", "codec": "hevc", "motores": ["nvenc", "amf", "qsv", "vaapi", "cpu"],
      "bits10": True, "calidad": dict(CALIDAD["hevc"]), "preset_cpu": {"hevc": "medium"}, "contenedor": "mkv",
      "audio": "copiar", "vmaf": True, "vmaf_gpu": 90, "vmaf_cpu": 87, "vmaf_trozos": 3, "max_ratio": 0.85,
-     "a_cpu_si_falla": True, "max_alto": 0, "etiqueta": False},
+     "a_cpu_si_falla": True, "max_alto": 0, "etiqueta": False, "prueba": True},
     {"nombre": "AV1 máximo ahorro", "codec": "av1", "motores": ["nvenc", "qsv", "amf", "vaapi", "cpu"],
      "bits10": True, "calidad": dict(CALIDAD["av1"]), "preset_cpu": {"av1": "6"}, "contenedor": "mkv",
      "audio": "copiar", "vmaf": True, "vmaf_gpu": 90, "vmaf_cpu": 88, "vmaf_trozos": 3, "max_ratio": 0.8,
-     "a_cpu_si_falla": True, "max_alto": 0, "etiqueta": False},
+     "a_cpu_si_falla": True, "max_alto": 0, "etiqueta": False, "prueba": True},
     {"nombre": "HEVC rápido (solo GPU)", "codec": "hevc", "motores": ["nvenc", "amf", "qsv", "vaapi"],
      "bits10": True, "calidad": dict(CALIDAD["hevc"]), "preset_cpu": {"hevc": "fast"}, "contenedor": "mkv",
      "audio": "copiar", "vmaf": False, "vmaf_gpu": 0, "vmaf_cpu": 0, "vmaf_trozos": 3, "max_ratio": 0.9,
-     "a_cpu_si_falla": False, "max_alto": 0, "etiqueta": False},
+     "a_cpu_si_falla": False, "max_alto": 0, "etiqueta": False, "prueba": True},
 ]
 
-NODO_CFG = {"huecos_gpu": 1, "huecos_cpu": 1, "motores": [], "horario": "", "pausar_si": [], "rutas": [],
+NODO_CFG = {"huecos_gpu": 1, "huecos_cpu": 1, "motores": [], "horario": "", "pausar_si": [], "pausar_solo_gpu": False, "rutas": [],
             "ceder": True, "prioridad_baja": True, "bibliotecas": [], "salida_directa": True}
 
 

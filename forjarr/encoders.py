@@ -7,6 +7,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -260,23 +261,86 @@ def fotogramas_estimados(p, dur):
         return 0
 
 
+def vmaf_par(dist, ref, ancho, alto, ss=None, t=None, hilos=4):
+    """VMAF de dist (convertido) contra ref (original). Se mide con las dos alineaciones posibles, por marca de tiempo y
+    por número de fotograma, y vale la mejor: en vídeos de TV (mp4 de cadenas) las marcas de tiempo no cuadran entre
+    original y convertido, VMAF compara fotogramas vecinos y da ~60 a conversiones de ~97. Desalinear solo puede BAJAR
+    la nota, así que quedarse con la mayor nunca da por buena una conversión mala."""
+    corte = ["-ss", str(ss), "-t", str(t)] if ss is not None else []
+    mejor = None
+    for pre in ("", "setpts=N/FRAME_RATE/TB,"):
+        r = run([ffmpeg_bin(), "-hide_banner"] + corte + ["-i", dist] + corte + ["-i", ref, "-lavfi",
+                 f"[0:v]{pre}scale={ancho}:{alto}:flags=bicubic,format=yuv420p[d];[1:v]{pre}format=yuv420p[r];"
+                 f"[d][r]libvmaf=n_subsample=3:n_threads={hilos}", "-f", "null", "-"], timeout=3600)
+        for linea in r.stderr.splitlines():
+            if "VMAF score" in linea:
+                try:
+                    v = float(linea.split(":")[-1])
+                except ValueError:
+                    continue
+                mejor = v if mejor is None else max(mejor, v)
+    return mejor
+
+
+def _posiciones(trozos):
+    return [0.2, 0.5, 0.8][:trozos] if trozos <= 3 else [i / (trozos + 1) for i in range(1, trozos + 1)]
+
+
 def vmaf(src, out, dur, ancho, alto, trozos=3, seg=20, hilos=4):
     """VMAF en varios trozos repartidos (20/50/80 %), 1 de cada 3 fotogramas; la nota es la del PEOR trozo.
     (El mínimo por fotograma no sirve: los fundidos a negro dan 0.)"""
-    notas = []
-    posiciones = [0.2, 0.5, 0.8][:trozos] if trozos <= 3 else [i / (trozos + 1) for i in range(1, trozos + 1)]
-    for pos in posiciones:
-        ss = str(max(0.0, dur * pos))
-        r = run([ffmpeg_bin(), "-hide_banner", "-ss", ss, "-t", str(seg), "-i", out, "-ss", ss, "-t", str(seg), "-i", src,
-                 "-lavfi", f"[0:v]scale={ancho}:{alto}:flags=bicubic,format=yuv420p[d];[1:v]format=yuv420p[r];"
-                           f"[d][r]libvmaf=n_subsample=3:n_threads={hilos}", "-f", "null", "-"], timeout=3600)
-        for l in r.stderr.splitlines():
-            if "VMAF score" in l:
-                try:
-                    notas.append(float(l.split(":")[-1]))
-                except ValueError:
-                    pass
+    notas = [n for n in (vmaf_par(out, src, ancho, alto, max(0.0, dur * pos), seg, hilos) for pos in _posiciones(trozos))
+             if n is not None]
     return min(notas) if notas else None
+
+
+def bytes_audio(p, dur):
+    """Lo que ocupan audio y subtítulos (no cambian al convertir), estimado por su bitrate."""
+    b = 0
+    for s in p.get("streams", []):
+        if s.get("codec_type") in ("audio", "subtitle"):
+            try:
+                b += int(s.get("bit_rate") or (s.get("tags") or {}).get("BPS") or 0) / 8 * dur
+            except ValueError:
+                pass
+    return b
+
+
+def prueba(src, p, size, codec, engine, perfil, carpeta, medir=True, prefijo=None, trozos=3, seg=20, **kw):
+    """Antes de convertir entero: unas muestras de 20 s con los MISMOS ajustes. Devuelve (tamaño final estimado / original,
+    peor VMAF de las muestras o None). Cuesta un minuto y evita horas en archivos que al final se descartarían."""
+    inf = resumen(p, size)
+    dur = inf["dur"]
+    if dur < seg * 4:
+        return None, None
+    vs = next((s for s in p["streams"] if s.get("codec_type") == "video"), {})
+    inf["trc"] = vs.get("color_transfer")
+    vf, va = video_args(codec, engine, perfil, inf)
+    os.makedirs(carpeta, exist_ok=True)
+    pre = prefijo or []
+    ref_t = enc_t = 0
+    notas = []
+    try:
+        for i, pos in enumerate(_posiciones(trozos)):
+            ref, enc = os.path.join(carpeta, f"ref{i}.mkv"), os.path.join(carpeta, f"enc{i}.mkv")
+            r = run(pre + [ffmpeg_bin(), "-v", "error", "-y", "-ss", str(dur * pos), "-t", str(seg), "-i", src,
+                           "-map", f"0:{vs.get('index', 0)}", "-c", "copy", ref], timeout=600, **kw)
+            if r.returncode:
+                raise RuntimeError(r.stderr[-300:])
+            r = run(pre + [ffmpeg_bin(), "-v", "error", "-y"] + _hw_in(engine) + ["-i", ref, "-map", "0:v:0",
+                           "-fps_mode", "passthrough"] + vf + va + [enc], timeout=1800, **kw)
+            if r.returncode:
+                raise RuntimeError(r.stderr[-300:])
+            ref_t += os.path.getsize(ref)
+            enc_t += os.path.getsize(enc)
+            if medir:
+                q = vmaf_par(enc, ref, inf.get("width") or 1920, inf.get("height") or 1080)
+                if q is not None:
+                    notas.append(q)
+    finally:
+        shutil.rmtree(carpeta, ignore_errors=True)
+    vid = max(size - bytes_audio(p, dur), size * 0.5)
+    return (size - vid + vid * enc_t / max(ref_t, 1)) / size, (min(notas) if notas else None)
 
 
 def nombre_nuevo(nombre, codec, contenedor="mkv", etiqueta=False):

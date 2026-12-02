@@ -1,38 +1,50 @@
-<p align="center"><img src="forjarr/web/logo.png" width="150" alt="Forjarr logo"></p>
+<p align="center"><img src="forjarr/web/logo.png" width="128" alt="Forjarr"></p>
 <h1 align="center">Forjarr</h1>
-<p align="center"><b>The forge for your media library.</b><br>
-Distributed HEVC / AV1 conversion with VMAF quality checks, zero-config nodes and plugins.<br>
-100% free and open source: no paid tier, no node limits, no file-size caps.</p>
 <p align="center">
-<a href="README.es.md">🇪🇸 Leer en castellano</a> ·
-<a href="#-quick-start">Quick start</a> ·
-<a href="#-docker-compose">Docker Compose</a> ·
-<a href="#-adding-nodes">Nodes</a> ·
+Shrink your media library to HEVC or AV1 using every machine you own,<br>
+without ever replacing a file that came out worse.
+</p>
+<p align="center">
+<a href="README.es.md">Leer en castellano</a> ·
+<a href="#quick-start">Quick start</a> ·
+<a href="#docker-compose">Docker Compose</a> ·
+<a href="#nodes">Nodes</a> ·
 <a href="docs/plugins.md">Plugins</a>
 </p>
 
----
+<p align="center"><img src="docs/panel.png" width="860" alt="Forjarr dashboard"></p>
 
-## ✨ Why Forjarr?
+## What it is
 
-Tdarr is powerful, but v2 is closed source and some features are paid, such as unmapped nodes, which the free tier caps at 10 MB per file. Unmanic is open source but runs on a single machine. FileFlows is freemium.
+Forjarr watches your library folders, finds videos that are still H.264 (or whatever you choose), converts them on whatever hardware is available and swaps the original for the smaller version only when it passes every check.
 
-Forjarr grew out of a home setup that converted tens of terabytes, and it puts the safety checks first:
+It started as a set of scripts for converting a home library of tens of terabytes. After a few months of finding out the hard way what goes wrong (GPU encodes that look worse than they measure, files that grow instead of shrinking, Radarr "upgrading" a converted movie back to H.264), those lessons became a proper app.
 
-| | |
-|---|---|
-| 💸 **Free, all of it** | Unlimited nodes, including nodes that can't see your shares (they download the source and upload the result, with no size limit). |
-| 🛰️ **Zero-config nodes** | Nodes find the server on your LAN by UDP broadcast. You just click **Accept**. |
-| 🎯 **Quality first** | VMAF on 3 segments, and the **worst** score counts. If the GPU misses the bar, the file is retried on CPU. If the CPU misses too, the original stays. |
-| 🛡️ **Never breaks a file** | Duration, audio/subtitle tracks and frame count are verified. If the result doesn't save enough, nothing is replaced. Optional recycle folder for originals. |
-| ⚡ **Early exit** | A job that is heading for a bigger file is stopped at 15 %, so no GPU hours go to waste. |
-| 🧰 **Every engine** | NVIDIA NVENC, AMD AMF, Intel QSV, VAAPI, x265, SVT-AV1 and x264. Each node finds out what works with a real test encode. |
-| 🤝 **Polite** | Pauses while someone watches a transcoded stream on Emby, Jellyfin or Plex, or while you play a game (matched by process name). Schedules per node. |
-| 🔗 **Integrated** | Sonarr/Radarr rescan that **keeps the release group and indexer flags**, so Radarr doesn't re-grab the H.264 "upgrade". Emby/Jellyfin/Plex refresh, Telegram, Discord and webhooks. |
-| 🧩 **Plugins** | One `.py` file is one plugin, and its settings UI is generated for you. |
-| 🌍 **English & Spanish** | Switch the language from the top bar. |
+It is free and GPL licensed. There is no paid tier, no node limit and no file-size cap.
 
-## 🚀 Quick start
+## Why not Tdarr, Unmanic or FileFlows?
+
+All three are good projects. Forjarr exists because:
+
+- **Tdarr** v2 is closed source, and nodes that can't see your shares are a paid feature (the free tier caps them at 10 MB per file).
+- **Unmanic** is open source but runs on a single machine.
+- **FileFlows** is freemium.
+
+Forjarr is also opinionated about quality. Most tools convert and hope; Forjarr measures and keeps the original when in doubt.
+
+## What it does
+
+- **Nodes find the server on their own.** Start a node anywhere on your LAN and it shows up in the UI waiting for you to accept it. A node that can't see your shares downloads the file and uploads the result, with no size limit.
+- **Checks quality with VMAF.** It scores three segments and keeps the worst one. If a GPU encode falls short, the file is redone on CPU; if that falls short too, the original stays.
+- **Never breaks a file.** Duration, frame count and every audio and subtitle track are compared before anything is replaced. Originals can go to a recycle folder instead of being deleted.
+- **Gives up early.** If a job is on track to produce a bigger file, it stops at 15 % instead of wasting an hour of GPU time.
+- **Works with any hardware.** NVIDIA NVENC, AMD AMF, Intel Quick Sync, VAAPI, x265, SVT-AV1 and x264. Each node runs a short test encode to find out what really works on it.
+- **Stays out of the way.** It pauses while someone is watching a transcoded stream on Emby, Jellyfin or Plex, or while you play a game. Each node can have its own schedule.
+- **Plays nicely with the *arr apps.** After a swap it rescans Sonarr or Radarr and keeps the release group and indexer flags, so Radarr doesn't grab the H.264 release again as an "upgrade".
+- **Extensible.** A plugin is a single `.py` file, and the settings screen for it is generated automatically.
+- **English and Spanish**, switchable from the top bar.
+
+## Quick start
 
 ```bash
 docker run -d --name forjarr --network host --restart unless-stopped \
@@ -44,12 +56,12 @@ docker run -d --name forjarr --network host --restart unless-stopped \
 ```
 
 1. Open `http://YOUR-IP:8108`.
-2. Go to **Libraries**, then **New library**, and pick the folder and a profile.
-3. That's all. The server converts too, and nodes are optional.
+2. Go to **Libraries**, click **Add library** and choose a folder and a profile.
+3. That's it. The server converts too, so extra nodes are optional.
 
-> **Host networking is required** so nodes can find the server (UDP 8109). Without NVIDIA, drop `--runtime=nvidia`. For Intel/AMD, add `--device /dev/dri`.
+Host networking is needed so nodes can find the server over UDP port 8109. Without an NVIDIA card, remove `--runtime=nvidia`; for Intel or AMD on Linux, add `--device /dev/dri`.
 
-## 🐳 Docker Compose
+## Docker Compose
 
 ```yaml
 services:
@@ -65,67 +77,60 @@ services:
       - TZ=Europe/Madrid
       - NVIDIA_VISIBLE_DEVICES=all
     # devices:
-    #   - /dev/dri:/dev/dri          # Intel QSV / AMD VAAPI
+    #   - /dev/dri:/dev/dri          # Intel Quick Sync / AMD VAAPI
     volumes:
       - ./config:/config
       - /path/to/media:/path/to/media
 ```
 
-A complete example with a node is in [`docker-compose.yml`](docker-compose.yml).
+[`docker-compose.yml`](docker-compose.yml) has a full example with a node.
 
-## 🟧 Unraid
+## Unraid
 
-Copy [`unraid/forjarr.xml`](unraid/forjarr.xml) (server) or [`unraid/forjarr-node.xml`](unraid/forjarr-node.xml) (node) to `/boot/config/plugins/dockerMan/templates-user/`, then add it from **Docker → Add Container**. Community Applications listing is coming soon.
-For NVIDIA, install the *Nvidia Driver* plugin. The template already sets `--runtime=nvidia`.
+Copy [`unraid/forjarr.xml`](unraid/forjarr.xml) for the server, or [`unraid/forjarr-node.xml`](unraid/forjarr-node.xml) for a node, into `/boot/config/plugins/dockerMan/templates-user/` and add it from **Docker → Add Container**. A Community Applications listing is on the way.
 
-## 🛰️ Adding nodes
+For NVIDIA cards, install the *Nvidia Driver* plugin; the template already includes `--runtime=nvidia`.
+
+## Nodes
 
 | Where | How |
 |---|---|
-| Linux / Unraid | Same image with `FORJARR_MODE=node` |
-| Windows | Python 3.10+ and ffmpeg in `PATH`, then run `windows\forjarr-nodo.bat`. `windows\instalar-tarea.ps1` makes it start hidden at logon. Install `pip install psutil` to freeze CPU work while gaming. |
+| Linux / Unraid | The same image with `FORJARR_MODE=node` |
+| Windows | Install Python 3.10+ and ffmpeg, then run `windows\forjarr-nodo.bat`. `windows\instalar-tarea.ps1` makes it start hidden when you log in. `pip install psutil` lets it pause while you play. |
 
-The node finds the server, introduces itself and shows up under **Nodes**, waiting for approval. From there you set:
+<p align="center"><img src="docs/nodos.png" width="860" alt="Nodes screen"></p>
 
-- concurrent GPU and CPU jobs
-- allowed engines
-- schedule (`01:00-08:00`)
-- programs that pause it (`eldenring.exe`)
-- path mappings
-- which libraries it serves
+Once accepted, each node can be set up from the UI:
 
-If the node can see your shares, add a mapping such as `/mnt/user => Z:/` and it writes straight into the library. Otherwise it downloads and uploads over HTTP.
+- how many GPU and CPU jobs it runs at once
+- which engines it may use
+- when it works, for example `01:00-08:00`
+- programs that pause it, for example `eldenring.exe`
+- path mappings and which libraries it serves
 
-## 🎛️ Profiles
+If the node can see your shares, add a mapping such as `/mnt/user => Z:/` and it writes straight into the library. Otherwise it downloads the source and uploads the result over HTTP.
 
-Three profiles come built in, calibrated with VMAF on a real 1080p library:
+## Profiles
+
+Three profiles come ready to use, tuned with VMAF on a real 1080p library:
 
 | Profile | Settings |
 |---|---|
-| **HEVC 10-bit, balanced** | NVENC CQ 28 · AMF QP 23 · QSV 24 · x265 CRF 21 · VMAF ≥ 90 GPU / ≥ 87 CPU |
-| **AV1, max savings** | AV1-capable GPUs (RTX 40, RX 7000, Arc) or SVT-AV1 |
-| **HEVC fast** | GPU only, no VMAF |
+| **HEVC 10 bits** | NVENC CQ 28 · AMF QP 23 · QSV 24 · x265 CRF 21 · VMAF at least 90 on GPU and 87 on CPU |
+| **AV1 max savings** | GPUs with AV1 (RTX 40, RX 7000, Arc) or SVT-AV1 |
+| **HEVC fast (GPU only)** | No VMAF check |
 
-Everything is editable:
+You can change the codec, the order of engines and the quality of each one, 8 or 10 bits, a maximum height (to bring 4K down to 1080p), the audio (copy, AAC or Opus), the container, the minimum VMAF and the largest acceptable size.
 
-- target codec
-- engine order and per-engine quality
-- 8 or 10-bit
-- max height (downscale 4K → 1080p)
-- audio (copy, AAC or Opus)
-- MKV or MP4
-- minimum VMAF
-- maximum output size
+## Plugins
 
-## 🧩 Plugins
+Included:
 
-Built-in plugins:
+- **Filters:** bitrate, resolution, folders, HDR and Dolby Vision
+- **Integrations:** Sonarr and Radarr, Emby, Jellyfin and Plex
+- **Notifications:** Telegram, Discord and webhooks
 
-- **Filters:** bitrate, resolution, folders, HDR / Dolby Vision
-- **Integrations:** Sonarr/Radarr, Emby/Jellyfin/Plex
-- **Notifications:** Telegram, Discord, webhook
-
-To write your own, drop a `.py` file into `/config/plugins/`. See [docs/plugins.md](docs/plugins.md).
+To write your own, drop a `.py` file into `/config/plugins/`. [docs/plugins.md](docs/plugins.md) has the details.
 
 ```python
 PLUGIN = {"id": "no_shorts", "tipo": "filtro",
@@ -137,23 +142,23 @@ def filtro(path, info, opts):
         return "too short"
 ```
 
-## ⚙️ Environment variables
+## Environment variables
 
 | Variable | Default | |
 |---|---|---|
 | `FORJARR_MODE` | `server` | `server` or `node` |
-| `FORJARR_PORT` | `8108` | Web UI / API port |
-| `FORJARR_DISCOVERY_PORT` | `8109` | UDP discovery port |
-| `FORJARR_SERVER` | — | Nodes: fixed server URL, which skips discovery |
-| `FORJARR_NODE_NAME` | hostname | Nodes: display name |
-| `FORJARR_LANG` | `es` | `en` / `es` |
-| `FORJARR_TMP` | `/tmp/forjarr` | Temp files for nodes that download sources |
-| `FFMPEG` / `FFPROBE` | from `PATH` | Custom ffmpeg binaries |
+| `FORJARR_PORT` | `8108` | Web and API port |
+| `FORJARR_DISCOVERY_PORT` | `8109` | UDP port for discovery |
+| `FORJARR_SERVER` | | Nodes: a fixed server URL, which skips discovery |
+| `FORJARR_NODE_NAME` | hostname | Nodes: the name shown in the UI |
+| `FORJARR_LANG` | `es` | `en` or `es` |
+| `FORJARR_TMP` | `/tmp/forjarr` | Temporary files for nodes that download |
+| `FFMPEG` / `FFPROBE` | from `PATH` | Use other ffmpeg binaries |
 
-## 🔌 API
+## API
 
-Every UI action is a JSON API call. Use the `X-Api-Key` header (the key is shown in **Settings**). Examples: `GET /api/estado`, `GET /api/cola?estado=pendiente`, `POST /api/pausa {"pausa": true}`.
+Everything the UI does goes through a JSON API. Send the key from **Settings** in the `X-Api-Key` header. For example: `GET /api/estado`, `GET /api/cola?estado=pendiente`, `POST /api/pausa {"pausa": true}`.
 
-## 📜 License
+## License
 
-[GPL-3.0](LICENSE). Made with 🔥 by a self-hoster, for self-hosters.
+[GPL-3.0](LICENSE).
