@@ -192,6 +192,7 @@ class Nodo:
                 r = self.api("/api/nodo/latido", {"trabajos": tr, "caps": self.caps if primero else None})
                 primero = False
                 self.cfg.update(r.get("cfg") or {})
+                self.cfg_recibida = True
                 self.pausa = bool(r.get("pausa"))
                 self.freno = r.get("freno")
                 for fid in r.get("cancelar") or []:
@@ -225,7 +226,7 @@ class Nodo:
         while True:
             try:
                 espera = 20
-                if not self.pausa and en_horario(self.cfg.get("horario")) and not self.motivo_pausa("cpu" if self.cfg.get("pausar_solo_gpu") else None):
+                if getattr(self, "cfg_recibida", False) and not self.pausa and en_horario(self.cfg.get("horario")) and not self.motivo_pausa("cpu" if self.cfg.get("pausar_solo_gpu") else None):
                     lib = self.libres()
                     if self.motivo_pausa("nvenc"):        # el juego para la GPU; la CPU puede seguir
                         lib["gpu"] = 0

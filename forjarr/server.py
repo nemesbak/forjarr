@@ -248,7 +248,7 @@ def latido(n, d):
     c.execute("UPDATE nodos SET visto=?, caps=COALESCE(?, caps) WHERE id=?",
               (time.time(), json.dumps(d["caps"]) if d.get("caps") else None, n["id"]))
     dice = {int(x["fid"]) for x in d.get("trabajos") or []}
-    for r in c.execute("""SELECT id FROM archivos WHERE estado='en_curso' AND nodo=? AND inicio < ?""",
+    for r in c.execute("""SELECT id, ruta FROM archivos WHERE estado='en_curso' AND nodo=? AND inicio < ?""",
                        (n["id"], time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 120)))).fetchall():
         if r["id"] not in dice:
             marcar(r["id"], "pendiente", nodo=None)
@@ -372,11 +372,15 @@ def vigilar():
             cad = int(ajuste("caduca_nodo") or 180)
             for n in c.execute("SELECT * FROM nodos WHERE estado='aceptado'").fetchall():
                 if time.time() - (n["visto"] or 0) > cad:
-                    filas = c.execute("SELECT id FROM archivos WHERE estado='en_curso' AND nodo=?", (n["id"],)).fetchall()
+                    filas = c.execute("SELECT id, ruta FROM archivos WHERE estado='en_curso' AND nodo=?", (n["id"],)).fetchall()
                     for r in filas:
                         marcar(r["id"], "pendiente", nodo=None)
                     if n["id"] not in avisado and n["visto"]:
-                        evento("nodo", t("ev.desconectado", L(), nombre=n["nombre"], n=len(filas)), n["nombre"])
+                        if filas:   # qué vuelve a la cola, por nombre (una línea por archivo)
+                            evento("nodo", t("ev.desconectado", L(), nombre=n["nombre"], n=len(filas)) + chr(10) +
+                                   chr(10).join(os.path.basename(r["ruta"]) for r in filas), n["nombre"])
+                        else:
+                            evento("nodo", t("ev.desconectado_libre", L(), nombre=n["nombre"]), n["nombre"])
                     avisado.add(n["id"])
                 elif n["id"] in avisado:
                     avisado.discard(n["id"])
@@ -539,6 +543,8 @@ class H(BaseHTTPRequestHandler):
         if not os.path.isfile(f):
             f = os.path.join(WEB, "index.html")
         b = open(f, "rb").read()
+        if f.endswith("index.html"):   # tras actualizar, el navegador pide el CSS/JS nuevos y no tira de caché
+            b = b.replace(b'href="style.css"', f'href="style.css?v={VERSION}-{int(os.path.getmtime(os.path.join(WEB, "style.css")))}"'.encode())                  .replace(b'src="app.js"', f'src="app.js?v={VERSION}-{int(os.path.getmtime(os.path.join(WEB, "app.js")))}"'.encode())
         self.send_response(200)
         self.send_header("Content-Type", (mimetypes.guess_type(f)[0] or "application/octet-stream") +
                          ("; charset=utf-8" if f.endswith((".html", ".js", ".css", ".json", ".svg")) else ""))

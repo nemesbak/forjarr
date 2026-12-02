@@ -108,7 +108,7 @@
  "ev.a_cpu": "{nombre}: la GPU no alcanza la calidad ({motivo}), se repite en CPU",
  "ev.arranque": "Forjarr {v} iniciado",
  "ev.conectado": "{nombre} se ha conectado",
- "ev.desconectado": "{nombre} se ha desconectado ({n} trabajos vuelven a la cola)",
+ "ev.desconectado": "{nombre} se ha desconectado: {n} vuelven a la cola",
  "ev.error": "{nombre}: {motivo}",
  "ev.escaneo": "{nombre}: {n} vídeos revisados, {nuevos} nuevos o modificados",
  "ev.hecho": "{nombre}: {a} → {d} ({p})",
@@ -282,5 +282,18 @@
  "sub.nodos": "Los equipos que trabajan para este servidor",
  "sub.panel": "Lo que se está convirtiendo y cuánto llevas ahorrado",
  "sub.perfiles": "Cómo se convierte: códec, calidad y comprobaciones",
- "sub.plugins": "Filtros, integraciones y avisos"
+ "sub.plugins": "Filtros, integraciones y avisos",
+ "panel.equipos": "Equipos trabajando",
+ "panel.hueco_gpu": "Hueco de GPU libre",
+ "panel.hueco_cpu": "Hueco de CPU libre",
+ "panel.sin_huecos": "Sin huecos configurados",
+ "panel.antes": "Antes",
+ "panel.ahora": "Ahora",
+ "col.hora": "Hora",
+ "aj.estilo_panel": "Estilo del panel",
+ "aj.estilo_panel_ayuda": "Solo cambia cómo se ve el panel en este navegador.",
+ "aj.estilo_a": "Barritas",
+ "aj.estilo_b": "Fichas y anillos",
+ "aj.estilo_c": "Carriles por equipo (predeterminado)",
+ "ev.desconectado_libre": "{nombre} se ha desconectado (no estaba convirtiendo nada)"
 }

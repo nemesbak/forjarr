@@ -361,3 +361,52 @@ pre{background:var(--panel2);border-radius:12px;padding:12px 14px;overflow:auto;
   .cab-pagina h1{font-size:23px}
   .acciones-cab.flotante{top:10px}
 }
+
+/* ── Estilos del panel: A barritas · B fichas · C carriles ── */
+.barritas{display:flex;gap:3px;align-items:flex-end;height:30px;grid-column:1/-1}
+.barritas i{flex:1;border-radius:3px 3px 2px 2px;background:var(--borde)}
+.barritas i.on{background:var(--primario)}
+.a-job{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;padding:12px 0;border-top:1px solid var(--borde)}
+.a-job:first-child{border:0;padding-top:0}
+.a-nodo{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--borde)}
+.a-nodo:first-child{border:0}
+.a-huecos{display:flex;gap:4px;height:34px}
+.a-huecos span{width:13px;border-radius:4px;background:var(--borde);position:relative;overflow:hidden}
+.a-huecos i{position:absolute;inset:auto 0 0;background:var(--primario);border-radius:4px;transition:height .6s}
+.a-huecos .cpu i,.c-pista.cpu>i{background:var(--violeta)}
+.a-ev{display:grid;grid-template-columns:44px minmax(0,1fr) 140px;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--borde)}
+.a-ev:first-child{border:0}
+.a-ev time{font-size:13px;opacity:.6}
+.a-peso{height:8px;border-radius:99px;background:var(--borde);position:relative;justify-self:end}
+.a-peso i{position:absolute;inset:0 auto 0 0;border-radius:99px;background:var(--ok)}
+.b-fichas{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.b-ficha{display:grid;grid-template-columns:60px minmax(0,1fr);gap:12px;align-items:center;padding:12px;border-radius:16px;background:var(--panel2)}
+.b-anillo{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--primario) var(--p),var(--borde) 0)}
+.b-anillo.cpu{background:conic-gradient(var(--violeta) var(--p),var(--borde) 0)}
+.b-anillo b{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--panel);font-size:13px}
+.b-rack{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;background:rgba(127,127,127,.08);margin-bottom:8px}
+.b-carga{display:grid;grid-template-columns:repeat(10,1fr);gap:2px}
+.b-carga i{height:14px;border-radius:2px;background:var(--borde)}.b-carga i.on{background:var(--ok)}
+.b-nom{display:block;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ok-t{color:var(--ok)}
+.c-carril{display:grid;grid-template-columns:210px minmax(0,1fr);gap:16px;padding:14px 0;border-top:1px solid var(--borde);align-items:start}
+.c-carril:first-child{border:0;padding-top:0}
+.c-chips{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.c-pistas{display:grid;gap:8px}
+.c-pista{position:relative;height:40px;border-radius:12px;background:rgba(127,127,127,.1);overflow:hidden;display:flex;align-items:center;gap:10px;padding:0 12px;font-size:13.5px}
+.c-pista>i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--primario) 25%,transparent);border-right:2px solid var(--primario);transition:width .8s}
+.c-pista.cpu>i{background:color-mix(in srgb,var(--violeta) 24%,transparent);border-color:var(--violeta)}
+.c-pista>*:not(i){position:relative}
+.c-nom{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.c-pista.libre{border:1px dashed var(--borde);background:none;opacity:.6}
+.c-feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.c-ev{display:grid;gap:10px;padding:14px;border-radius:16px;background:rgba(127,127,127,.08)}
+.c-ev.otro{padding:6px 14px;align-content:center}
+.c-top{display:flex;gap:10px;align-items:center}
+.c-ini{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font-weight:800;color:#fff;flex:none;background:hsl(var(--h) 60% 48%)}
+.c-pesos{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;align-items:center;font-size:12px;opacity:.85}
+.c-pesos i{height:9px;border-radius:99px;background:var(--borde);display:block}
+.c-pesos i.v{background:var(--ok)}
+@media(max-width:700px){.c-carril{grid-template-columns:minmax(0,1fr)}.a-ev{grid-template-columns:40px minmax(0,1fr)}.a-peso{grid-column:2;justify-self:start}}
+.ev-lista{display:block;margin-top:3px;opacity:.65;font-size:12px}
+.c-otros{margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--borde)}

@@ -108,7 +108,7 @@
  "ev.a_cpu": "{nombre}: the GPU fell short ({motivo}), redoing on CPU",
  "ev.arranque": "Forjarr {v} started",
  "ev.conectado": "{nombre} is online",
- "ev.desconectado": "{nombre} went offline ({n} jobs back in the queue)",
+ "ev.desconectado": "{nombre} went offline: {n} back in the queue",
  "ev.error": "{nombre}: {motivo}",
  "ev.escaneo": "{nombre}: {n} videos checked, {nuevos} new or changed",
  "ev.hecho": "{nombre}: {a} → {d} ({p})",
@@ -282,5 +282,18 @@
  "sub.nodos": "The machines doing the work for this server",
  "sub.panel": "What's being converted and how much space you've saved",
  "sub.perfiles": "How files are converted: codec, quality and checks",
- "sub.plugins": "Filters, integrations and notifications"
+ "sub.plugins": "Filters, integrations and notifications",
+ "panel.equipos": "Machines at work",
+ "panel.hueco_gpu": "Free GPU slot",
+ "panel.hueco_cpu": "Free CPU slot",
+ "panel.sin_huecos": "No slots set",
+ "panel.antes": "Before",
+ "panel.ahora": "Now",
+ "col.hora": "Time",
+ "aj.estilo_panel": "Dashboard style",
+ "aj.estilo_panel_ayuda": "Only changes how the dashboard looks in this browser.",
+ "aj.estilo_a": "Bars",
+ "aj.estilo_b": "Cards and rings",
+ "aj.estilo_c": "Lanes per machine (default)",
+ "ev.desconectado_libre": "{nombre} went offline (it was idle)"
 }
