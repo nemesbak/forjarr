@@ -438,6 +438,19 @@ class Trabajo:
                 quieto = 0
                 continue
             tam = os.path.getsize(out) if os.path.exists(out) else 0
+            # salida anticipada: si al ritmo actual va a pesar más de lo permitido, no merece la pena seguir
+            limite = float(prf.get("max_ratio") or 0.85) * d["size"]
+            if self.pct >= 15 and tam / (self.pct / 100) > limite * 1.05:
+                self.proc.kill()
+                self.proc.wait()
+                if os.path.exists(out):
+                    os.remove(out)
+                prev = f"no compensa: iba a ~{tam / (self.pct / 100) / d['size']:.0%} del original"
+                if motor != "cpu" and prf.get("a_cpu_si_falla", True) and "cpu" in prf.get("motores", []):
+                    self.resultado(estado="solo_cpu", motivo=f"{motor}: {prev}")
+                else:
+                    self.resultado(estado="saltado", motivo=prev, seg=int(time.time() - t_ini))
+                raise Cancelado()
             quieto = quieto + 1 if tam == ult else 0
             ult = tam
             if quieto >= 90:
