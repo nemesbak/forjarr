@@ -99,7 +99,9 @@ function Instalar {
 
     if ($Servidor) { [Environment]::SetEnvironmentVariable('FORJARR_SERVER', $Servidor, 'User') }
     if ($Invita) { [Environment]::SetEnvironmentVariable('FORJARR_INVITA', $Invita, 'User') }
-    [Environment]::SetEnvironmentVariable('FORJARR_NODE_NAME', $env:COMPUTERNAME, 'User')
+    if (-not [Environment]::GetEnvironmentVariable('FORJARR_NODE_NAME', 'User')) {   # al actualizar se respeta el que tenga
+        [Environment]::SetEnvironmentVariable('FORJARR_NODE_NAME', $env:COMPUTERNAME, 'User')
+    }
 
     Paso 'Creando el arranque automático...'
     $pyw = Join-Path (Split-Path $py) 'pythonw.exe'
