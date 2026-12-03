@@ -15,6 +15,9 @@ ES_WINDOWS = sys.platform.startswith("win")
 _huella = None
 
 
+NODO_PY = ("__init__.py", "__main__.py", "common.py", "discovery.py", "encoders.py", "node.py")
+
+
 def huella():
     """Firma del código (.py del paquete, sin fijarse en los saltos de línea): si la del nodo no es la del
     servidor, el nodo tiene otra versión y se actualiza solo desde el propio servidor."""
@@ -25,7 +28,7 @@ def huella():
         for raiz, dirs, fichs in sorted(os.walk(AQUI)):
             dirs.sort()
             for f in sorted(fichs):
-                if f.endswith(".py"):
+                if f in NODO_PY and raiz == AQUI:
                     rel = os.path.relpath(os.path.join(raiz, f), AQUI).replace(os.sep, "/")
                     h.update(rel.encode() + b"\0" + open(os.path.join(raiz, f), "rb").read().replace(b"\r\n", b"\n"))
         _huella = h.hexdigest()[:10]
