@@ -423,5 +423,9 @@
  "nodos.invitar_web": "Over the internet",
  "nodos.sin_tailscale": "This server is not on Tailscale: using the public address.",
  "nodos.ts_pasos": "No open ports: the other computer installs Tailscale and you share this server with it from your Tailscale admin («Share»). Then paste this line in PowerShell:",
- "panel.fin_largo": "Done around"
+ "panel.fin_largo": "Done around",
+ "prf.calidad_auto": "Per-file quality",
+ "prf.calidad_auto_ayuda": "If the test shows spare quality, compress a bit more and measure again (up to 3 times), never below the minimum.",
+ "prf.recomprimir": "Re-encode bloated HEVC",
+ "prf.recomprimir_ayuda": "Queues HEVC files far too heavy for their resolution (no HDR or Dolby Vision). If it saves nothing, the original stays."
 }

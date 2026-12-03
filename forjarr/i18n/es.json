@@ -423,5 +423,9 @@
  "nodos.invitar_web": "Por internet",
  "nodos.sin_tailscale": "Este servidor no está en Tailscale: uso la dirección pública.",
  "nodos.ts_pasos": "Sin abrir puertos: el otro equipo instala Tailscale y tú le compartes este servidor desde tu panel de Tailscale («Share»). Después pega esta línea en PowerShell:",
- "panel.fin_largo": "Termina hacia el"
+ "panel.fin_largo": "Termina hacia el",
+ "prf.calidad_auto": "Calidad a medida",
+ "prf.calidad_auto_ayuda": "Si la prueba da calidad de sobra, comprime un poco más y vuelve a medir (hasta 3 veces), sin bajar del mínimo.",
+ "prf.recomprimir": "Recomprimir HEVC con bitrate de sobra",
+ "prf.recomprimir_ayuda": "Mete en la cola los HEVC muy pesados para su resolución (sin HDR ni Dolby Vision). Si no ahorra, se queda el original."
 }
