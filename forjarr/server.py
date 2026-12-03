@@ -550,6 +550,14 @@ def trocear(fid, prf, motor, codec, nodo):
                 durs.append(float(x[2]) - float(x[1]))
         if len(durs) < 2:
             raise RuntimeError("sale un solo trozo")
+        # la carpeta la crea el servidor (root): los equipos que escriben por SMB/NFS necesitan poder dejar ahí sus trozos
+        st = os.stat(f["ruta"])
+        for x in [d] + [os.path.join(d, y) for y in os.listdir(d)]:
+            try:
+                os.chown(x, st.st_uid, st.st_gid)
+                os.chmod(x, 0o777 if x == d else 0o666)
+            except (OSError, AttributeError):
+                pass
         aj = json.loads(f["ajustes"] or "{}")
         aj["equipo"] = {"motor": motor, "codec": codec, "perfil": prf, "n": len(durs), "durs": durs}
         c = db()
