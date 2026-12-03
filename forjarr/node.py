@@ -252,20 +252,24 @@ class Nodo:
         _guardar_estado(est)
         ps1 = os.path.join(tempfile.gettempdir(), "forjarr-actualizar.ps1")
         shutil.copyfile(os.path.join(AQUI, "web", "nodo.ps1"), ps1)
-        env = dict(os.environ, FORJARR_ACCION="actualizar", FORJARR_ZIP=self.servidor + "/nodo.zip")
-        cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", ps1]
+        # Lo crea Windows (WMI), no este proceso: así no se lo lleva por delante la tarea programada al cerrarse el nodo
+        zip_ = self.servidor + "/nodo.zip"
+        linea = (f"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"$env:FORJARR_ACCION='actualizar'; "
+                 f"$env:FORJARR_ZIP='{zip_}'; & '{ps1}' *> '{ps1}.log'\"")
+        lanza = ("$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0}; "
+                 "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:FJ_LINEA; ProcessStartupInformation=$si}; "
+                 "exit $r.ReturnValue")
         log("actualizando: me cierro y vuelvo con la versión del servidor")
-        for flags in (0x00000008 | 0x00000200 | 0x01000000, 0x00000008 | 0x00000200):   # separado, y fuera del trabajo de la tarea si se puede
-            try:
-                subprocess.Popen(cmd, env=env, creationflags=flags, close_fds=True,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-                break
-            except OSError:
-                continue
-        else:
-            log("no he podido lanzar el actualizador; sigo con esta versión")
+        try:
+            r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", lanza],
+                               env=dict(os.environ, FJ_LINEA=linea), capture_output=True, text=True, timeout=60)
+            if r.returncode != 0:
+                raise OSError(f"código {r.returncode} {r.stderr.strip()[:200]}")
+        except Exception as e:
+            log(f"no he podido lanzar el actualizador ({e}); sigo con esta versión")
             self.drenando = False
             return
+        time.sleep(2)
         os._exit(0)
 
     def motivo_pausa(self, motor=None):
