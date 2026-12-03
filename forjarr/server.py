@@ -19,7 +19,7 @@ from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, p
 
 _lock = threading.Lock()
 vivos = {}            # fid -> progreso en tiempo real
-estado_srv = {"freno": None, "escaneando": {}}
+estado_srv = {"freno": None, "escaneando": {}, "salud": {}}
 sesiones = {}
 PARTE = ".forjarr-{fid}.part"
 
@@ -228,6 +228,68 @@ def suelto_borrar(fid):
                 shutil.rmtree(dd, ignore_errors=True)   # cada suelto vive en su propia subcarpeta (con sus .srt, si los hay)
     c.execute("DELETE FROM archivos WHERE id=?", (fid,))
     return {"ok": True}
+
+
+def comprobar_salud(bid, a_fondo=False, todo=False):
+    """Comprobación de salud (como la de Tdarr): ¿cada vídeo se descodifica sin errores? Uno a uno, en segundo plano."""
+    c = db()
+    bib = c.execute("SELECT nombre FROM bibliotecas WHERE id=?", (bid,)).fetchone()
+    if not bib or estado_srv["salud"].get(bid):
+        return
+    w = "" if todo else " AND (salud IS NULL OR salud_fecha < datetime(mtime, 'unixepoch', 'localtime'))"
+    filas = c.execute(f"SELECT id, ruta, dur FROM archivos WHERE biblioteca=? AND estado NOT IN ('en_curso','cambiando'){w} "
+                      "ORDER BY ruta", (bid,)).fetchall()
+    est = estado_srv["salud"][bid] = {"total": len(filas), "hechos": 0, "mal": 0, "parar": False}
+    try:
+        for f in filas:
+            if est["parar"]:
+                break
+            if not os.path.exists(f["ruta"]):
+                est["hechos"] += 1
+                continue
+            try:
+                ok, msg = encoders.salud(f["ruta"], f["dur"], rapido=not a_fondo)
+            except Exception as e:          # p. ej. se pasó de tiempo
+                ok, msg = False, str(e)[-300:]
+            c.execute("UPDATE archivos SET salud=?, salud_msg=?, salud_fecha=? WHERE id=?",
+                      ("ok" if ok else "mal", msg or None, ahora(), f["id"]))
+            est["hechos"] += 1
+            est["mal"] += 0 if ok else 1
+        evento("error" if est["mal"] else "info", t("ev.salud", L(), nombre=bib["nombre"], n=est["hechos"], mal=est["mal"]))
+    except Exception as e:
+        traceback.print_exc()
+        evento("error", f"salud {bib['nombre']}: {e}")
+    finally:
+        estado_srv["salud"].pop(bid, None)
+
+
+def estadisticas(bid):
+    """Cómo es la biblioteca: códecs, resoluciones, contenedores, HDR, salud y lo que lleva ahorrado."""
+    c = db()
+    filas = c.execute("SELECT ruta, size, nuevo, codec, alto, info, estado, salud, salud_msg FROM archivos WHERE biblioteca=?",
+                      (bid,)).fetchall()
+    def cuenta(clave):
+        d = {}
+        for f in filas:
+            k = clave(f)
+            x = d.setdefault(k, {"n": 0, "gb": 0})
+            x["n"] += 1
+            x["gb"] += (f["nuevo"] if f["estado"] == "hecho" and f["nuevo"] else f["size"] or 0) / 1e9
+        return sorted(({"k": k, **v} for k, v in d.items()), key=lambda x: -x["n"])
+    def res(f):
+        a = f["alto"] or 0
+        return "2160p" if a > 1600 else "1080p" if a > 900 else "720p" if a > 600 else "SD" if a else "?"
+    def hdr(f):
+        i = json.loads(f["info"] or "{}")
+        return "Dolby Vision" if i.get("dv") else "HDR" if i.get("hdr") else "SDR"
+    hechos = [f for f in filas if f["estado"] == "hecho" and f["nuevo"]]
+    return {"total": len(filas), "gb": sum((f["nuevo"] if f in hechos else f["size"] or 0) for f in filas) / 1e9,
+            "ahorro_gb": sum(f["size"] - f["nuevo"] for f in hechos) / 1e9,
+            "codec": cuenta(lambda f: (f["codec"] or "?").upper()), "resolucion": cuenta(res),
+            "contenedor": cuenta(lambda f: os.path.splitext(f["ruta"])[1].lower().lstrip(".") or "?"), "hdr": cuenta(hdr),
+            "salud": cuenta(lambda f: f["salud"] or "sin"),
+            "rotos": [{"ruta": f["ruta"], "msg": f["salud_msg"]} for f in filas if f["salud"] == "mal"][:200],
+            "comprobando": estado_srv["salud"].get(bid)}
 
 
 def reconsiderar(bid):
@@ -526,7 +588,8 @@ def estado():
         trab = [dict(v, seg=int(time.time() - v["desde"])) for v in sorted(vivos.values(), key=lambda x: x["desde"])]
     return {"ahora": ahora(), "version": VERSION, "totales": totales(), "trabajos": trab, "nodos": nodos_lista(), "dias": dias,
             "por_motor": por_motor, "eventos": ev, "pausa": bool(ajuste("pausa")), "freno": estado_srv["freno"],
-            "escaneando": {str(k): v for k, v in estado_srv["escaneando"].items()}}
+            "escaneando": {str(k): v for k, v in estado_srv["escaneando"].items()},
+            "salud": {str(k): v for k, v in estado_srv["salud"].items()}}
 
 
 # ───────────────────────── nodos: alta ─────────────────────────
@@ -707,6 +770,9 @@ class H(BaseHTTPRequestHandler):
                 return self._json(self._explorar(q.get("ruta") or "/"))
             if p == "/api/sueltos":
                 return self._json(sueltos_lista())
+            m = re.match(r"/api/bibliotecas/(\d+)/estadisticas$", p)
+            if m:
+                return self._json(estadisticas(int(m.group(1))))
             m = re.match(r"/api/sueltos/descargar/(\d+)$", p)
             if m:
                 f = db().execute("SELECT ruta FROM archivos WHERE id=? AND biblioteca=?", (int(m.group(1)), bib_sueltos()["id"])).fetchone()
@@ -942,10 +1008,15 @@ class H(BaseHTTPRequestHandler):
                                 campos).lastrowid
                 threading.Thread(target=escanear, args=(bid,), daemon=True).start()
             return {"ok": True, "id": bid}
-        m = re.match(r"/api/bibliotecas/(\d+)/(escanear|borrar)", p)
+        m = re.match(r"/api/bibliotecas/(\d+)/(escanear|borrar|salud|salud_parar)", p)
         if m:
             bid = int(m.group(1))
-            if m.group(2) == "escanear":
+            if m.group(2) == "salud":
+                threading.Thread(target=comprobar_salud, args=(bid, bool(d.get("a_fondo")), bool(d.get("todo"))), daemon=True).start()
+            elif m.group(2) == "salud_parar":
+                if estado_srv["salud"].get(bid):
+                    estado_srv["salud"][bid]["parar"] = True
+            elif m.group(2) == "escanear":
                 threading.Thread(target=escanear, args=(bid,), daemon=True).start()
             else:
                 c.execute("DELETE FROM archivos WHERE biblioteca=? AND estado NOT IN ('en_curso','cambiando')", (bid,))

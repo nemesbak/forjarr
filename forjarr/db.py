@@ -81,6 +81,11 @@ def preparar():
     CREATE TABLE IF NOT EXISTS eventos(id INTEGER PRIMARY KEY, fecha TEXT, nodo TEXT, tipo TEXT, texto TEXT);
     CREATE TABLE IF NOT EXISTS plugins(id TEXT PRIMARY KEY, activo INTEGER, opts TEXT);
     """)
+    for col in ("salud TEXT", "salud_msg TEXT", "salud_fecha TEXT"):     # comprobación de salud (2026-12)
+        try:
+            c.execute(f"ALTER TABLE archivos ADD COLUMN {col}")
+        except sqlite3.OperationalError:
+            pass
     if not c.execute("SELECT 1 FROM perfiles LIMIT 1").fetchone():
         for p in PERFILES:
             c.execute("INSERT INTO perfiles(datos) VALUES(?)", (json.dumps(p, ensure_ascii=False),))

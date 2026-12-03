@@ -45,6 +45,7 @@ const P = {
   sueltos: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
   subir: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
   bajar: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
+  salud: '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/><path d="M3.2 12h4.3l1.5-3 3 6 1.5-3h7.3"/>',
   aviso: '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z"/><path d="M12 9v4M12 17h.01"/>',
 };
 const ico = (n, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ""}</svg>`;
@@ -102,6 +103,9 @@ async function refrescar() {
   pintarMenu();
   if (VISTA === "panel") VISTAS.panel();
   if (VISTA === "sueltos") refrescarSueltos();
+  const fs = JSON.stringify(EST.salud || {});
+  if (VISTA === "bibliotecas" && fs !== window._firmaSalud && $("#modal").classList.contains("oculto")) VISTAS.bibliotecas();
+  window._firmaSalud = fs;
   const firma = EST.nodos.map(n => n.id + n.estado + n.conectado).join();
   if (VISTA === "nodos" && firma !== window._firmaNodos && $("#modal").classList.contains("oculto")) VISTAS.nodos();
   window._firmaNodos = firma;
@@ -286,8 +290,11 @@ VISTAS.bibliotecas = async function () {
       <div><small>${t("estado.pendiente")}</small><b>${num(c.pendiente)}</b></div>
     </div>
     ${tot ? `<div class="barra fina"><i style="width:${(c.hecho || 0) / tot * 100}%"></i></div>` : ""}
+    ${EST?.salud?.[b.id] ? `<div class="salud-curso"><small>${t("salud.en_curso", {n: num(EST.salud[b.id].hechos), total: num(EST.salud[b.id].total), mal: num(EST.salud[b.id].mal)})}</small><div class="progreso"><i style="width:${EST.salud[b.id].hechos / Math.max(EST.salud[b.id].total, 1) * 100}%"></i></div></div>` : ""}
     <div class="pie-tarjeta"><small class="tenue">${b.escaneando ? t("bib.escaneando_ahora") : t("bib.escaneada", {f: b.escaneada ? b.escaneada.slice(0, 16) : "—"})}</small>
-      <div class="grupo-btn"><button class="btn btn-icono plano" title="${t("bib.escanear")}" onclick="escanearBib(${b.id})">${ico("refrescar")}</button>
+      <div class="grupo-btn"><button class="btn btn-icono plano" title="${t("est.titulo")}" onclick="verEstadisticas(${b.id},'${esc(b.nombre).replace(/'/g, "")}')">${ico("grafico")}</button>
+      <button class="btn btn-icono plano" title="${t("salud.comprobar")}" onclick="comprobarSalud(${b.id})">${ico("salud")}</button>
+      <button class="btn btn-icono plano" title="${t("bib.escanear")}" onclick="escanearBib(${b.id})">${ico("refrescar")}</button>
       <button class="btn btn-icono plano" title="${t("comun.editar")}" onclick='editarBib(${JSON.stringify(b).replace(/'/g, "&#39;")})'>${ico("editar")}</button>
       <button class="btn btn-icono plano peligro" title="${t("comun.quitar")}" onclick="borrarBib(${b.id})">${ico("borrar")}</button></div></div></div>`; }).join("")}</div>`
     : `<div class="tarjeta">${vacio("bibliotecas", t("bib.ninguna"), t("bib.ninguna_txt"), nuevo)}</div>`;
@@ -635,3 +642,26 @@ function siguienteSubida() {
     subirArchivos(v); });
   addEventListener("beforeunload", e => { if (SUBIENDO) { e.preventDefault(); e.returnValue = ""; } });
 })();
+
+// ── Salud y estadísticas por biblioteca
+async function comprobarSalud(id, a_fondo = false, todo = false) {
+  await api(`/api/bibliotecas/${id}/salud`, {a_fondo, todo}); toast(t("salud.lanzada")); setTimeout(() => VISTA === "bibliotecas" && VISTAS.bibliotecas(), 1500); }
+async function pararSalud(id) { await api(`/api/bibliotecas/${id}/salud_parar`, {}); toast(t("salud.parada")); }
+async function verEstadisticas(id, nombre) {
+  const e = await api(`/api/bibliotecas/${id}/estadisticas`);
+  const COL = {HEVC: "var(--ok)", AV1: "var(--violeta)", H264: "var(--aviso)", ok: "var(--ok)", mal: "var(--mal)", sin: "var(--borde2)"};
+  const bloque = (titulo, lista, nom = x => x) => `<div class="est-bloque"><b>${esc(titulo)}</b>${lista.slice(0, 8).map(x => `<div class="est-fila">
+      <span>${esc(nom(x.k))}</span><div class="progreso"><i style="width:${x.n / Math.max(e.total, 1) * 100}%;background:${COL[x.k] || "var(--primario)"}"></i></div>
+      <small>${num(x.n)} · ${GB(x.gb * 1e9)}</small></div>`).join("") || `<small class="tenue">—</small>`}</div>`;
+  const c = e.comprobando;
+  modal(`${cabModal(t("est.titulo") + " · " + nombre, t("est.sub", {n: num(e.total), gb: GB(e.gb * 1e9), ahorro: GB(e.ahorro_gb * 1e9)}))}
+    <div class="est-rejilla">${bloque(t("est.codec"), e.codec)}${bloque(t("est.resolucion"), e.resolucion)}${bloque(t("est.hdr"), e.hdr)}
+      ${bloque(t("est.contenedor"), e.contenedor, k => k.toUpperCase())}${bloque(t("est.salud"), e.salud, k => t("salud." + k))}</div>
+    ${e.rotos.length ? `<div class="seccion"><div class="seccion-t">${t("salud.rotos", {n: num(e.rotos.length)})}</div><div class="rotos">${e.rotos.map(r =>
+      `<div><span class="mono" title="${esc(r.ruta)}">${esc(r.ruta.split("/").pop())}</span><small>${esc(r.msg || "")}</small></div>`).join("")}</div></div>` : ""}
+    <div class="modal-pie">${c ? `<span class="tenue">${t("salud.en_curso", {n: num(c.hechos), total: num(c.total), mal: num(c.mal)})}</span>
+      <button class="btn peligro" onclick="pararSalud(${id});cerrar()">${ico("pausa")}<span>${t("salud.parar")}</span></button>`
+      : `<button class="btn" onclick="comprobarSalud(${id},false,true);cerrar()" title="${t("salud.todo_txt")}">${ico("refrescar")}<span>${t("salud.todo")}</span></button>
+      <button class="btn" onclick="comprobarSalud(${id},true);cerrar()" title="${t("salud.a_fondo_txt")}">${ico("buscar")}<span>${t("salud.a_fondo")}</span></button>
+      <button class="btn ascua" onclick="comprobarSalud(${id});cerrar()" title="${t("salud.rapida_txt")}">${ico("salud")}<span>${t("salud.comprobar")}</span></button>`}</div>`);
+}

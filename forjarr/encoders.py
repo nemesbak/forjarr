@@ -113,6 +113,26 @@ def probe(f):
     return json.loads(r.stdout)
 
 
+def salud(f, dur, rapido=True):
+    """¿Se puede reproducir? Rápido: descodifica 3 trozos de 10 s (principio, mitad, final). A fondo: todo el archivo.
+    Devuelve (ok, mensaje)."""
+    try:
+        probe(f)
+    except Exception as e:
+        return False, str(e)[-300:]
+    trozos = [None] if not rapido or not dur or dur < 60 else [0, max(0, dur / 2 - 5), max(0, dur - 15)]
+    for ss in trozos:
+        cmd = [ffmpeg_bin(), "-hide_banner", "-nostdin", "-v", "error"]
+        if ss is not None:
+            cmd += ["-ss", f"{ss:.1f}", "-t", "10"]
+        cmd += ["-i", f, "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"]
+        r = run(cmd, timeout=600 if rapido else 6 * 3600)
+        err = "\n".join(l for l in (r.stderr or "").splitlines() if l.strip())
+        if r.returncode or err:
+            return False, (err or f"ffmpeg {r.returncode}")[-300:]
+    return True, ""
+
+
 def resumen(p, size=None):
     """Lo que importa de un ffprobe para decidir y para la cola."""
     v = next((s for s in p.get("streams", []) if s.get("codec_type") == "video"

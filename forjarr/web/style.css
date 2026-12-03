@@ -467,3 +467,13 @@ td.estado-suelto small{display:block;color:var(--tenue);font-size:12px;margin-to
 td.acciones{white-space:nowrap;text-align:right}
 td.acciones .btn{margin-left:4px}
 @media (max-width:640px){.subida{grid-template-columns:1fr}}
+
+/* ── Salud y estadísticas */
+.salud-curso{margin:10px 0 0}.salud-curso small{display:block;color:var(--tenue);font-size:12px;margin-bottom:4px}
+.est-rejilla{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin:6px 0 14px}
+.est-bloque{display:flex;flex-direction:column;gap:8px}.est-bloque>b{font-size:13px;color:var(--suave);font-weight:600}
+.est-fila{display:grid;grid-template-columns:90px 1fr auto;align-items:center;gap:10px;font-size:13px}
+.est-fila small{color:var(--tenue);white-space:nowrap;font-size:12px}
+.rotos{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+.rotos div{display:flex;flex-direction:column;padding:8px 10px;background:var(--panel2);border-radius:8px;min-width:0}
+.rotos span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}.rotos small{color:var(--mal);font-size:12px;word-break:break-word}
