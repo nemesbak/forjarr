@@ -14,7 +14,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import discovery, encoders, plugins
-from .common import HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, gb, log, t
+from .common import HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, gb, log, t
 from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
 
 _lock = threading.Lock()
@@ -130,20 +130,7 @@ def escanear(bid):
                     continue
                 if k and k[2] in ("en_curso", "cambiando"):
                     continue
-                try:
-                    p = encoders.probe(ruta)
-                    inf = encoders.resumen(p, st.st_size)
-                    inf["size"] = st.st_size
-                    est, motivo = decidir(bib, ruta, inf, prf)
-                except Exception as e:
-                    inf, est, motivo = {}, "error", str(e)[:300]
-                c.execute("""INSERT INTO archivos(biblioteca,ruta,size,mtime,codec,ancho,alto,dur,kbps,info,estado,motivo,fecha)
-                             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ruta) DO UPDATE SET biblioteca=excluded.biblioteca,
-                             size=excluded.size, mtime=excluded.mtime, codec=excluded.codec, ancho=excluded.ancho, alto=excluded.alto,
-                             dur=excluded.dur, kbps=excluded.kbps, info=excluded.info, estado=excluded.estado, motivo=excluded.motivo,
-                             intentos=0, solo_cpu=0, nuevo=NULL, vmaf=NULL""",
-                          (bid, ruta, st.st_size, st.st_mtime, inf.get("codec"), inf.get("width"), inf.get("height"),
-                           inf.get("dur"), inf.get("kbps"), json.dumps(inf), est, motivo, ahora()))
+                alta(c, bib, ruta, prf, st)
                 nuevos += 1
                 estado_srv["escaneando"][bid]["nuevos"] = nuevos
         for ruta, (_, _, est) in conocidos.items():
@@ -158,6 +145,89 @@ def escanear(bid):
     finally:
         estado_srv["escaneando"].pop(bid, None)
         c.execute("UPDATE bibliotecas SET escaneando=0 WHERE id=?", (bid,))
+
+
+def alta(c, bib, ruta, prf, st=None, prioridad=None):
+    """Mete (o actualiza) un archivo en la cola: ffprobe + decidir. Devuelve su id."""
+    st = st or os.stat(ruta)
+    try:
+        p = encoders.probe(ruta)
+        inf = encoders.resumen(p, st.st_size)
+        inf["size"] = st.st_size
+        est, motivo = decidir(bib, ruta, inf, prf)
+    except Exception as e:
+        inf, est, motivo = {}, "error", str(e)[:300]
+    c.execute("""INSERT INTO archivos(biblioteca,ruta,size,mtime,codec,ancho,alto,dur,kbps,info,estado,motivo,fecha,prioridad)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ruta) DO UPDATE SET biblioteca=excluded.biblioteca,
+                 size=excluded.size, mtime=excluded.mtime, codec=excluded.codec, ancho=excluded.ancho, alto=excluded.alto,
+                 dur=excluded.dur, kbps=excluded.kbps, info=excluded.info, estado=excluded.estado, motivo=excluded.motivo,
+                 intentos=0, solo_cpu=0, nuevo=NULL, vmaf=NULL, prioridad=MAX(archivos.prioridad, excluded.prioridad)""",
+              (bib["id"], ruta, st.st_size, st.st_mtime, inf.get("codec"), inf.get("width"), inf.get("height"),
+               inf.get("dur"), inf.get("kbps"), json.dumps(inf), est, motivo, ahora(), prioridad or 0))
+    return c.execute("SELECT id FROM archivos WHERE ruta=?", (ruta,)).fetchone()[0]
+
+
+# ── Archivos sueltos: se arrastran a la web, se convierten antes que nada y se descargan
+SUELTOS = "__sueltos__"
+
+
+def carpeta_sueltos():
+    d = ajuste("carpeta_sueltos") or os.path.join(config_dir(), "sueltos")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def bib_sueltos():
+    """La biblioteca interna de los archivos sueltos (se crea sola; su perfil se cambia en Bibliotecas)."""
+    c = db()
+    d = carpeta_sueltos()
+    b = c.execute("SELECT * FROM bibliotecas WHERE nombre=?", (SUELTOS,)).fetchone()
+    if not b:
+        c.execute("INSERT INTO bibliotecas(nombre,ruta,perfil,activa,cada_min,filtros,prioridad) VALUES(?,?,?,?,?,?,?)",
+                  (SUELTOS, d, 1, 1, 0, "[]", 100))      # activa (se reparte) pero sin escaneos (cada_min = 0)
+        b = c.execute("SELECT * FROM bibliotecas WHERE nombre=?", (SUELTOS,)).fetchone()
+    elif b["ruta"] != d or not b["activa"]:
+        c.execute("UPDATE bibliotecas SET ruta=?, activa=1 WHERE id=?", (d, b["id"]))
+        b = c.execute("SELECT * FROM bibliotecas WHERE id=?", (b["id"],)).fetchone()
+    return b
+
+
+def nombre_seguro(n):
+    n = os.path.basename(str(n or "").replace("\\", "/")).strip().lstrip(".")
+    n = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", n)[:200]
+    return n or "video.mkv"
+
+
+def sueltos_lista():
+    b = bib_sueltos()
+    filas = [dict(r) for r in db().execute("""SELECT id, ruta, size, codec, alto, dur, estado, motivo, motor, nodo, fecha, nuevo, vmaf, seg,
+        original FROM archivos WHERE biblioteca=? ORDER BY id DESC LIMIT 200""", (b["id"],))]
+    with _lock:
+        for f in filas:
+            v = vivos.get(f["id"])
+            if v:
+                f["pct"], f["fase"], f["nombre_nodo"] = v.get("pct"), v.get("fase"), v.get("nombre_nodo")
+    return {"perfil": b["perfil"], "carpeta": b["ruta"], "filas": filas}
+
+
+def suelto_borrar(fid):
+    c = db()
+    b = bib_sueltos()
+    f = c.execute("SELECT ruta, estado, original FROM archivos WHERE id=? AND biblioteca=?", (fid, b["id"])).fetchone()
+    if not f or f["estado"] in ("en_curso", "cambiando"):
+        return {"error": "en_curso"}
+    base = os.path.realpath(b["ruta"])
+    for r in (f["ruta"], f["original"]):
+        if r and os.path.realpath(r).startswith(base + os.sep):
+            try:
+                os.remove(r)
+            except OSError:
+                pass
+            dd = os.path.dirname(r)
+            if os.path.realpath(dd) != base:
+                shutil.rmtree(dd, ignore_errors=True)   # cada suelto vive en su propia subcarpeta (con sus .srt, si los hay)
+    c.execute("DELETE FROM archivos WHERE id=?", (fid,))
+    return {"ok": True}
 
 
 def reconsiderar(bid):
@@ -622,7 +692,7 @@ class H(BaseHTTPRequestHandler):
                 return self._json(self._cola(q))
             if p == "/api/bibliotecas":
                 return self._json([dict(r) | {"filtros": json.loads(r["filtros"] or "[]"), "cuenta": self._cuenta(r["id"])}
-                                   for r in db().execute("SELECT * FROM bibliotecas ORDER BY nombre")])
+                                   for r in db().execute("SELECT * FROM bibliotecas WHERE nombre<>? ORDER BY nombre", (SUELTOS,))])
             if p == "/api/perfiles":
                 return self._json([perfil(r["id"]) for r in db().execute("SELECT id FROM perfiles ORDER BY id")])
             if p == "/api/nodos":
@@ -635,6 +705,12 @@ class H(BaseHTTPRequestHandler):
                 return self._json(a)
             if p == "/api/explorar":
                 return self._json(self._explorar(q.get("ruta") or "/"))
+            if p == "/api/sueltos":
+                return self._json(sueltos_lista())
+            m = re.match(r"/api/sueltos/descargar/(\d+)$", p)
+            if m:
+                f = db().execute("SELECT ruta FROM archivos WHERE id=? AND biblioteca=?", (int(m.group(1)), bib_sueltos()["id"])).fetchone()
+                return self._enviar(f["ruta"] if f else "", adjunto=True)
             if p == "/api/resumen":
                 return self._json({"lineas": resumen_txt()})
             if p == "/api/archivo":
@@ -698,8 +774,12 @@ class H(BaseHTTPRequestHandler):
     def _fuente(self, fid):
         """Descarga del original para nodos que no ven la biblioteca (admite Range para reanudar)."""
         f = db().execute("SELECT ruta FROM archivos WHERE id=?", (fid,)).fetchone()
-        if not f or not os.path.isfile(f["ruta"]):
+        return self._enviar(f["ruta"] if f else "")
+
+    def _enviar(self, ruta, adjunto=False):
+        if not ruta or not os.path.isfile(ruta):
             return self._json({"error": "no está"}, 404)
+        f = {"ruta": ruta}
         tam = os.path.getsize(f["ruta"])
         ini = 0
         rg = re.match(r"bytes=(\d+)-", self.headers.get("Range") or "")
@@ -708,6 +788,9 @@ class H(BaseHTTPRequestHandler):
         self.send_response(206 if ini else 200)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(tam - ini))
+        self.send_header("Accept-Ranges", "bytes")
+        if adjunto:
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.basename(ruta)))
         if ini:
             self.send_header("Content-Range", f"bytes {ini}-{tam - 1}/{tam}")
         self.end_headers()
@@ -721,7 +804,12 @@ class H(BaseHTTPRequestHandler):
 
     # ── PUT (entrega del archivo convertido por HTTP)
     def do_PUT(self):
-        p = urllib.parse.urlparse(self.path).path
+        u = urllib.parse.urlparse(self.path)
+        p = u.path
+        if p == "/api/sueltos/subir":
+            if not self._sesion_ok():
+                return self._json({"error": "login"}, 401)
+            return self._subir(urllib.parse.parse_qs(u.query).get("nombre", [""])[0])
         n = self._nodo()
         if not n or not p.startswith("/api/nodo/entregar/"):
             return self._json({"error": "token"}, 401)
@@ -744,6 +832,36 @@ class H(BaseHTTPRequestHandler):
             os.remove(parte)
             return self._json({"error": "cortado"}, 400)
         return self._json({"ok": True, "sha256": h.hexdigest()})
+
+    def _subir(self, nombre):
+        """Archivo suelto arrastrado a la web: a su propia subcarpeta y a la cola, por delante de todo."""
+        nombre = nombre_seguro(nombre)
+        if os.path.splitext(nombre)[1].lower() not in VIDEO_EXT:
+            return self._json({"error": t("sueltos.no_video", L())}, 400)
+        falta = int(self.headers.get("Content-Length") or 0)
+        if falta <= 0:
+            return self._json({"error": "vacío"}, 400)
+        b = bib_sueltos()
+        dd = os.path.join(b["ruta"], time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3))
+        os.makedirs(dd, exist_ok=True)
+        ruta = os.path.join(dd, nombre)
+        parte = ruta + ".subiendo"
+        with open(parte, "wb") as out:
+            while falta > 0:
+                x = self.rfile.read(min(4 << 20, falta))
+                if not x:
+                    break
+                out.write(x)
+                falta -= len(x)
+        if falta:
+            shutil.rmtree(dd, ignore_errors=True)
+            return self._json({"error": "cortado"}, 400)
+        os.replace(parte, ruta)
+        c = db()
+        fid = alta(c, b, ruta, perfil(b["perfil"]) or dict(PERFILES[0]), prioridad=1000)
+        f = c.execute("SELECT estado, motivo FROM archivos WHERE id=?", (fid,)).fetchone()
+        evento("info", t("ev.suelto", L(), nombre=nombre))
+        return self._json({"ok": True, "id": fid, "estado": f["estado"], "motivo": f["motivo"]})
 
     # ── POST
     def do_POST(self):
@@ -792,6 +910,18 @@ class H(BaseHTTPRequestHandler):
                 return {"error": t("nodos.sin_url", L())}
             cod = invitacion_nueva()
             return {"linea": f"irm {url}/nodo.ps1?invita={cod} | iex", "horas": 24}
+        m = re.match(r"/api/sueltos/(\d+)/(borrar|forzar)$", p)
+        if m:
+            if m.group(2) == "borrar":
+                return suelto_borrar(int(m.group(1)))
+            # «ya está en HEVC» y similares: convertir igualmente
+            c.execute("UPDATE archivos SET estado='pendiente', motivo=NULL, intentos=0 WHERE id=? AND biblioteca=? AND estado IN "
+                      "('ignorado','error','saltado')", (int(m.group(1)), bib_sueltos()["id"]))
+            return {"ok": True}
+        if p == "/api/sueltos/perfil":
+            c.execute("UPDATE bibliotecas SET perfil=? WHERE id=?", (int(d["perfil"]), bib_sueltos()["id"]))
+            threading.Thread(target=reconsiderar, args=(bib_sueltos()["id"],), daemon=True).start()
+            return {"ok": True}
         if p == "/api/pausa":
             poner("pausa", bool(d.get("pausa")))
             evento("info", t("ev.pausa" if d.get("pausa") else "ev.reanudar", L()))

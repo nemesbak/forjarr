@@ -443,3 +443,27 @@ table.ultimas td{vertical-align:middle;padding-top:10px;padding-bottom:10px}
 table.ultimas td b{display:block;font-weight:600}
 .ult-f{display:block;color:var(--tenue);font-size:12px;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 table.ultimas td.num{white-space:nowrap}
+
+/* ── Archivos sueltos (arrastrar y soltar) */
+.zona-soltar{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;min-height:170px;
+  border:2px dashed var(--borde2);background:color-mix(in srgb,var(--primario) 4%,var(--panel));cursor:pointer;margin-bottom:16px;
+  transition:border-color .15s,background .15s;color:var(--tenue)}
+.zona-soltar:hover,.zona-soltar:focus-visible,body.soltando .zona-soltar{border-color:var(--primario);background:color-mix(in srgb,var(--primario) 10%,var(--panel));outline:none}
+.zona-soltar .ico{color:var(--primario);width:34px;height:34px}
+.zona-soltar b{color:var(--texto);font-size:16px;font-weight:600}
+body.soltando::after{content:"";position:fixed;inset:10px;border:3px dashed var(--primario);border-radius:var(--r-g);
+  background:color-mix(in srgb,var(--primario) 10%,transparent);pointer-events:none;z-index:90}
+.peque{font-size:12px}
+#subidas{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+#subidas:empty{display:none}
+.subida{display:grid;grid-template-columns:minmax(0,1fr) 180px auto;align-items:center;gap:12px;padding:10px 14px;
+  background:var(--panel);border:1px solid var(--borde);border-radius:var(--r-g)}
+.subida .nom{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.subida small{color:var(--tenue);white-space:nowrap}
+.progreso{height:6px;border-radius:99px;background:var(--panel2);overflow:hidden;min-width:80px}
+.progreso i{display:block;height:100%;background:var(--primario);border-radius:99px;transition:width .4s}
+td.estado-suelto{min-width:150px}
+td.estado-suelto small{display:block;color:var(--tenue);font-size:12px;margin-top:4px;max-width:280px;white-space:normal}
+td.acciones{white-space:nowrap;text-align:right}
+td.acciones .btn{margin-left:4px}
+@media (max-width:640px){.subida{grid-template-columns:1fr}}

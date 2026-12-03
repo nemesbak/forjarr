@@ -42,6 +42,9 @@ const P = {
   arriba: '<path d="m18 15-6-6-6 6"/>', abajo: '<path d="m6 9 6 6 6-6"/>', izq: '<path d="m15 18-6-6 6-6"/>', der: '<path d="m9 18 6-6-6-6"/>',
   buscar: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   terminal: '<path d="m4 17 6-6-6-6M12 19h8"/>',
+  sueltos: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
+  subir: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
+  bajar: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
   aviso: '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z"/><path d="M12 9v4M12 17h.01"/>',
 };
 const ico = (n, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ""}</svg>`;
@@ -60,7 +63,7 @@ async function cargarIdioma(l) { LANG = l; localStorage.forjarrLang = l; I = awa
   document.querySelectorAll("[data-ph]").forEach(e => e.placeholder = t(e.dataset.ph)); }
 async function cambiarIdioma(l) { await cargarIdioma(l); api("/api/ajustes", {idioma: l}).catch(() => {}); pintarMenu(); ir(VISTA, true); }
 
-const MENU = ["panel", "cola", "bibliotecas", "perfiles", "nodos", "plugins", "ajustes"];
+const MENU = ["panel", "cola", "sueltos", "bibliotecas", "perfiles", "nodos", "plugins", "ajustes"];
 function pintarMenu() {
   const pend = EST ? EST.nodos.filter(n => n.estado === "pendiente").length : 0;
   $("#menu").innerHTML = MENU.map(k => `<a href="#${k}" class="${VISTA === k ? "activo" : ""}" title="${esc(t("menu." + k))}">${ico(k)}<span class="txt">${t("menu." + k)}</span>${k === "nodos" && pend ? `<span class="n">${pend}</span>` : ""}</a>`).join("");
@@ -98,6 +101,7 @@ async function refrescar() {
   const f = $("#freno"); f.classList.toggle("oculto", !EST.freno); f.innerHTML = ico("pausa") + esc(EST.freno || "");
   pintarMenu();
   if (VISTA === "panel") VISTAS.panel();
+  if (VISTA === "sueltos") refrescarSueltos();
   const firma = EST.nodos.map(n => n.id + n.estado + n.conectado).join();
   if (VISTA === "nodos" && firma !== window._firmaNodos && $("#modal").classList.contains("oculto")) VISTAS.nodos();
   window._firmaNodos = firma;
@@ -240,7 +244,7 @@ VISTAS.cola = async function () {
   const pe = EST?.totales.por_estado || {};
   const filas = d.filas.map(f => `<tr>
     <td class="chk"><input type="checkbox" data-id="${f.id}" ${COLA.sel.has(f.id) ? "checked" : ""} onchange="selCola(this)"></td>
-    <td class="ruta"><div class="nom" title="${esc(f.ruta)}">${esc(f.ruta.split("/").pop())}</div><small>${esc(f.bib || "")} · ${esc((f.codec || "?").toUpperCase())}${f.alto ? " · " + f.alto + "p" : ""}${f.kbps ? " · " + num(f.kbps) + " kbps" : ""}</small></td>
+    <td class="ruta"><div class="nom" title="${esc(f.ruta)}">${esc(f.ruta.split("/").pop())}</div><small>${esc(f.bib === "__sueltos__" ? t("menu.sueltos") : (f.bib || ""))} · ${esc((f.codec || "?").toUpperCase())}${f.alto ? " · " + f.alto + "p" : ""}${f.kbps ? " · " + num(f.kbps) + " kbps" : ""}</small></td>
     <td class="num">${GB(f.size)}</td>
     <td class="num">${f.nuevo ? `${GB(f.nuevo)}<small>${pct(f.nuevo, f.size)}</small>` : "—"}</td>
     <td class="num">${f.vmaf ? f.vmaf.toFixed(1) : "—"}</td>
@@ -553,4 +557,81 @@ arrancar();
   new MutationObserver(() => requestAnimationFrame(() => document.querySelectorAll("#vista .tarjeta").forEach(el => {
     if (!sitio.has(el)) { const r = el.getBoundingClientRect(); sitio.set(el, {x: r.left + scrollX, y: r.top + scrollY}); }
   }))).observe(document.getElementById("vista"), {childList: true, subtree: true});
+})();
+
+// ── Archivos sueltos: arrastrar vídeos a la web, se convierten los primeros y se descargan
+const SUB = [];            // subidas en marcha: {nombre, tam, sub, estado, error}
+let SUELTOS_FIRMA = "";
+VISTAS.sueltos = async function () {
+  const [d, prf] = await Promise.all([api("/api/sueltos"), api("/api/perfiles")]);
+  PERFILES = prf;
+  $("#vista").innerHTML = `<div class="tarjeta zona-soltar" id="zona" onclick="$('#elegir').click()" tabindex="0" onkeydown="if(event.key==='Enter')$('#elegir').click()">
+      ${ico("subir", "grande")}<b>${t("sueltos.suelta")}</b><span>${t("sueltos.suelta_txt")}</span>
+      <input type="file" id="elegir" multiple accept="video/*,.mkv,.ts,.m2ts" class="oculto" onchange="subirArchivos(this.files);this.value=''">
+    </div>
+    <div class="barra-herr"><label class="tenue">${t("sueltos.perfil")}
+      <select onchange="api('/api/sueltos/perfil',{perfil:Number(this.value)}).then(()=>toast(t('comun.guardado')))">${prf.map(p => `<option value="${p.id}" ${p.id === d.perfil ? "selected" : ""}>${esc(p.nombre)}</option>`).join("")}</select></label>
+      <span class="tenue peque">${t("sueltos.donde", {carpeta: esc(d.carpeta)})}</span></div>
+    <div id="subidas"></div>
+    <div class="tarjeta sin-relleno" id="lista-sueltos"></div>`;
+  pintarSubidas(); pintarSueltos(d);
+};
+function pintarSubidas() {
+  const el = $("#subidas"); if (!el) return;
+  el.innerHTML = SUB.filter(s => s.estado !== "hecho").map(s => `<div class="subida"><div class="nom">${esc(s.nombre)}</div>
+    <div class="progreso"><i style="width:${Math.round(s.sub / Math.max(s.tam, 1) * 100)}%"></i></div>
+    <small>${s.error ? `<span class="error">${esc(s.error)}</span>` : s.estado === "espera" ? t("sueltos.en_espera") : `${GB(s.sub)} / ${GB(s.tam)}`}</small></div>`).join("");
+}
+function pintarSueltos(d) {
+  const el = $("#lista-sueltos"); if (!el) return;
+  SUELTOS_FIRMA = JSON.stringify(d.filas.map(f => [f.id, f.estado, f.pct, f.fase]));
+  el.innerHTML = d.filas.length ? `<div class="tabla-scroll"><table class="cola"><thead><tr><th>${t("col.archivo")}</th><th>${t("col.estado")}</th>
+    <th class="num">${t("ult.antes")}</th><th class="num">${t("ult.despues")}</th><th class="num">VMAF</th><th></th></tr></thead><tbody>${d.filas.map(f => {
+      const nom = f.ruta.split("/").pop(), vivo = f.estado === "en_curso" || f.estado === "cambiando";
+      const est = vivo ? `<div class="progreso"><i style="width:${Math.round(f.pct || 0)}%"></i></div><small>${Math.round(f.pct || 0)} % · ${esc(f.nombre_nodo || f.nodo || "")}${f.motor ? " · " + esc(MOT[f.motor] || f.motor) : ""}</small>`
+        : `<span class="chip ${ESTADO_CHIP[f.estado] || ""}">${t("estado1." + f.estado)}</span>${f.motivo ? `<small>${esc(f.motivo)}</small>` : ""}`;
+      const acc = [!vivo && f.estado !== "pendiente" ? `<a class="btn btn-icono" href="/api/sueltos/descargar/${f.id}" title="${t("sueltos.descargar")}">${ico("bajar")}</a>` : "",
+        ["ignorado", "saltado", "error"].includes(f.estado) ? `<button class="btn btn-icono" onclick="accionSuelto(${f.id},'forzar')" title="${t("sueltos.forzar")}">${ico("refrescar")}</button>` : "",
+        !vivo ? `<button class="btn btn-icono peligro" onclick="accionSuelto(${f.id},'borrar')" title="${t("comun.borrar")}">${ico("borrar")}</button>` : ""].join("");
+      return `<tr><td class="ruta"><div class="nom" title="${esc(nom)}">${esc(nom)}</div><small>${esc((f.codec || "?").toUpperCase())}${f.alto ? " · " + f.alto + "p" : ""}${f.dur ? " · " + dur(f.dur) : ""}</small></td>
+        <td class="estado-suelto">${est}</td><td class="num">${GB(f.size)}</td><td class="num">${f.nuevo ? `${GB(f.nuevo)}<small>${pct(f.nuevo, f.size)}</small>` : "—"}</td>
+        <td class="num">${f.vmaf ? f.vmaf.toFixed(1) : "—"}</td><td class="acciones">${acc}</td></tr>`; }).join("")}</tbody></table></div>`
+    : vacio("sueltos", t("sueltos.vacio"), t("sueltos.vacio_txt"));
+}
+async function refrescarSueltos() { const d = await api("/api/sueltos").catch(() => null);
+  if (d && VISTA === "sueltos" && JSON.stringify(d.filas.map(f => [f.id, f.estado, f.pct, f.fase])) !== SUELTOS_FIRMA) pintarSueltos(d); }
+async function accionSuelto(id, a) { if (a === "borrar" && !confirm(t("sueltos.borrar_seguro"))) return;
+  await api(`/api/sueltos/${id}/${a}`, {}); refrescarSueltos(); }
+let SUBIENDO = false;
+function subirArchivos(lista) {
+  for (const f of lista) SUB.push({archivo: f, nombre: f.name, tam: f.size, sub: 0, estado: "espera"});
+  if (location.hash !== "#sueltos") location.hash = "sueltos"; else pintarSubidas();
+  if (!SUBIENDO) siguienteSubida();
+}
+function siguienteSubida() {
+  const s = SUB.find(x => x.estado === "espera"); SUBIENDO = !!s; if (!s) return;
+  s.estado = "subiendo";
+  const x = new XMLHttpRequest();
+  x.open("PUT", "/api/sueltos/subir?nombre=" + encodeURIComponent(s.nombre));
+  x.upload.onprogress = e => { s.sub = e.loaded; pintarSubidas(); };
+  x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {}
+    if (x.status === 200 && j.ok) { s.estado = "hecho"; toast(t("sueltos.subido", {nombre: s.nombre}) + (j.estado === "ignorado" ? " · " + j.motivo : "")); }
+    else { s.estado = "fallo"; s.error = j.error || "HTTP " + x.status; }
+    s.archivo = null; pintarSubidas(); refrescarSueltos(); siguienteSubida(); };
+  x.onerror = () => { s.estado = "fallo"; s.error = t("sueltos.cortado"); s.archivo = null; pintarSubidas(); siguienteSubida(); };
+  x.send(s.archivo);
+}
+// soltar en cualquier parte de la página
+(() => {
+  let cuenta = 0;
+  const hayArchivos = e => [...(e.dataTransfer?.types || [])].includes("Files");
+  addEventListener("dragenter", e => { if (!hayArchivos(e)) return; cuenta++; document.body.classList.add("soltando"); });
+  addEventListener("dragleave", e => { if (!hayArchivos(e)) return; if (--cuenta <= 0) { cuenta = 0; document.body.classList.remove("soltando"); } });
+  addEventListener("dragover", e => { if (hayArchivos(e)) e.preventDefault(); });
+  addEventListener("drop", e => { if (!hayArchivos(e)) return; e.preventDefault(); cuenta = 0; document.body.classList.remove("soltando");
+    if ($("#app").classList.contains("oculto")) return;
+    const v = [...e.dataTransfer.files].filter(f => /\.(mkv|mp4|m4v|avi|mov|ts|m2ts|wmv|mpg|mpeg|webm|flv)$/i.test(f.name));
+    if (!v.length) return toast(t("sueltos.no_video"), "mal");
+    subirArchivos(v); });
+  addEventListener("beforeunload", e => { if (SUBIENDO) { e.preventDefault(); e.returnValue = ""; } });
 })();
