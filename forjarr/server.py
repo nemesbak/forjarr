@@ -149,23 +149,59 @@ def escanear(bid):
         c.execute("UPDATE bibliotecas SET escaneando=0 WHERE id=?", (bid,))
 
 
-def alta(c, bib, ruta, prf, st=None, prioridad=None):
+CALIDAD_PASO = {"maxima": -6, "alta": -3, "normal": 0, "pequeno": 3, "minimo": 6}   # sobre el valor del perfil (más bajo = mejor)
+
+
+def perfil_archivo(prf, aj):
+    """El perfil con las opciones propias de un archivo (sueltos): códec, calidad, resolución, motor y «convertir siempre»."""
+    if not aj:
+        return prf
+    if isinstance(aj, str):
+        try:
+            aj = json.loads(aj)
+        except ValueError:
+            return prf
+    p = json.loads(json.dumps(prf))
+    if aj.get("codec") in encoders.CALIDAD:
+        p["codec"] = aj["codec"]
+    paso = CALIDAD_PASO.get(aj.get("calidad"), 0)
+    if aj.get("codec") in encoders.CALIDAD or paso:
+        base = encoders.CALIDAD[p["codec"]]
+        propia = (p.get("calidad") or {}) if p["codec"] == prf.get("codec") else {}
+        p["calidad"] = {m: max(1, int(propia.get(m, base[m])) + paso) for m in base}
+    if aj.get("alto") is not None and str(aj["alto"]).isdigit():
+        p["max_alto"] = int(aj["alto"])
+    m = aj.get("motor")
+    if m == "gpu":
+        p["motores"] = [x for x in (p.get("motores") or encoders.ENGINES) if x in encoders.GPU_ENGINES] or list(encoders.GPU_ENGINES)
+    elif m in encoders.ENGINES:
+        p["motores"] = [m]
+    if aj.get("siempre"):
+        p.update(max_ratio=9.99, vmaf_cpu=0, vmaf_gpu=0, prueba=False)
+    return p
+
+
+def alta(c, bib, ruta, prf, st=None, prioridad=None, ajustes=None):
     """Mete (o actualiza) un archivo en la cola: ffprobe + decidir. Devuelve su id."""
     st = st or os.stat(ruta)
     try:
         p = encoders.probe(ruta)
         inf = encoders.resumen(p, st.st_size)
         inf["size"] = st.st_size
-        est, motivo = decidir(bib, ruta, inf, prf)
+        est, motivo = decidir(bib, ruta, inf, perfil_archivo(prf, ajustes))
+        if est == "ignorado" and (ajustes or {}).get("siempre"):
+            est, motivo = "pendiente", None
     except Exception as e:
         inf, est, motivo = {}, "error", str(e)[:300]
-    c.execute("""INSERT INTO archivos(biblioteca,ruta,size,mtime,codec,ancho,alto,dur,kbps,info,estado,motivo,fecha,prioridad)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ruta) DO UPDATE SET biblioteca=excluded.biblioteca,
+    c.execute("""INSERT INTO archivos(biblioteca,ruta,size,mtime,codec,ancho,alto,dur,kbps,info,estado,motivo,fecha,prioridad,ajustes)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ruta) DO UPDATE SET biblioteca=excluded.biblioteca,
                  size=excluded.size, mtime=excluded.mtime, codec=excluded.codec, ancho=excluded.ancho, alto=excluded.alto,
                  dur=excluded.dur, kbps=excluded.kbps, info=excluded.info, estado=excluded.estado, motivo=excluded.motivo,
-                 intentos=0, solo_cpu=0, nuevo=NULL, vmaf=NULL, prioridad=MAX(archivos.prioridad, excluded.prioridad)""",
+                 intentos=0, solo_cpu=0, nuevo=NULL, vmaf=NULL, prioridad=MAX(archivos.prioridad, excluded.prioridad),
+                 ajustes=COALESCE(excluded.ajustes, archivos.ajustes)""",
               (bib["id"], ruta, st.st_size, st.st_mtime, inf.get("codec"), inf.get("width"), inf.get("height"),
-               inf.get("dur"), inf.get("kbps"), json.dumps(inf), est, motivo, ahora(), prioridad or 0))
+               inf.get("dur"), inf.get("kbps"), json.dumps(inf), est, motivo, ahora(), prioridad or 0,
+               json.dumps(ajustes) if ajustes else None))
     return c.execute("SELECT id FROM archivos WHERE ruta=?", (ruta,)).fetchone()[0]
 
 
@@ -203,7 +239,7 @@ def nombre_seguro(n):
 def sueltos_lista():
     b = bib_sueltos()
     filas = [dict(r) for r in db().execute("""SELECT id, ruta, size, codec, alto, dur, estado, motivo, motor, nodo, fecha, nuevo, vmaf, seg,
-        original FROM archivos WHERE biblioteca=? ORDER BY id DESC LIMIT 200""", (b["id"],))]
+        original, ajustes FROM archivos WHERE biblioteca=? ORDER BY id DESC LIMIT 200""", (b["id"],))]
     with _lock:
         for f in filas:
             v = vivos.get(f["id"])
@@ -338,7 +374,7 @@ def coger(n, libres):
     bibs = set(cfg.get("bibliotecas") or [])
     c = db()
     perfiles = {}
-    filas = c.execute(f"""SELECT a.id, a.ruta, a.size, a.dur, a.info, a.solo_cpu, a.biblioteca, b.perfil FROM archivos a
+    filas = c.execute(f"""SELECT a.id, a.ruta, a.size, a.dur, a.info, a.solo_cpu, a.biblioteca, a.ajustes, b.perfil FROM archivos a
                           JOIN bibliotecas b ON b.id=a.biblioteca WHERE a.estado='pendiente' AND b.activa=1
                           ORDER BY a.prioridad DESC, b.prioridad DESC, {ORDEN.get(ajuste('orden'), 'a.size DESC')} LIMIT 300""").fetchall()
     for f in filas:
@@ -349,6 +385,13 @@ def coger(n, libres):
             continue
         prf = perfiles.get(f["perfil"]) or perfil(f["perfil"]) or dict(PERFILES[0])
         perfiles[f["perfil"]] = prf
+        if f["ajustes"]:
+            aj = json.loads(f["ajustes"])
+            if aj.get("nodo") and aj["nodo"] != n["id"]:      # elegido para otro equipo
+                continue
+            if str(aj.get("perfil") or "").isdigit():
+                prf = perfil(int(aj["perfil"])) or prf
+            prf = perfil_archivo(prf, aj)
         for motor in prf["motores"]:
             if motor not in permitidos or motor not in caps.get(prf["codec"], []):
                 continue
@@ -913,7 +956,8 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/sueltos/subir":
             if not self._sesion_ok():
                 return self._json({"error": "login"}, 401)
-            return self._subir(urllib.parse.parse_qs(u.query).get("nombre", [""])[0])
+            qs = urllib.parse.parse_qs(u.query)
+            return self._subir(qs.get("nombre", [""])[0], qs.get("opc", [""])[0])
         n = self._nodo()
         if not n or not p.startswith("/api/nodo/entregar/"):
             return self._json({"error": "token"}, 401)
@@ -937,7 +981,7 @@ class H(BaseHTTPRequestHandler):
             return self._json({"error": "cortado"}, 400)
         return self._json({"ok": True, "sha256": h.hexdigest()})
 
-    def _subir(self, nombre):
+    def _subir(self, nombre, opc=""):
         """Archivo suelto arrastrado a la web: a su propia subcarpeta y a la cola, por delante de todo."""
         nombre = nombre_seguro(nombre)
         if os.path.splitext(nombre)[1].lower() not in VIDEO_EXT:
@@ -962,7 +1006,13 @@ class H(BaseHTTPRequestHandler):
             return self._json({"error": "cortado"}, 400)
         os.replace(parte, ruta)
         c = db()
-        fid = alta(c, b, ruta, perfil(b["perfil"]) or dict(PERFILES[0]), prioridad=1000)
+        try:
+            o = json.loads(opc) if opc else {}
+        except ValueError:
+            o = {}
+        prf = (perfil(int(o["perfil"])) if str(o.get("perfil") or "").isdigit() else None) or perfil(b["perfil"]) or dict(PERFILES[0])
+        aj = {k: o[k] for k in ("perfil", "codec", "calidad", "alto", "motor", "nodo", "siempre") if o.get(k) not in (None, "", False)}
+        fid = alta(c, b, ruta, prf, prioridad=1000, ajustes=aj or None)
         f = c.execute("SELECT estado, motivo FROM archivos WHERE id=?", (fid,)).fetchone()
         evento("info", t("ev.suelto", L(), nombre=nombre))
         return self._json({"ok": True, "id": fid, "estado": f["estado"], "motivo": f["motivo"]})

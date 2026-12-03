@@ -47,6 +47,9 @@ const P = {
   bajar: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
   salud: '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/><path d="M3.2 12h4.3l1.5-3 3 6 1.5-3h7.3"/>',
   aviso: '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z"/><path d="M12 9v4M12 17h.01"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
 };
 const ico = (n, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ""}</svg>`;
 
@@ -58,7 +61,37 @@ async function api(ruta, datos) {
   if (j && j.error) { toast(j.error, "mal"); throw new Error(j.error); }
   return j;
 }
-function toast(m, tipo = "ok") { const d = document.createElement("div"); d.className = tipo; d.innerHTML = ico(tipo === "mal" ? "aviso" : "ok") + `<span>${esc(m)}</span>`; $("#toast").appendChild(d); setTimeout(() => d.remove(), 3500); }
+// Avisos: tarjetas apiladas abajo a la derecha, con icono, cierre y barra de tiempo (se paran al pasar el ratón)
+function toast(m, tipo = "ok", ms) {
+  ms = ms || (tipo === "mal" ? 6000 : 3500);
+  const d = document.createElement("div"); d.className = "aviso-t " + tipo; d.setAttribute("role", tipo === "mal" ? "alert" : "status");
+  d.innerHTML = `<span class="t-ico">${ico(tipo === "mal" ? "aviso" : tipo === "info" ? "info" : "ok")}</span><span class="t-txt">${esc(m)}</span>
+    <button class="t-x" aria-label="${esc(t("comun.cerrar"))}">${ico("x")}</button><i class="t-barra" style="animation-duration:${ms}ms"></i>`;
+  const fuera = () => { if (d.dataset.fuera) return; d.dataset.fuera = 1; d.classList.add("sale"); setTimeout(() => d.remove(), 220); };
+  d.querySelector(".t-x").onclick = fuera;
+  d.querySelector(".t-barra").addEventListener("animationend", fuera);
+  $("#toast").appendChild(d);
+  while ($("#toast").children.length > 4) $("#toast").firstElementChild.remove();
+}
+// Diálogos propios en vez de confirm()/alert() del navegador. Devuelve una promesa: true = aceptar.
+function dialogo(texto, o = {}) {
+  return new Promise(res => {
+    const capa = document.createElement("div"); capa.className = "dialogo-capa";
+    capa.innerHTML = `<div class="dialogo" role="alertdialog" aria-modal="true"><div class="d-ico ${o.peligro ? "mal" : ""}">${ico(o.peligro ? "aviso" : "info")}</div>
+      <div class="d-txt">${o.titulo ? `<b>${esc(o.titulo)}</b>` : ""}<p>${esc(texto)}</p></div>
+      <div class="d-pie">${o.solo_ok ? "" : `<button class="btn" data-r="0">${esc(o.no || t("comun.cancelar"))}</button>`}
+      <button class="btn ${o.peligro ? "peligro-lleno" : "ascua"}" data-r="1">${esc(o.si || (o.solo_ok ? t("comun.aceptar") : o.peligro ? t("comun.borrar") : t("comun.aceptar")))}</button></div></div>`;
+    const fin = r => { document.removeEventListener("keydown", tecla, true); capa.classList.add("sale"); setTimeout(() => capa.remove(), 160); res(r); };
+    const tecla = e => { if (e.key === "Escape") { e.stopPropagation(); fin(false); } };
+    capa.addEventListener("mousedown", e => { if (e.target === capa) fin(false); });
+    capa.querySelectorAll("[data-r]").forEach(b => b.onclick = () => fin(b.dataset.r === "1"));
+    document.addEventListener("keydown", tecla, true);
+    document.body.appendChild(capa);
+    capa.querySelector(o.peligro ? "[data-r='0']" : "[data-r='1']")?.focus();
+  });
+}
+// equipos que se enseñan en el panel: solo los que están trabajando para el servidor ahora mismo
+function activos(conPendientes) { return (EST?.nodos || []).filter(n => n.conectado && (n.estado === "aceptado" || (conPendientes && n.estado === "pendiente"))); }
 async function cargarIdioma(l) { LANG = l; localStorage.forjarrLang = l; I = await (await fetch(`/i18n/${l}.json`)).json(); document.documentElement.lang = l;
   document.querySelectorAll("[data-t]").forEach(e => e.textContent = t(e.dataset.t));
   document.querySelectorAll("[data-ph]").forEach(e => e.placeholder = t(e.dataset.ph)); }
@@ -164,18 +197,18 @@ function bloquesPanel(st) {
   const pausa = x => x.pausado ? `<span class="chip aviso">${esc(x.pausado)}</span>` : "";
   if (st === "a") return {
     curso: T.length ? T.map(x => `<div class="a-job"><div class="lista-txt"><b title="${esc(x.fichero)}">${esc(nombreLimpio(x.fichero))}</b><small>${meta(x)} · ${dur(x.seg)} ${pausa(x)}</small></div><span class="pct">${Math.round(x.pct || 0)}%</span>${barritas(x.pct || 0)}</div>`).join("") : nada,
-    nodos: EST.nodos.map(n => { const h = huecosNodo(n);
+    nodos: activos().map(n => { const h = huecosNodo(n);
       return `<div class="a-nodo"><span class="punto ${n.conectado ? "on" : ""}"></span><div class="lista-txt"><b>${esc(n.nombre)}</b><small>${esc(hwNodo(n))}</small></div><div class="a-huecos">${h.g.map(x => `<span><i style="height:${x ? x.pct : 0}%"></i></span>`).join("")}${h.c.map(x => `<span class="cpu"><i style="height:${x ? x.pct : 0}%"></i></span>`).join("")}</div></div>`; }).join(""),
     act: evs.map(({e, x}) => x ? `<div class="a-ev"><time>${esc(e.fecha.slice(11, 16))}</time><div class="lista-txt"><b title="${esc(x.n)}">${esc(x.n)}</b><small>${x.a.toFixed(2)} → ${x.d.toFixed(2)} GB${x.v ? " · VMAF " + esc(x.v) : ""}${x.dur ? " · " + esc(x.dur) : ""}</small></div><span class="a-chips">${x.m ? `<span class="chip">${MOT[x.m] || esc(x.m)}</span>` : ""}<span class="chip ok">−${100 - x.p}%</span></span><div class="a-peso" style="width:${x.a / maxA * 100}%"><i style="width:${x.p}%"></i></div></div>` : linea(e)).join("") || `<p class="tenue">—</p>`};
   if (st === "b") return {
     curso: T.length ? `<div class="b-fichas">${T.map(x => `<div class="b-ficha"><div class="b-anillo ${x.motor === "cpu" ? "cpu" : ""}" style="--p:${(x.pct || 0) * 3.6}deg"><b>${Math.round(x.pct || 0)}%</b></div><div class="lista-txt"><b title="${esc(x.fichero)}">${esc(nombreLimpio(x.fichero))}</b><small>${meta(x)}</small><small>${dur(x.seg)} ${pausa(x)}</small></div></div>`).join("")}</div>` : nada,
-    nodos: EST.nodos.map(n => { const h = huecosNodo(n), tot = h.g.length + h.c.length, oc = [...h.g, ...h.c].filter(Boolean).length;
+    nodos: activos().map(n => { const h = huecosNodo(n), tot = h.g.length + h.c.length, oc = [...h.g, ...h.c].filter(Boolean).length;
       return `<div class="b-rack"><div class="lista-txt"><b><span class="punto ${n.conectado ? "on" : ""}"></span> ${esc(n.nombre)}</b><small>${esc(hwNodo(n))} · ${oc}/${tot}</small></div><div class="b-carga">${[...Array(10)].map((_, i) => `<i class="${tot && i < Math.round(oc / tot * 10) ? "on" : ""}"></i>`).join("")}</div></div>`; }).join(""),
     act: `<div class="scroll"><table><thead><tr><th>${t("col.hora")}</th><th>${t("col.archivo")}</th><th class="num">${t("col.ahorro")}</th><th class="num">VMAF</th><th>${t("col.motor")}</th></tr></thead><tbody>${evs.filter(v => v.x).map(({e, x}) => `<tr><td class="num tenue">${esc(e.fecha.slice(11, 16))}</td><td><span class="b-nom">${esc(x.n)}</span></td><td class="num">${x.a.toFixed(2)} → ${x.d.toFixed(2)} GB <small class="ok-t">−${100 - x.p}%</small></td><td class="num">${esc(x.v || "—")}</td><td><span class="chip">${MOT[x.m] || esc(x.m || "")}</span></td></tr>`).join("")}</tbody></table></div>`};
   const pista = (x, cpu) => x ? `<div class="c-pista ${cpu ? "cpu" : ""}"><i style="width:${x.pct || 0}%"></i><span class="c-nom" title="${esc(x.fichero)}">${esc(nombreLimpio(x.fichero))}</span>${pausa(x)}<span class="tenue num">${x.fps ? Math.round(x.fps) + " fps" : esc(t("fase." + (x.fase || "convirtiendo")))}</span><b class="num">${Math.round(x.pct || 0)}%</b></div>`
     : `<div class="c-pista libre">${t(cpu ? "panel.hueco_cpu" : "panel.hueco_gpu")}</div>`;
   return {
-    carriles: EST.nodos.filter(n => n.estado === "aceptado" || n.estado === "pendiente").map(n => { const h = huecosNodo(n);
+    carriles: activos(true).map(n => { const h = huecosNodo(n);
       const ps = h.g.map(x => pista(x, false)).join("") + h.c.map(x => pista(x, true)).join("") || `<div class="c-pista libre">${t(n.estado === "pendiente" ? "nodos.pendiente" : "panel.sin_huecos")}</div>`;
       return `<div class="c-carril"><div class="lista-txt"><b><span class="punto ${n.conectado ? "on" : ""}"></span> ${esc(n.nombre)}</b><small>${esc(hwNodo(n))}</small><div class="c-chips"><span class="chip ascua">${h.g.length} GPU</span><span class="chip">${h.c.length} CPU</span></div></div><div class="c-pistas">${ps}</div></div>`; }).join("") || nada,
     act: (evs.some(v => !v.x) ? `<div class="eventos c-otros">${evs.filter(v => !v.x).slice(0, 8).map(v => linea(v.e)).join("")}</div>` : "") + `<div class="c-feed">${evs.filter(v => v.x).map(({e, x}) => x ? `<div class="c-ev"><div class="c-top"><span class="c-ini" style="--h:${[...x.n].reduce((h, c) => h * 31 + c.charCodeAt(0) & 1023, 7) % 360}">${esc(x.n[0] || "?")}</span><div class="lista-txt"><b title="${esc(x.n)}">${esc(x.n)}</b><small>${esc(e.fecha.slice(11, 16))}${x.m ? " · " + (MOT[x.m] || esc(x.m)) : ""}${x.dur ? " · " + esc(x.dur) : ""}</small></div><span class="chip ok">−${100 - x.p}%</span></div><div class="c-pesos"><span>${t("panel.antes")}</span><i></i><span>${t("panel.ahora")}</span><i class="v" style="width:${x.p}%"></i></div><small class="tenue num">${x.a.toFixed(2)} → ${x.d.toFixed(2)} GB${x.v ? " · VMAF " + esc(x.v) : ""}</small></div>` : `<div class="c-ev otro">${linea(e)}</div>`).join("")}</div>`};
@@ -300,7 +333,7 @@ VISTAS.bibliotecas = async function () {
     : `<div class="tarjeta">${vacio("bibliotecas", t("bib.ninguna"), t("bib.ninguna_txt"), nuevo)}</div>`;
 };
 async function escanearBib(id) { await api(`/api/bibliotecas/${id}/escanear`, {}); toast(t("bib.escaneo_lanzado")); }
-async function borrarBib(id) { if (!confirm(t("bib.borrar_seguro"))) return; await api(`/api/bibliotecas/${id}/borrar`, {}); VISTAS.bibliotecas(); }
+async function borrarBib(id) { if (!await dialogo(t("bib.borrar_seguro"), {peligro: true})) return; await api(`/api/bibliotecas/${id}/borrar`, {}); VISTAS.bibliotecas(); }
 function editarBib(b) {
   b = b || {nombre: "", ruta: "", perfil: PERFILES[0]?.id, activa: 1, cada_min: 360, filtros: ["filtro_bitrate", "filtro_hdr"], prioridad: 0};
   const filtros = PLUGINS.filter(p => p.tipo === "filtro");
@@ -398,7 +431,7 @@ async function guardarPerfil() {
   if (!d.motores.length) return toast(t("prf.sin_motores"), "mal");
   await api("/api/perfiles", d); cerrar(); toast(t("comun.guardado")); VISTAS.perfiles();
 }
-async function borrarPerfil(id) { if (!confirm(t("prf.borrar_seguro"))) return; await api(`/api/perfiles/${id}/borrar`, {}); VISTAS.perfiles(); }
+async function borrarPerfil(id) { if (!await dialogo(t("prf.borrar_seguro"), {peligro: true})) return; await api(`/api/perfiles/${id}/borrar`, {}); VISTAS.perfiles(); }
 
 /* ───────────── NODOS ───────────── */
 let NODOS = [], BIBS = [];
@@ -440,10 +473,10 @@ function avisoVersion(n) {
 }
 async function actualizarNodo(id) {
   const n = (EST.trabajos || []).filter(x => x.nodo === id).length;
-  if (n && !confirm(t("nodos.actualizar_seguro", {n}))) return;
+  if (n && !await dialogo(t("nodos.actualizar_seguro", {n}), {si: t("nodos.actualizar_ya"), peligro: true})) return;
   await api(`/api/nodos/${id}`, {accion: "actualizar"}); toast(t("nodos.actualizando")); VISTAS.nodos();
 }
-async function accionNodo(id, a) { if (a === "borrar" && !confirm(t("nodos.olvidar_seguro"))) return; await api(`/api/nodos/${id}`, {accion: a}); if (a === "aceptar") toast(t("nodos.aceptado")); VISTAS.nodos(); refrescar(); }
+async function accionNodo(id, a) { if (a === "borrar" && !await dialogo(t("nodos.olvidar_seguro"), {peligro: true, si: t("nodos.olvidar")})) return; await api(`/api/nodos/${id}`, {accion: a}); if (a === "aceptar") toast(t("nodos.aceptado")); VISTAS.nodos(); refrescar(); }
 function editarNodo(id) {
   const n = NODOS.find(x => x.id === id), c = n.cfg;
   modal(cabModal(n.nombre, t("nodos.modal_sub")) +
@@ -600,6 +633,13 @@ VISTAS.sueltos = async function () {
   pintarSubidas(); pintarSueltos(d);
 };
 function pintarSubidas() {
+  const quedan = SUB.filter(s => s.estado === "espera" || s.estado === "subiendo");
+  let b = $("#banda-subida");
+  if (quedan.length) {
+    if (!b) { b = document.createElement("div"); b.id = "banda-subida"; document.body.appendChild(b); }
+    const tam = quedan.reduce((a, s) => a + s.tam, 0), sub = quedan.reduce((a, s) => a + s.sub, 0);
+    b.innerHTML = `${ico("subir")}<span>${t("sueltos.banda", {n: quedan.length})}</span><b>${Math.round(sub / Math.max(tam, 1) * 100)}%</b><i style="width:${sub / Math.max(tam, 1) * 100}%"></i>`;
+  } else if (b) b.remove();
   const el = $("#subidas"); if (!el) return;
   el.innerHTML = SUB.filter(s => s.estado !== "hecho").map(s => `<div class="subida"><div class="nom">${esc(s.nombre)}</div>
     <div class="progreso"><i style="width:${Math.round(s.sub / Math.max(s.tam, 1) * 100)}%"></i></div>
@@ -616,18 +656,60 @@ function pintarSueltos(d) {
       const acc = [!vivo && f.estado !== "pendiente" ? `<a class="btn btn-icono" href="/api/sueltos/descargar/${f.id}" title="${t("sueltos.descargar")}">${ico("bajar")}</a>` : "",
         ["ignorado", "saltado", "error"].includes(f.estado) ? `<button class="btn btn-icono" onclick="accionSuelto(${f.id},'forzar')" title="${t("sueltos.forzar")}">${ico("refrescar")}</button>` : "",
         !vivo ? `<button class="btn btn-icono peligro" onclick="accionSuelto(${f.id},'borrar')" title="${t("comun.borrar")}">${ico("borrar")}</button>` : ""].join("");
-      return `<tr><td class="ruta"><div class="nom" title="${esc(nom)}">${esc(nom)}</div><small>${esc((f.codec || "?").toUpperCase())}${f.alto ? " · " + f.alto + "p" : ""}${f.dur ? " · " + dur(f.dur) : ""}</small></td>
+      return `<tr><td class="ruta"><div class="nom" title="${esc(nom)}">${esc(nom)}</div><small>${esc((f.codec || "?").toUpperCase())}${f.alto ? " · " + f.alto + "p" : ""}${f.dur ? " · " + dur(f.dur) : ""}</small>${chipsOpc(f.ajustes)}</td>
         <td class="estado-suelto">${est}</td><td class="num">${GB(f.size)}</td><td class="num">${f.nuevo ? `${GB(f.nuevo)}<small>${pct(f.nuevo, f.size)}</small>` : "—"}</td>
         <td class="num">${f.vmaf ? f.vmaf.toFixed(1) : "—"}</td><td class="acciones">${acc}</td></tr>`; }).join("")}</tbody></table></div>`
     : vacio("sueltos", t("sueltos.vacio"), t("sueltos.vacio_txt"));
 }
+function chipsOpc(aj) {
+  if (!aj) return ""; try { aj = JSON.parse(aj); } catch (e) { return ""; }
+  const c = [];
+  if (aj.perfil) { const p = (PERFILES || []).find(x => String(x.id) === String(aj.perfil)); if (p) c.push(p.nombre); }
+  if (aj.calidad) c.push(t("opc.cal_" + aj.calidad));
+  if (aj.codec) c.push(aj.codec.toUpperCase());
+  if (aj.alto) c.push(aj.alto === "0" ? t("opc.original") : aj.alto + "p");
+  if (aj.nodo) { const n = (EST?.nodos || []).find(x => x.id === aj.nodo); c.push(n ? n.nombre : aj.nodo); }
+  if (aj.motor) c.push(aj.motor === "gpu" ? "GPU" : MOT[aj.motor] || aj.motor);
+  if (aj.siempre) c.push(t("opc.siempre_corto"));
+  return c.length ? `<div class="chips-opc">${c.map(x => `<span class="chip">${esc(x)}</span>`).join("")}</div>` : "";
+}
 async function refrescarSueltos() { const d = await api("/api/sueltos").catch(() => null);
   if (d && VISTA === "sueltos" && JSON.stringify(d.filas.map(f => [f.id, f.estado, f.pct, f.fase])) !== SUELTOS_FIRMA) pintarSueltos(d); }
-async function accionSuelto(id, a) { if (a === "borrar" && !confirm(t("sueltos.borrar_seguro"))) return;
+async function accionSuelto(id, a) { if (a === "borrar" && !await dialogo(t("sueltos.borrar_seguro"), {peligro: true})) return;
   await api(`/api/sueltos/${id}/${a}`, {}); refrescarSueltos(); }
 let SUBIENDO = false;
-function subirArchivos(lista) {
-  for (const f of lista) SUB.push({archivo: f, nombre: f.name, tam: f.size, sub: 0, estado: "espera"});
+// Al soltar o elegir vídeos: ventana para decidir cómo se convierten (se recuerda la última elección)
+async function subirArchivos(lista) {
+  lista = [...lista]; if (!lista.length) return;
+  const [prf, nodos] = await Promise.all([api("/api/perfiles"), api("/api/nodos")]);
+  const o = JSON.parse(localStorage.forjarrOpc || "{}");
+  const op = (v, txt, sel) => `<option value="${esc(v)}" ${String(sel ?? "") === String(v) ? "selected" : ""}>${esc(txt)}</option>`;
+  const eq = nodos.filter(n => n.estado === "aceptado");
+  const motores = [...new Set(eq.flatMap(n => Object.values(n.caps.codecs || {}).flat()))];
+  const tot = lista.reduce((a, f) => a + f.size, 0);
+  const ok = await new Promise(res => {
+    modal(`<div class="modal-cab"><div><h3>${t("opc.titulo", {n: lista.length})}</h3><p>${esc(lista.length === 1 ? lista[0].name : lista.map(f => f.name).slice(0, 3).join(" · ") + (lista.length > 3 ? " …" : ""))} · ${GB(tot)}</p></div>
+      <button class="btn btn-icono plano" onclick="cerrar()">${ico("x")}</button></div>
+      <div class="form">
+        <div class="campo"><label>${t("opc.perfil")}</label><select id="o_perfil">${op("", t("opc.el_de_sueltos"), o.perfil)}${prf.map(p => op(p.id, p.nombre, o.perfil)).join("")}</select></div>
+        <div class="campo"><label>${t("opc.calidad")}</label><select id="o_calidad">${["", "maxima", "alta", "normal", "pequeno", "minimo"].map(k => op(k, t("opc.cal_" + (k || "perfil")), o.calidad)).join("")}</select></div>
+        <div class="campo"><label>${t("opc.codec")}</label><select id="o_codec">${op("", t("opc.del_perfil"), o.codec)}${op("hevc", "HEVC (H.265)", o.codec)}${op("av1", "AV1", o.codec)}${op("h264", "H.264", o.codec)}</select></div>
+        <div class="campo"><label>${t("opc.alto")}</label><select id="o_alto">${op("", t("opc.del_perfil"), o.alto)}${op("0", t("opc.original"), o.alto)}${["2160", "1080", "720", "480"].map(h => op(h, h + "p", o.alto)).join("")}</select></div>
+        <div class="campo"><label>${t("opc.equipo")}</label><select id="o_nodo">${op("", t("opc.cualquiera"), o.nodo)}${eq.map(n => op(n.id, n.nombre + (n.conectado ? "" : " · " + t("nodos.desconectado")), o.nodo)).join("")}</select></div>
+        <div class="campo"><label>${t("opc.motor")}</label><select id="o_motor">${op("", t("opc.cualquiera"), o.motor)}${op("gpu", t("opc.gpu"), o.motor)}${motores.map(m => op(m, MOT[m] || m, o.motor)).join("")}</select></div>
+        <div class="campo interruptor-campo ancho"><label class="interruptor"><input type="checkbox" class="sw" id="o_siempre" ${o.siempre ? "checked" : ""}><span>${t("opc.siempre")}</span></label><div class="ayuda">${t("opc.siempre_txt")}</div></div>
+      </div>
+      <div class="modal-pie"><button class="btn" id="o_no">${t("comun.cancelar")}</button><button class="btn ascua" id="o_si">${ico("subir")}<span>${t("opc.subir")}</span></button></div>`);
+    $("#o_no").onclick = () => { cerrar(); res(false); };
+    $("#o_si").onclick = () => { cerrar(); res(true); };
+    const vigila = new MutationObserver(() => { if ($("#modal").classList.contains("oculto")) { vigila.disconnect(); res(false); } });
+    vigila.observe($("#modal"), {attributes: true, attributeFilter: ["class"]});
+  });
+  if (!ok) return;
+  const opc = {perfil: $("#o_perfil").value, calidad: $("#o_calidad").value, codec: $("#o_codec").value, alto: $("#o_alto").value,
+               nodo: $("#o_nodo").value, motor: $("#o_motor").value, siempre: $("#o_siempre").checked};
+  localStorage.forjarrOpc = JSON.stringify(opc);
+  for (const f of lista) SUB.push({archivo: f, nombre: f.name, tam: f.size, sub: 0, estado: "espera", opc});
   if (location.hash !== "#sueltos") location.hash = "sueltos"; else pintarSubidas();
   if (!SUBIENDO) siguienteSubida();
 }
@@ -635,7 +717,7 @@ function siguienteSubida() {
   const s = SUB.find(x => x.estado === "espera"); SUBIENDO = !!s; if (!s) return;
   s.estado = "subiendo";
   const x = new XMLHttpRequest();
-  x.open("PUT", "/api/sueltos/subir?nombre=" + encodeURIComponent(s.nombre));
+  x.open("PUT", "/api/sueltos/subir?nombre=" + encodeURIComponent(s.nombre) + "&opc=" + encodeURIComponent(JSON.stringify(s.opc || {})));
   x.upload.onprogress = e => { s.sub = e.loaded; pintarSubidas(); };
   x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {}
     if (x.status === 200 && j.ok) { s.estado = "hecho"; toast(t("sueltos.subido", {nombre: s.nombre}) + (j.estado === "ignorado" ? " · " + j.motivo : "")); }
@@ -681,3 +763,66 @@ async function verEstadisticas(id, nombre) {
       <button class="btn" onclick="comprobarSalud(${id},true);cerrar()" title="${t("salud.a_fondo_txt")}">${ico("buscar")}<span>${t("salud.a_fondo")}</span></button>
       <button class="btn ascua" onclick="comprobarSalud(${id});cerrar()" title="${t("salud.rapida_txt")}">${ico("salud")}<span>${t("salud.comprobar")}</span></button>`}</div>`);
 }
+
+// ── Desplegables propios: cada <select> se queda (oculto) como fuente de verdad y encima va un botón con su lista.
+// Funciona con todos los que se pinten (MutationObserver), con teclado y dentro de ventanas.
+(() => {
+  const listos = new WeakMap();   // select -> botón
+  let abierto = null;
+  const texto = s => s.selectedOptions[0]?.textContent || "—";
+  function cerrarLista() { if (!abierto) return; abierto.lista.remove(); abierto.btn.setAttribute("aria-expanded", "false"); abierto = null; }
+  function abrir(sel, btn) {
+    cerrarLista();
+    const lista = document.createElement("div"); lista.className = "sel-lista"; lista.setAttribute("role", "listbox");
+    lista.innerHTML = [...sel.options].map((o, i) => `<div class="sel-op ${o.selected ? "sel-activa" : ""} ${o.disabled ? "sel-off" : ""}" role="option" data-i="${i}" aria-selected="${o.selected}">
+      <span>${esc(o.textContent)}</span>${o.selected ? ico("check") : ""}</div>`).join("");
+    document.body.appendChild(lista);
+    const r = btn.getBoundingClientRect(), alto = Math.min(lista.scrollHeight, 320), abajo = innerHeight - r.bottom > alto + 12 || r.top < alto + 12;
+    Object.assign(lista.style, {left: r.left + "px", minWidth: r.width + "px", top: (abajo ? r.bottom + 6 : r.top - alto - 6) + "px", maxHeight: alto + "px"});
+    lista.classList.add(abajo ? "abajo" : "arriba");
+    abierto = {sel, btn, lista, foco: sel.selectedIndex};
+    btn.setAttribute("aria-expanded", "true");
+    lista.querySelector(".sel-activa")?.scrollIntoView({block: "nearest"});
+    lista.addEventListener("mousedown", e => e.preventDefault());
+    lista.addEventListener("click", e => { const op = e.target.closest(".sel-op"); if (!op || op.classList.contains("sel-off")) return; elegir(sel, +op.dataset.i); cerrarLista(); btn.focus(); });
+  }
+  function elegir(sel, i) {
+    if (sel.selectedIndex === i) return;
+    sel.selectedIndex = i; refrescarSel(sel);
+    sel.dispatchEvent(new Event("input", {bubbles: true})); sel.dispatchEvent(new Event("change", {bubbles: true}));
+  }
+  function marcar(i) {
+    const ops = abierto.lista.querySelectorAll(".sel-op"); if (!ops.length) return;
+    abierto.foco = Math.max(0, Math.min(ops.length - 1, i));
+    ops.forEach((o, k) => o.classList.toggle("sel-foco", k === abierto.foco)); ops[abierto.foco].scrollIntoView({block: "nearest"});
+  }
+  function refrescarSel(sel) { const b = listos.get(sel); if (b) { b.querySelector("span").textContent = texto(sel); b.disabled = sel.disabled; } }
+  function mejorar(sel) {
+    if (listos.has(sel) || sel.multiple || sel.closest(".sin-sel")) return;
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "sel-btn"; btn.setAttribute("aria-haspopup", "listbox"); btn.setAttribute("aria-expanded", "false");
+    btn.innerHTML = `<span></span>${ico("chevron")}`;
+    if (sel.id) btn.dataset.para = sel.id;
+    sel.classList.add("sel-nativo"); sel.tabIndex = -1; sel.after(btn); listos.set(sel, btn); refrescarSel(sel);
+    btn.addEventListener("click", () => abierto?.sel === sel ? cerrarLista() : abrir(sel, btn));
+    btn.addEventListener("keydown", e => {
+      if (!abierto || abierto.sel !== sel) {
+        if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) { e.preventDefault(); abrir(sel, btn); marcar(sel.selectedIndex); }
+        return;
+      }
+      if (e.key === "ArrowDown") { e.preventDefault(); marcar(abierto.foco + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); marcar(abierto.foco - 1); }
+      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); elegir(sel, abierto.foco); cerrarLista(); }
+      else if (e.key === "Escape" || e.key === "Tab") { e.stopPropagation(); cerrarLista(); }
+    });
+    sel.addEventListener("change", () => refrescarSel(sel));
+  }
+  const todos = root => root.querySelectorAll?.("select").forEach(mejorar);
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.tagName === "SELECT") mejorar(n); else todos(n); } })
+    .observe(document.body, {childList: true, subtree: true});
+  todos(document);
+  // por si el código cambia el valor sin avisar (sel.value = …)
+  setInterval(() => document.querySelectorAll("select.sel-nativo").forEach(refrescarSel), 700);
+  addEventListener("mousedown", e => { if (abierto && !abierto.lista.contains(e.target) && e.target.closest(".sel-btn") !== abierto.btn) cerrarLista(); }, true);
+  addEventListener("scroll", e => { if (abierto && !abierto.lista.contains(e.target)) cerrarLista(); }, true);
+  addEventListener("resize", cerrarLista);
+})();

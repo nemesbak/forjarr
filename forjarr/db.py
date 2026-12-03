@@ -81,7 +81,8 @@ def preparar():
     CREATE TABLE IF NOT EXISTS eventos(id INTEGER PRIMARY KEY, fecha TEXT, nodo TEXT, tipo TEXT, texto TEXT);
     CREATE TABLE IF NOT EXISTS plugins(id TEXT PRIMARY KEY, activo INTEGER, opts TEXT);
     """)
-    for col in ("salud TEXT", "salud_msg TEXT", "salud_fecha TEXT"):     # comprobación de salud (2026-12)
+    for col in ("salud TEXT", "salud_msg TEXT", "salud_fecha TEXT",     # comprobación de salud (2026-12)
+                "ajustes TEXT"):                                                # opciones propias de un archivo (sueltos)
         try:
             c.execute(f"ALTER TABLE archivos ADD COLUMN {col}")
         except sqlite3.OperationalError:
