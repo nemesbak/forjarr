@@ -635,3 +635,15 @@ div.aviso-version .btn{flex:none;height:28px;padding:0 10px;font-size:12.5px}
 .c-mot.off{border-color:color-mix(in srgb,var(--mal) 40%,transparent);background:color-mix(in srgb,var(--mal) 10%,transparent)}
 .c-mot.off em{color:var(--mal);text-decoration:line-through}
 .c-mot.off .ico{width:10px;height:10px;color:var(--mal)}
+/* sin movimientos al pasar el ratón ni al pulsar: solo se desliza lo que se recoloca */
+.tarjeta:hover{transform:none;box-shadow:var(--sombra)}
+.sello:hover,.sello:active{transform:rotate(-14deg)}
+/* las 4 cifras: una sola franja dividida, centrada */
+.kpis{gap:0;background:var(--panel);border:1px solid var(--borde);border-radius:var(--r-g);box-shadow:var(--sombra);overflow:hidden}
+.kpis .kpi{border:0;border-radius:0;background:none;box-shadow:none;justify-content:center;padding:12px 16px}
+.kpis .kpi+.kpi{border-left:1px solid var(--borde)}
+.kpis .kpi:hover{border-color:var(--borde)}
+.kpis .kpi .kpi-ico{width:34px;height:34px;border-radius:10px}
+.kpis .kpi-txt{flex:none}
+.kpis .kpi .v{font-size:20px}
+@media(max-width:900px){.kpis{grid-template-columns:1fr 1fr}.kpis .kpi:nth-child(3){border-left:0}.kpis .kpi:nth-child(n+3){border-top:1px solid var(--borde)}}
