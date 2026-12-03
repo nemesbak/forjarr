@@ -12,6 +12,24 @@ I18N = os.path.join(AQUI, "i18n")
 HTTP_PORT = int(os.environ.get("FORJARR_PORT", "8108"))
 DISCOVERY_PORT = int(os.environ.get("FORJARR_DISCOVERY_PORT", "8109"))
 ES_WINDOWS = sys.platform.startswith("win")
+_huella = None
+
+
+def huella():
+    """Firma del código (.py del paquete, sin fijarse en los saltos de línea): si la del nodo no es la del
+    servidor, el nodo tiene otra versión y se actualiza solo desde el propio servidor."""
+    global _huella
+    if _huella is None:
+        import hashlib
+        h = hashlib.sha1()
+        for raiz, dirs, fichs in sorted(os.walk(AQUI)):
+            dirs.sort()
+            for f in sorted(fichs):
+                if f.endswith(".py"):
+                    rel = os.path.relpath(os.path.join(raiz, f), AQUI).replace(os.sep, "/")
+                    h.update(rel.encode() + b"\0" + open(os.path.join(raiz, f), "rb").read().replace(b"\r\n", b"\n"))
+        _huella = h.hexdigest()[:10]
+    return _huella
 
 if ES_WINDOWS:          # la consola de Windows (cp1252) revienta con «→», emojis, etc.
     for _s in (sys.stdout, sys.stderr):

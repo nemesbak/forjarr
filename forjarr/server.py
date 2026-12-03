@@ -14,12 +14,14 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import discovery, encoders, plugins
-from .common import HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, gb, log, t
+from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, gb, huella, log, t
 from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
 
 _lock = threading.Lock()
 vivos = {}            # fid -> progreso en tiempo real
 estado_srv = {"freno": None, "escaneando": {}, "salud": {}}
+nodos_vivo = {}      # nid -> {"drenando": bool, "auto": bool} según su último latido
+actualizar_ya = set()  # nodos a los que se ha pedido actualizar aunque corten conversiones
 sesiones = {}
 PARTE = ".forjarr-{fid}.part"
 
@@ -378,8 +380,9 @@ def marcar(fid, estado, **kw):
 
 def latido(n, d):
     c = db()
-    c.execute("UPDATE nodos SET visto=?, caps=COALESCE(?, caps) WHERE id=?",
-              (time.time(), json.dumps(d["caps"]) if d.get("caps") else None, n["id"]))
+    c.execute("UPDATE nodos SET visto=?, caps=COALESCE(?, caps), version=COALESCE(?, version) WHERE id=?",
+              (time.time(), json.dumps(d["caps"]) if d.get("caps") else None, d.get("version"), n["id"]))
+    nodos_vivo[n["id"]] = {"drenando": bool(d.get("drenando")), "auto": bool(d.get("auto_actualizar"))}
     dice = {int(x["fid"]) for x in d.get("trabajos") or []}
     for r in c.execute("""SELECT id, ruta FROM archivos WHERE estado='en_curso' AND nodo=? AND inicio < ?""",
                        (n["id"], time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 120)))).fetchall():
@@ -399,7 +402,10 @@ def latido(n, d):
     with _lock:
         for fid in [k for k, v in vivos.items() if v["nodo"] == n["id"] and k not in dice and time.time() - v["desde"] > 60]:
             vivos.pop(fid, None)
-    return {"ok": True, "pausa": bool(ajuste("pausa")), "freno": estado_srv["freno"], "cfg": nodo_cfg(n), "cancelar": cancelar}
+    ya = n["id"] in actualizar_ya
+    actualizar_ya.discard(n["id"])
+    return {"ok": True, "pausa": bool(ajuste("pausa")), "freno": estado_srv["freno"], "cfg": nodo_cfg(n), "cancelar": cancelar,
+            "huella": huella(), "actualizar_ya": ya}
 
 
 def resultado(n, d):
@@ -573,7 +579,10 @@ def nodos_lista():
     for n in db().execute("SELECT * FROM nodos ORDER BY interno DESC, nombre").fetchall():
         out.append({"id": n["id"], "nombre": n["nombre"], "estado": n["estado"], "ip": n["ip"], "version": n["version"],
                     "interno": bool(n["interno"]), "conectado": time.time() - (n["visto"] or 0) < int(ajuste("caduca_nodo") or 180),
-                    "hace": int(time.time() - (n["visto"] or 0)), "caps": json.loads(n["caps"] or "{}"), "cfg": nodo_cfg(n)})
+                    "hace": int(time.time() - (n["visto"] or 0)), "caps": json.loads(n["caps"] or "{}"), "cfg": nodo_cfg(n),
+                    "al_dia": bool(n["interno"]) or (n["version"] or "").endswith("+" + huella()),
+                    "auto": nodos_vivo.get(n["id"], {}).get("auto", False),
+                    "drenando": nodos_vivo.get(n["id"], {}).get("drenando", False)})
     return out
 
 
@@ -637,6 +646,26 @@ def hola(d, ip, externo=False):
     if n["estado"] == "aceptado":
         return {"estado": "aceptado", "token": n["token"], "nombre": n["nombre"]}
     return {"estado": n["estado"]}
+
+
+_zip = None
+
+
+def codigo_zip():
+    """forjarr-main/forjarr/… como el zip de GitHub: así el nodo queda con el mismo código que el servidor."""
+    global _zip
+    if _zip is None:
+        import io, zipfile
+        m = io.BytesIO()
+        with zipfile.ZipFile(m, "w", zipfile.ZIP_DEFLATED) as z:
+            for raiz, dirs, fichs in os.walk(AQUI):
+                dirs[:] = [x for x in dirs if x != "__pycache__"]
+                for f in fichs:
+                    if not f.endswith((".pyc", ".pyo")):
+                        ab = os.path.join(raiz, f)
+                        z.write(ab, "forjarr-main/forjarr/" + os.path.relpath(ab, AQUI).replace(os.sep, "/"))
+        _zip = m.getvalue()
+    return _zip
 
 
 def nodo_interno():
@@ -730,13 +759,21 @@ class H(BaseHTTPRequestHandler):
                 if not n:
                     return self._json({"error": "token"}, 401)
                 return self._fuente(int(p.rsplit("/", 1)[1]))
+            if p == "/nodo.zip":                 # el código de este servidor, para instalar o actualizar nodos (es público)
+                b = codigo_zip()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+                return
             if p == "/nodo.ps1":                 # instalador de Windows con la dirección de este servidor ya puesta
                 host = self.headers.get("Host") or f"{self.server.server_address[0]}:{HTTP_PORT}"
                 proto = self.headers.get("X-Forwarded-Proto") or "http"
                 inv = q.get("invita") or ""
                 if self._externo() and not invitacion_valida(inv):
                     return self._json({"error": "invitacion"}, 403)
-                b = open(os.path.join(WEB, "nodo.ps1"), encoding="utf-8").read().replace("__SERVIDOR__", f"{proto}://{host}")                     .replace("__INVITA__", re.sub(r"[^A-Za-z0-9_-]", "", inv))
+                b = open(os.path.join(WEB, "nodo.ps1"), encoding="utf-8").read().replace("__SERVIDOR__", f"{proto}://{host}")                     .replace("__ZIP__", f"{proto}://{host}/nodo.zip").replace("__INVITA__", re.sub(r"[^A-Za-z0-9_-]", "", inv))
                 b = b.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -1045,6 +1082,8 @@ class H(BaseHTTPRequestHandler):
                 c.execute("UPDATE nodos SET estado='aceptado' WHERE id=?", (nid,))
             elif acc == "rechazar":
                 c.execute("UPDATE nodos SET estado='rechazado' WHERE id=?", (nid,))
+            elif acc == "actualizar":
+                actualizar_ya.add(nid)
             elif acc == "borrar":
                 c.execute("UPDATE archivos SET estado='pendiente', nodo=NULL WHERE nodo=? AND estado='en_curso'", (nid,))
                 c.execute("DELETE FROM nodos WHERE id=? AND interno=0", (nid,))

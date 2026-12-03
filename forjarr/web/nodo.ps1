@@ -12,7 +12,9 @@ $Dir   = Join-Path $env:LOCALAPPDATA 'Forjarr'
 $App   = Join-Path $Dir 'app'
 $Tarea = 'Forjarr nodo'
 $Log   = Join-Path $env:APPDATA 'Forjarr\forjarr.log'
-$Zip   = 'https://github.com/nemesbak/forjarr/archive/refs/heads/main.zip'
+$Zip   = '__ZIP__'                              # servido por el servidor: su propio código (mismo que él)
+if ($env:FORJARR_ZIP) { $Zip = $env:FORJARR_ZIP }   # el nodo, al actualizarse solo, pide el de su servidor
+if ($Zip -like '__*') { $Zip = 'https://github.com/nemesbak/forjarr/archive/refs/heads/main.zip' }
 
 function Linea($t, $c = 'Gray') { Write-Host "  $t" -ForegroundColor $c }
 function Paso($t) { Write-Host "  > $t" -ForegroundColor Cyan }

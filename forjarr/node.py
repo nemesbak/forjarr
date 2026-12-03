@@ -19,7 +19,7 @@ import urllib.request
 import uuid
 
 from . import discovery, encoders
-from .common import ES_WINDOWS, VERSION, config_dir, log
+from .common import AQUI, ES_WINDOWS, VERSION, config_dir, huella, log
 
 try:
     import psutil
@@ -113,12 +113,13 @@ class Nodo:
         self.freno = None
         self.pausa = False
         self.trabajos = {}          # fid -> Trabajo
+        self.drenando = False       # hay versión nueva: no pide más trabajo y se actualiza al acabar lo que tiene
         self._lock = threading.Lock()
 
     # ── comunicación
     def _guardar(self):
         if not self.interno:
-            _guardar_estado({"id": self.id, "nombre": self.nombre, "servidor": self.servidor, "token": self.token})
+            _guardar_estado({**_leer_estado(), "id": self.id, "nombre": self.nombre, "servidor": self.servidor, "token": self.token})
 
     def _cab(self):
         return {"X-Forjarr-Nodo": self.id, "X-Forjarr-Token": self.token or "", "Content-Type": "application/json"}
@@ -148,7 +149,7 @@ class Nodo:
         avisado = False
         while True:
             try:
-                r = self.api("/api/nodo/hola", {"id": self.id, "nombre": self.nombre, "caps": self.caps, "version": VERSION,
+                r = self.api("/api/nodo/hola", {"id": self.id, "nombre": self.nombre, "caps": self.caps, "version": self.version(),
                                                    "invita": os.environ.get("FORJARR_INVITA", "")})
                 if r.get("estado") == "aceptado":
                     self.token = r["token"]
@@ -191,12 +192,14 @@ class Nodo:
             try:
                 with self._lock:
                     tr = [t.vivo() for t in self.trabajos.values()]
-                r = self.api("/api/nodo/latido", {"trabajos": tr, "caps": self.caps if primero else None})
+                r = self.api("/api/nodo/latido", {"trabajos": tr, "caps": self.caps if primero else None, "version": self.version(),
+                                                    "drenando": self.drenando, "auto_actualizar": self.puede_actualizarse()})
                 primero = False
                 self.cfg.update(r.get("cfg") or {})
                 self.cfg_recibida = True
                 self.pausa = bool(r.get("pausa"))
                 self.freno = r.get("freno")
+                self.revisar_version(r.get("huella"), r.get("actualizar_ya"))
                 for fid in r.get("cancelar") or []:
                     t = self.trabajos.get(int(fid))
                     if t:
@@ -208,6 +211,62 @@ class Nodo:
             except Exception as e:
                 log(f"latido: {e}")
             time.sleep(LATIDO)
+
+    # ── actualizarse solo
+    def version(self):
+        return f"{VERSION}+{huella()}"
+
+    def puede_actualizarse(self):
+        """Solo el nodo instalado con nodo.ps1 (Windows); Docker se actualiza con su imagen."""
+        app = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Forjarr", "app")
+        return ES_WINDOWS and not self.interno and os.path.normcase(os.path.dirname(AQUI)) == os.path.normcase(app)
+
+    def revisar_version(self, h_srv, ya=False):
+        if not h_srv or h_srv == huella() or not self.puede_actualizarse():
+            return
+        est = _leer_estado()
+        if est.get("intento") == h_srv and not ya:     # ya se intentó con esa versión y no cuajó: no entrar en bucle
+            return
+        if ya:
+            log("el servidor pide actualizar ya: se cortan las conversiones en curso (vuelven a la cola)")
+            with self._lock:
+                for t in list(self.trabajos.values()):
+                    t.cancelar()
+            self.drenando = True
+            time.sleep(3)
+            self.actualizar()
+        elif not self.drenando:
+            log("hay una versión nueva en el servidor: termino lo que estoy convirtiendo y me actualizo")
+            self.drenando = True
+
+    def actualizar(self):
+        import shutil
+        import tempfile
+        est = _leer_estado()
+        est["intento"] = None
+        try:
+            r = self.api("/api/nodo/latido", {"trabajos": [], "version": self.version(), "drenando": True, "auto_actualizar": True})
+            est["intento"] = r.get("huella")
+        except Exception:
+            pass
+        _guardar_estado(est)
+        ps1 = os.path.join(tempfile.gettempdir(), "forjarr-actualizar.ps1")
+        shutil.copyfile(os.path.join(AQUI, "web", "nodo.ps1"), ps1)
+        env = dict(os.environ, FORJARR_ACCION="actualizar", FORJARR_ZIP=self.servidor + "/nodo.zip")
+        cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", ps1]
+        log("actualizando: me cierro y vuelvo con la versión del servidor")
+        for flags in (0x00000008 | 0x00000200 | 0x01000000, 0x00000008 | 0x00000200):   # separado, y fuera del trabajo de la tarea si se puede
+            try:
+                subprocess.Popen(cmd, env=env, creationflags=flags, close_fds=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+                break
+            except OSError:
+                continue
+        else:
+            log("no he podido lanzar el actualizador; sigo con esta versión")
+            self.drenando = False
+            return
+        os._exit(0)
 
     def motivo_pausa(self, motor=None):
         if self.cfg.get("ceder", True) and self.freno:
@@ -228,7 +287,12 @@ class Nodo:
         while True:
             try:
                 espera = 20
-                if getattr(self, "cfg_recibida", False) and not self.pausa and en_horario(self.cfg.get("horario")) and not self.motivo_pausa("cpu" if self.cfg.get("pausar_solo_gpu") else None):
+                if self.drenando:
+                    with self._lock:
+                        ocupado = bool(self.trabajos)
+                    if not ocupado:
+                        self.actualizar()
+                elif getattr(self, "cfg_recibida", False) and not self.pausa and en_horario(self.cfg.get("horario")) and not self.motivo_pausa("cpu" if self.cfg.get("pausar_solo_gpu") else None):
                     lib = self.libres()
                     if self.motivo_pausa("nvenc"):        # el juego para la GPU; la CPU puede seguir
                         lib["gpu"] = 0

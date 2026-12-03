@@ -477,3 +477,4 @@ td.acciones .btn{margin-left:4px}
 .rotos{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
 .rotos div{display:flex;flex-direction:column;padding:8px 10px;background:var(--panel2);border-radius:8px;min-width:0}
 .rotos span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}.rotos small{color:var(--mal);font-size:12px;word-break:break-word}
+.aviso-version{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:.4rem 0}

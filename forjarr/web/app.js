@@ -411,6 +411,7 @@ VISTAS.nodos = async function () {
     <div class="cab-tarjeta"><div class="titulo-ico"><span class="kpi-ico ${n.conectado ? "verde" : ""}">${ico(n.interno ? "nodos" : "cpu")}</span><div><b>${esc(n.nombre)}</b><small>${esc(n.ip || "")} · ${esc(n.caps.so || "")} · v${esc(n.version || "?")}</small></div></div>
       ${n.estado === "pendiente" ? `<span class="chip aviso">${t("nodos.pendiente")}</span>` : n.estado === "rechazado" ? `<span class="chip mal">${t("nodos.rechazado")}</span>` : `<span class="chip ${n.conectado ? "ok" : ""}"><span class="punto ${n.conectado ? "on" : ""}"></span>${n.conectado ? t("nodos.conectado") : t("nodos.hace", {t: dur(n.hace)})}</span>`}</div>
     <div class="hw">${esc((n.caps.gpus || []).filter(g => !g.startsWith("VAAPI")).join(" + ") || "—")} · ${n.caps.cpus || "?"} ${t("nodos.hilos")}</div>
+    ${n.estado === "aceptado" && !n.al_dia ? avisoVersion(n) : ""}
     <div class="caps">${caps(n)}${n.caps.vmaf ? `<span class="chip ok">VMAF</span>` : `<span class="chip mal">${t("nodos.sin_vmaf")}</span>`}</div>
     ${n.estado === "pendiente" ? `<p class="ayuda">${t("nodos.pendiente_txt")}</p><div class="pie-tarjeta"><span></span><div class="grupo-btn"><button class="btn peligro" onclick="accionNodo('${n.id}','rechazar')">${ico("x")}<span>${t("nodos.rechazar")}</span></button><button class="btn ascua" onclick="accionNodo('${n.id}','aceptar')">${ico("ok")}<span>${t("nodos.aceptar")}</span></button></div></div>`
       : `<div class="pie-tarjeta"><small class="tenue">${esc(resumenCfg(n))}${n.interno ? " · " + t("nodos.interno") : ""}</small><div class="grupo-btn">
@@ -431,6 +432,16 @@ async function invitarNodo() {
   const r = await api("/api/nodos/invitar", {});
   if (r.error) return toast(r.error, "mal");
   $("#invitacion").innerHTML = `<div class="con-boton"><input readonly class="mono" id="linea-inv" value="${esc(r.linea)}"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-inv')">${ico("copiar")}</button></div><p class="ayuda">${t("nodos.invitacion_dura", {h: r.horas})}</p>`;
+}
+function avisoVersion(n) {
+  if (!n.auto) return `<p class="ayuda aviso-version">${ico("aviso")} ${t((n.caps.so || "").startsWith("Windows") ? "nodos.vieja_windows" : "nodos.vieja_docker")}</p>`;
+  return `<div class="aviso-version"><span class="chip aviso">${t(n.drenando ? "nodos.actualiza_al_terminar" : "nodos.vieja_auto")}</span>
+    <button class="btn plano" onclick="actualizarNodo('${n.id}')">${ico("subir")}<span>${t("nodos.actualizar_ya")}</span></button></div>`;
+}
+async function actualizarNodo(id) {
+  const n = (EST.trabajos || []).filter(x => x.nodo === id).length;
+  if (n && !confirm(t("nodos.actualizar_seguro", {n}))) return;
+  await api(`/api/nodos/${id}`, {accion: "actualizar"}); toast(t("nodos.actualizando")); VISTAS.nodos();
 }
 async function accionNodo(id, a) { if (a === "borrar" && !confirm(t("nodos.olvidar_seguro"))) return; await api(`/api/nodos/${id}`, {accion: a}); if (a === "aceptar") toast(t("nodos.aceptado")); VISTAS.nodos(); refrescar(); }
 function editarNodo(id) {
