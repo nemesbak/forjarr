@@ -574,3 +574,39 @@ div.aviso-version{display:flex;align-items:center;justify-content:space-between;
 div.aviso-version .chip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 div.aviso-version .btn{flex:none;height:28px;padding:0 10px;font-size:12.5px}
 .tarjeta.nodo .cab-tarjeta>.chip{flex:none}
+
+/* ── compacto 2 (2026-12-03): cabecera, menú y equipos en el mínimo espacio */
+.sello{width:72px;height:72px;top:8px}
+.cab-pagina{padding:20px 0 14px 92px;min-height:86px}
+.cab-pagina h1{font-size:22px}
+.cab-pagina p{font-size:13px;margin-top:2px}
+#menu{bottom:14px;padding:4px}
+#menu a{height:32px;padding:0 12px;font-size:12.5px;gap:6px}
+#menu a .ico{width:15px;height:15px}
+.acciones-cab.flotante{top:12px;padding:3px}
+.acciones-cab.flotante .btn{height:32px}
+.acciones-cab .sel-btn{height:32px}
+.c-carril,.c-carril.quieto{display:block;padding:9px 0}
+.c-carril:first-child{padding-top:0}
+.c-quien{gap:8px;font-size:13.5px}
+.c-quien b{flex:none}
+.c-quien small{flex:1;font-size:12px}
+.c-libres{flex:none;font-size:12px!important}
+.c-pips{display:flex;gap:3px;flex:none}
+.c-pips i{width:7px;height:7px;border-radius:2px;background:var(--borde2)}
+.c-pips i.on{background:var(--primario)}
+.c-pips i.cpu.on{background:var(--violeta)}
+.c-job{position:relative;display:flex;align-items:center;gap:8px;margin:6px 0 0 18px;padding:0 0 5px;font-size:12.5px}
+.c-job::before,.c-job::after{content:"";position:absolute;left:0;bottom:0;height:2px;border-radius:2px}
+.c-job::before{right:0;background:var(--borde)}
+.c-job::after{width:var(--p);background:var(--primario);transition:width .8s}
+.c-job.cpu::after{background:var(--violeta)}
+.c-job .c-nom{font-weight:500}
+.c-tipo{font-size:9.5px;font-weight:700;letter-spacing:.04em;color:var(--primario);flex:none}
+.c-job.cpu .c-tipo{color:var(--violeta)}
+@media(max-width:760px){.sello{width:60px;height:60px}.cab-pagina{padding:16px 0 12px 74px;min-height:72px}.cab-pagina h1{font-size:20px}}
+.tarjeta{padding:16px}
+.rejilla,.tarjetas{gap:14px}
+.kpi .v{font-size:24px;margin-top:8px}
+.kpi-ico{width:28px;height:28px;border-radius:8px}
+.t-cab{margin-bottom:10px}
