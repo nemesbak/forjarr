@@ -779,3 +779,4 @@ html{scroll-behavior:smooth}
 .paso-x{grid-template-columns:26px minmax(0,1fr) minmax(0,1.3fr) auto}
 .paso-opc{flex-wrap:wrap}
 .paso-opc>*{flex:1 1 120px;width:auto;min-width:0}
+.guia-col textarea{resize:none;font-size:11.5px;white-space:pre;overflow-x:auto;line-height:1.5}

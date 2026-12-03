@@ -586,9 +586,9 @@ VISTAS.nodos = async function () {
       <div class="guia-col"><b>${ico("cpu")} Windows</b><p class="ayuda">${t("nodos.windows")}</p>
         <div class="con-boton"><input readonly class="mono" id="linea-win" value="irm ${esc(location.origin)}/nodo.ps1 | iex"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-win')">${ico("copiar")}</button></div></div>
       <div class="guia-col"><b>${ico("nodos")} Docker / Unraid</b><p class="ayuda">${t("nodos.docker_ayuda")}</p>
-        <pre class="mono">docker run -d --name forjarr-node --network host \
-  -e FORJARR_MODE=node --runtime=nvidia \
-  -v /mnt/user:/mnt/user ghcr.io/nemesbak/forjarr</pre></div>
+        <div class="con-boton"><textarea readonly class="mono" id="linea-docker" rows="3">docker run -d --name forjarr-node --network host \\
+  -e FORJARR_MODE=node -e FORJARR_SERVER=${esc(location.origin)} \\
+  --runtime=nvidia -v /mnt/user:/mnt/user ghcr.io/nemesbak/forjarr</textarea><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-docker')">${ico("copiar")}</button></div></div>
       <div class="guia-col"><b>${ico("subir")} ${t("nodos.remoto")}</b><p class="ayuda">${t("nodos.remoto_corto")}</p>
         <div id="invitacion" class="grupo-btn"><button class="btn" onclick="invitarNodo('tailscale')">Tailscale</button><button class="btn plano" onclick="invitarNodo('headscale')">Headscale</button><button class="btn plano" onclick="invitarNodo('wireguard')">WireGuard</button><button class="btn plano" onclick="invitarNodo('publica')">${t("nodos.invitar_web")}</button></div></div>
     </div></div>`;
