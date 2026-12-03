@@ -91,8 +91,10 @@ def preparar():
             c.execute("INSERT INTO perfiles(datos) VALUES(?)", (json.dumps(p, ensure_ascii=False),))
     if not ajuste("api_key"):
         poner("api_key", secrets.token_hex(16))
-    # lo que estaba a medias al apagar el servidor vuelve a la cola
-    c.execute("UPDATE archivos SET estado='pendiente', nodo=NULL WHERE estado IN ('en_curso','cambiando')")
+    # lo que hacía el propio servidor vuelve a la cola; lo de los otros nodos sigue: si vuelven a dar señales de vida,
+    # el servidor lo reconoce en su latido, y si no, el vigilante lo devuelve a la cola al caducar el nodo
+    c.execute("UPDATE archivos SET estado='pendiente', nodo=NULL WHERE estado='cambiando' OR (estado='en_curso' AND "
+              "(nodo IS NULL OR nodo IN (SELECT id FROM nodos WHERE interno=1)))")
     c.execute("UPDATE bibliotecas SET escaneando=0")
 
 
