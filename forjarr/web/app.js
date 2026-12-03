@@ -285,7 +285,7 @@ function actividad() {
 }
 function pintarActividad() {
   const r = document.getElementById("registro"); if (!r) return;
-  r.innerHTML = actividad();
+  bloque("registro", actividad());
   r.closest(".tarjeta").querySelectorAll(".filtro-seg button").forEach((b, i) => b.classList.toggle("on", ["", "hecho", "aviso", "error"][i] === ACT.f));
 }
 // «Últimas conversiones»: caja corta con scroll propio; al usarla crece y luego vuelve a su tamaño
@@ -297,46 +297,46 @@ function cajaElastica(el) {
   el.addEventListener("touchmove", crecer, {passive: true});
   el.addEventListener("mouseleave", () => { clearTimeout(tm); tm = setTimeout(() => el.classList.remove("grande"), 900); });
 }
+// el panel se arma una vez; cada bloque se repinta solo si su contenido cambió (el scroll y lo desplegado no se tocan)
+function bloque(id, html) {
+  const el = document.getElementById(id);
+  if (el && el._h !== html) { el._h = html; el.innerHTML = html; }
+}
 VISTAS.panel = function () {
   if (!EST) return;
-  const T = EST.totales, pe = T.por_estado || {};
-  const hechos = pe.hecho || 0, total = hechos + T.faltan + (pe.saltado || 0) + (pe.error || 0);
-  const dias = EST.dias.slice(-14), maxDia = Math.max(1, ...dias.map(d => (d.antes || 0) - (d.despues || 0)));
-  const kpi = (icono, titulo, valor, sub, cls = "", sp = "") => `<div class="tarjeta kpi"><span class="kpi-ico ${cls}">${ico(icono)}</span><div class="kpi-txt"><div class="kpi-cab">${esc(titulo)}</div><div class="v">${valor}</div><div class="s">${sub}</div></div>${sp}</div>`;
-  const d14 = EST.dias.slice(-14), fin = T.dias ? new Date(Date.now() + T.dias * 864e5) : null;
-  const B = bloquesPanel(ESTILO.equipos);
-  const esc_ = Object.values(EST.escaneando || {}).map(v => `<div class="aviso-linea">${ico("refrescar", "gira")}${t("panel.escaneando", {n: num(v.vistos), nuevos: num(v.nuevos)})}</div>`).join("");
-  // se repinta con cada cambio en directo: se conserva dónde estaba cada caja con scroll y lo desplegado
-  const sc = document.querySelector("#ultimas .scroll"), rg = document.getElementById("registro");
-  const antes = {u: sc?.scrollTop || 0, g: sc?.classList.contains("grande"), r: rg?.scrollTop || 0,
-    abiertos: [...(rg?.querySelectorAll("details[open]") || [])].map(x => x.closest(".reg")?.textContent.slice(0, 80))};
-  requestAnimationFrame(() => {
-    const s2 = document.querySelector("#ultimas .scroll"), r2 = document.getElementById("registro");
-    if (s2) { s2.classList.toggle("grande", !!antes.g); s2.scrollTop = antes.u; }
-    if (r2) { r2.querySelectorAll("details").forEach(x => { if (antes.abiertos.includes(x.closest(".reg")?.textContent.slice(0, 80))) x.open = true; }); r2.scrollTop = antes.r; }
-  });
-  $("#vista").innerHTML = `${esc_}
-  <div class="rejilla kpis">
-    ${kpi("disco", t("panel.ahorrado"), `<span class="ascua">${GB(T.ahorro)}</span>`, T.antes ? t("panel.ahorrado_sub", {a: GB(T.antes), d: GB(T.despues)}) : t("panel.aun_nada"), "azul", chispa(d14.map(d => (d.antes || 0) - (d.despues || 0)), "primario"))}
-    ${kpi("hecho", t("panel.hechos"), num(hechos), total ? t("panel.hechos_sub", {total: num(total), p: pct(hechos, total)}) : "—", "verde", chispa(d14.map(d => d.n), "ok"))}
-    ${kpi("cola", t("panel.en_cola"), num(T.faltan), T.faltan ? GB(T.faltan_bytes) : t("panel.cola_vacia"), "ambar", fin ? `<div class="kpi-fin">${t("panel.fin_largo")}<b class="kpi-fecha">${fin.toLocaleDateString(LANG, {day: "numeric", month: "short"})}</b></div>` : "")}
-    ${kpi("reloj", t("panel.ritmo"), num(T.ritmo_24h), T.dias ? t("panel.dias", {d: Math.max(1, Math.round(T.dias))}) : t("panel.sin_ritmo"), "violeta", chispa(d14.map(d => d.n), "violeta"))}
-  </div>
-  ${ESTILO.equipos === "c" ? `<div class="tarjeta"><div class="t-cab"><h3>${t("panel.equipos")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div><div class="c-equipos">${B.carriles}</div></div>`
-  : `<div class="rejilla dos">
-    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.forjando")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div>${B.curso}</div>
-    <div class="tarjeta"><div class="t-cab"><h3>${t("menu.nodos")}</h3><a class="enlace" href="#nodos">${t("comun.ver")}</a></div>${B.nodos}</div>
-  </div>`}
+  const v = $("#vista");
+  if (!v.querySelector("#p-kpis") || v._estilo !== ESTILO.equipos) {
+    v._estilo = ESTILO.equipos;
+    v.innerHTML = `<div id="p-esc"></div><div class="rejilla kpis" id="p-kpis"></div><div id="p-equipos"></div>
   <div class="rejilla ahorro-act">
-    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.ahorro_dia")}</h3><small class="tenue">${t("panel.dos_semanas")}</small></div>${graficoDias(dias)}</div>
-    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.eventos")}</h3><div class="filtro-seg">${[["", "ult.todas"], ["hecho", "ult.hechas"], ["aviso", "act.avisos"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ACT.f === k ? "on" : ""}" onclick="ACT.f='${k}';pintarActividad()">${t(l)}</button>`).join("")}</div></div><div class="registro" id="registro">${actividad()}</div></div>
+    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.ahorro_dia")}</h3><small class="tenue">${t("panel.dos_semanas")}</small></div><div id="p-dias"></div></div>
+    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.eventos")}</h3><div class="filtro-seg">${[["", "ult.todas"], ["hecho", "ult.hechas"], ["aviso", "act.avisos"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ACT.f === k ? "on" : ""}" onclick="ACT.f='${k}';pintarActividad()">${t(l)}</button>`).join("")}</div></div><div class="registro" id="registro"></div></div>
   </div>
   <div class="tarjeta" id="ultimas"><div class="t-cab"><h3>${t("panel.ultimas")}</h3><div class="filtro-seg">${[["terminados", "ult.todas"], ["hecho", "ult.hechas"], ["saltado", "ult.saltadas"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ULT.f === k ? "on" : ""}" onclick="ULT.f='${k}';ULT.clave='';pintarUltimas()">${t(l)}</button>`).join("")}</div></div><div id="ultimas-tabla">${ULT.html || ""}</div></div>
-  <div class="rejilla dos"><div class="tarjeta"><div class="t-cab"><h3>${t("panel.mapa")}</h3><small class="tenue">${t("panel.cuatro_semanas")}</small></div>${mapaActividad(EST.mapa)}</div>
-  <div class="tarjeta"><div class="t-cab"><h3>${t("panel.por_motor")}</h3></div>${EST.por_motor.length ? `<table><thead><tr><th>${t("col.motor")}</th><th class="num">${t("col.n")}</th><th class="num">${t("col.ahorro")}</th><th class="num">VMAF</th></tr></thead><tbody>
-      ${EST.por_motor.map(m => `<tr><td><span class="chip">${MOT[m.motor] || esc(m.motor)}</span></td><td class="num">${num(m.n)}</td><td class="num">${GB((m.antes || 0) - (m.despues || 0))} <small class="tenue">${pct(m.despues, m.antes)}</small></td><td class="num">${m.vmaf ? m.vmaf.toFixed(1) : "—"}</td></tr>`).join("")}</tbody></table>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div></div>
-`;
-  cajaElastica(document.querySelector("#ultimas .scroll"));
+  <div class="rejilla dos"><div class="tarjeta"><div class="t-cab"><h3>${t("panel.mapa")}</h3><small class="tenue">${t("panel.cuatro_semanas")}</small></div><div id="p-mapa"></div></div>
+  <div class="tarjeta"><div class="t-cab"><h3>${t("panel.por_motor")}</h3></div><div id="p-motor"></div></div></div>`;
+    cajaElastica(document.querySelector("#ultimas .scroll"));
+  }
+  const T = EST.totales, pe = T.por_estado || {};
+  const hechos = pe.hecho || 0, total = hechos + T.faltan + (pe.saltado || 0) + (pe.error || 0);
+  const dias = EST.dias.slice(-14);
+  const kpi = (icono, titulo, valor, sub, cls = "", sp = "") => `<div class="tarjeta kpi"><span class="kpi-ico ${cls}">${ico(icono)}</span><div class="kpi-txt"><div class="kpi-cab">${esc(titulo)}</div><div class="v">${valor}</div><div class="s">${sub}</div></div>${sp}</div>`;
+  const fin = T.dias ? new Date(Date.now() + T.dias * 864e5) : null;
+  const B = bloquesPanel(ESTILO.equipos);
+  bloque("p-esc", Object.values(EST.escaneando || {}).map(x => `<div class="aviso-linea">${ico("refrescar", "gira")}${t("panel.escaneando", {n: num(x.vistos), nuevos: num(x.nuevos)})}</div>`).join(""));
+  bloque("p-kpis", `${kpi("disco", t("panel.ahorrado"), `<span class="ascua">${GB(T.ahorro)}</span>`, T.antes ? t("panel.ahorrado_sub", {a: GB(T.antes), d: GB(T.despues)}) : t("panel.aun_nada"), "azul", chispa(dias.map(d => (d.antes || 0) - (d.despues || 0)), "primario"))}
+    ${kpi("hecho", t("panel.hechos"), num(hechos), total ? t("panel.hechos_sub", {total: num(total), p: pct(hechos, total)}) : "—", "verde", chispa(dias.map(d => d.n), "ok"))}
+    ${kpi("cola", t("panel.en_cola"), num(T.faltan), T.faltan ? GB(T.faltan_bytes) : t("panel.cola_vacia"), "ambar", fin ? `<div class="kpi-fin">${t("panel.fin_largo")}<b class="kpi-fecha">${fin.toLocaleDateString(LANG, {day: "numeric", month: "short"})}</b></div>` : "")}
+    ${kpi("reloj", t("panel.ritmo"), num(T.ritmo_24h), T.dias ? t("panel.dias", {d: Math.max(1, Math.round(T.dias))}) : t("panel.sin_ritmo"), "violeta", chispa(dias.map(d => d.n), "violeta"))}`);
+  const cuenta = EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : "";
+  bloque("p-equipos", ESTILO.equipos === "c" ? `<div class="tarjeta"><div class="t-cab"><h3>${t("panel.equipos")}</h3>${cuenta}</div><div class="c-equipos">${B.carriles}</div></div>`
+    : `<div class="rejilla dos"><div class="tarjeta"><div class="t-cab"><h3>${t("panel.forjando")}</h3>${cuenta}</div>${B.curso}</div>
+    <div class="tarjeta"><div class="t-cab"><h3>${t("menu.nodos")}</h3><a class="enlace" href="#nodos">${t("comun.ver")}</a></div>${B.nodos}</div></div>`);
+  bloque("p-dias", graficoDias(dias));
+  bloque("registro", actividad());
+  bloque("p-mapa", mapaActividad(EST.mapa));
+  bloque("p-motor", EST.por_motor.length ? `<table><thead><tr><th>${t("col.motor")}</th><th class="num">${t("col.n")}</th><th class="num">${t("col.ahorro")}</th><th class="num">VMAF</th></tr></thead><tbody>
+      ${EST.por_motor.map(m => `<tr><td><span class="chip">${MOT[m.motor] || esc(m.motor)}</span></td><td class="num">${num(m.n)}</td><td class="num">${GB((m.antes || 0) - (m.despues || 0))} <small class="tenue">${pct(m.despues, m.antes)}</small></td><td class="num">${m.vmaf ? m.vmaf.toFixed(1) : "—"}</td></tr>`).join("")}</tbody></table>` : `<p class="tenue">${t("panel.sin_datos")}</p>`);
   pintarUltimas();
 };
 
