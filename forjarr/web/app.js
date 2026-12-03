@@ -266,6 +266,7 @@ async function pintarUltimas() {
   const el = document.getElementById("ultimas-tabla"); if (el) { el.innerHTML = ULT.html; cajaElastica(el.querySelector(".scroll")); }
   document.querySelectorAll("#ultimas .filtro-seg button").forEach((b, i) => b.classList.toggle("on", ["terminados", "hecho", "saltado", "error"][i] === ULT.f));
 }
+const limpiaNombre = f => f.replace(/\.\w{2,4}$/, "").split(/\s*\[/)[0].replace(/\s*-\s*$/, "").replace(/-[A-Za-z0-9]+$/, m => /\(\d{4}\)/.test(f) ? "" : m).trim() || f;
 // «Actividad»: agrupada por día, con equipo, tipo y el detalle desplegable
 const ACT = {f: ""};
 const ICO_EV = {hecho: "hecho", saltado: "prohibido", error: "aviso", nodo: "cpu", escaneo: "refrescar", info: "info", resumen: "grafico"};
@@ -277,7 +278,7 @@ function actividad() {
     const d = e.fecha.slice(0, 10);
     if (d !== dia) { dia = d; h += `<div class="reg-dia">${d === hoy ? t("act.hoy") : d === ayer ? t("act.ayer") : d.slice(8, 10) + "/" + d.slice(5, 7)}</div>`; }
     const [cab, ...resto] = e.texto.split("\n"), m = cab.match(/^(.*?\.(?:mkv|mp4|avi|m2ts|ts|mov|webm)):\s*(.*)$/i);
-    const tit = m ? m[1].replace(/\.\w+$/, "").replace(/\s*\[[^\]]*\]/g, "").replace(/\s+-\s*$/, "").trim() : "", txt = m ? m[2] : cab;
+    const tit = m ? limpiaNombre(m[1]) : "", txt = m ? m[2] : cab;
     h += `<div class="reg ${TIPO_EV[e.tipo] || "neutro"}"><span class="reg-ico">${ico(ICO_EV[e.tipo] || "info")}</span><div class="reg-txt">${tit ? `<b title="${esc(m[1])}">${esc(tit)}</b>` : ""}<span>${esc(txt)}</span>${resto.length ? `<details><summary>${t("act.detalle", {n: resto.length})}</summary><pre>${esc(resto.join("\n"))}</pre></details>` : ""}</div><div class="reg-meta"><time>${esc(e.fecha.slice(11, 16))}</time>${e.nodo ? `<small>${esc(e.nodo)}</small>` : ""}</div></div>`;
   }
   return h || `<p class="tenue">—</p>`;
@@ -495,17 +496,19 @@ const PASOS = {
   audio_convertir: [["de", "txt", ""], ["a", "sel", ["ac3", "eac3", "aac", "opus", "flac", "nucleo", "copiar"]], ["canales", "sel", ["", "2", "6", "8"]], ["kbps", "num", ""]],
   audio_anadir: [["de", "txt", "primera"], ["a", "sel", ["aac", "ac3", "eac3", "opus", "flac"]], ["canales", "sel", ["2", "6", "", "8"]], ["kbps", "num", ""]],
   audio_quitar: [["codecs", "txt", ""]]};
+const GRUPOS_PASOS = {video: ["desentrelazar", "ruido", "fps_max", "filtro"], audio: ["audio_convertir", "audio_anadir", "audio_quitar", "estereo", "idioma_defecto"], otros: ["sin_titulo", "ffmpeg"]};
 const REPETIBLES = new Set(["audio_convertir", "audio_anadir", "filtro", "ffmpeg"]);
 function pintarPasos() {
   const L = temp.extras, usados = new Set(L.map(x => x.id));
   $("#pasos").innerHTML = (L.length ? `<div class="pasos">${L.map((x, i) => `<div class="paso-x ${x.on === false ? "apagado" : ""}">
       <span class="orden">${i + 1}</span>
       <div class="paso-txt"><label class="interruptor"><input type="checkbox" class="sw" ${x.on !== false ? "checked" : ""} onchange="temp.extras[${i}].on=this.checked;this.closest('.paso-x').classList.toggle('apagado',!this.checked)"><span><b>${t("paso." + x.id)}</b></span></label><small>${t("paso." + x.id + "_ayuda")}</small></div>
-      <div class="paso-opc">${(PASOS[x.id] || []).map(([k, tp, def]) => tp === "sel"
+      <div class="paso-opc">${(PASOS[x.id] || []).map(([k, tp, def]) => `<label class="paso-campo"><span>${t("paso.o_" + k)}</span>` + (tp === "sel"
         ? `<select onchange="temp.extras[${i}].${k}=this.value">${def.map(v => `<option value="${v}" ${String(x[k] ?? def[0]) === v ? "selected" : ""}>${t("paso.v_" + (v || "igual"))}</option>`).join("")}</select>`
-        : `<input ${tp === "num" ? 'type="number"' : 'type="text" class="mono"'} value="${esc(x[k] ?? def)}" placeholder="${esc(t("paso." + x.id + "_" + k + "_ph"))}" title="${esc(t("paso." + x.id + "_" + k + "_ph"))}" oninput="temp.extras[${i}].${k}=${tp === "num" ? "Number(this.value)" : "this.value"}">`).join("")}</div>
+        : `<input ${tp === "num" ? 'type="number"' : 'type="text" class="mono"'} value="${esc(x[k] ?? def)}" placeholder="${esc(t("paso." + x.id + "_" + k + "_ph"))}" title="${esc(t("paso." + x.id + "_" + k + "_ph"))}" oninput="temp.extras[${i}].${k}=${tp === "num" ? "Number(this.value)" : "this.value"}">`) + `</label>`).join("")}</div>
       <span class="flechas"><button class="btn btn-icono peq plano" ${i ? "" : "disabled"} onclick="moverPaso(${i},-1)">${ico("arriba")}</button><button class="btn btn-icono peq plano" onclick="temp.extras.splice(${i},1);pintarPasos()" title="${t("comun.borrar")}">${ico("x")}</button></span></div>`).join("")}</div>` : "") +
-    `<div class="pasos-nuevos">${Object.keys(PASOS).filter(k => REPETIBLES.has(k) || !usados.has(k)).map(k => `<button class="btn plano peq" title="${esc(t("paso." + k + "_ayuda"))}" onclick="anadirPaso('${k}')">${ico("mas")}<span>${t("paso." + k)}</span></button>`).join("")}</div>`;
+    `<div class="pasos-nuevos">${Object.entries(GRUPOS_PASOS).map(([g, ks]) => { const libres = ks.filter(k => REPETIBLES.has(k) || !usados.has(k));
+      return libres.length ? `<div class="pasos-grupo"><small>${t("paso.g_" + g)}</small><div>${libres.map(k => `<button class="btn plano peq" title="${esc(t("paso." + k + "_ayuda"))}" onclick="anadirPaso('${k}')">${ico("mas")}<span>${t("paso." + k)}</span></button>`).join("")}</div></div>` : ""; }).join("")}</div>`;
 }
 function anadirPaso(id) { const x = {id, on: true}; (PASOS[id] || []).forEach(([k, tp, def]) => x[k] = tp === "sel" ? def[0] : def); temp.extras.push(x); pintarPasos(); }
 function moverPaso(i, d) { const j = i + d; if (j < 0 || j >= temp.extras.length) return; [temp.extras[i], temp.extras[j]] = [temp.extras[j], temp.extras[i]]; pintarPasos(); }

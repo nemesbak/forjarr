@@ -526,5 +526,17 @@
  "paso.v_igual": "Same channels",
  "paso.v_2": "Stereo 2.0",
  "paso.v_6": "5.1",
- "paso.v_8": "7.1"
+ "paso.v_8": "7.1",
+ "paso.o_de": "Tracks",
+ "paso.o_a": "Format",
+ "paso.o_canales": "Channels",
+ "paso.o_kbps": "kbps",
+ "paso.o_nivel": "Level",
+ "paso.o_fps": "Max FPS",
+ "paso.o_idioma": "Language",
+ "paso.o_valor": "Value",
+ "paso.o_codecs": "Formats to remove",
+ "paso.g_video": "Video",
+ "paso.g_audio": "Audio",
+ "paso.g_otros": "Other"
 }

@@ -526,5 +526,17 @@
  "paso.v_igual": "Mismos canales",
  "paso.v_2": "Estéreo 2.0",
  "paso.v_6": "5.1",
- "paso.v_8": "7.1"
+ "paso.v_8": "7.1",
+ "paso.o_de": "Pistas",
+ "paso.o_a": "Formato",
+ "paso.o_canales": "Canales",
+ "paso.o_kbps": "kbps",
+ "paso.o_nivel": "Nivel",
+ "paso.o_fps": "FPS máximo",
+ "paso.o_idioma": "Idioma",
+ "paso.o_valor": "Valor",
+ "paso.o_codecs": "Formatos a quitar",
+ "paso.g_video": "Vídeo",
+ "paso.g_audio": "Audio",
+ "paso.g_otros": "Otros"
 }
