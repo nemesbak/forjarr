@@ -361,6 +361,18 @@ class Nodo:
         return ruta_srv
 
 
+def escribible(carpeta):
+    """Prueba de verdad (os.access miente en carpetas de red SMB): si no se puede escribir, se convierte aparte y se sube."""
+    f = os.path.join(carpeta, f".forjarr-w{uuid.uuid4().hex[:8]}")
+    try:
+        with open(f, "wb"):
+            pass
+        os.remove(f)
+        return True
+    except OSError:
+        return False
+
+
 class Cancelado(Exception):
     pass
 
@@ -491,7 +503,7 @@ class Trabajo:
             src = self._descargar()
         parte_local = self.n.local(d["parte"])
         directo = bool(self.n.cfg.get("salida_directa", True)) and os.path.isdir(os.path.dirname(parte_local)) \
-            and os.access(os.path.dirname(parte_local), os.W_OK) and src == self.n.local(d["ruta"])
+            and escribible(os.path.dirname(parte_local)) and src == self.n.local(d["ruta"])
         ext = "." + (prf.get("contenedor") or "mkv")
         out = parte_local if directo else os.path.join(encoders.tmpdir(), f"out-{self.fid}{ext}")
         if not directo:
