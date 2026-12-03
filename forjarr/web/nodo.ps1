@@ -45,6 +45,19 @@ function Cabecera {
     Write-Host ''
 }
 
+function Parar-Nodo {
+    # la tarea y cualquier nodo arrancado a mano, con sus ffmpeg: lo que estaban convirtiendo vuelve solo a la cola
+    Get-ScheduledTask -TaskName $Tarea -ErrorAction SilentlyContinue | Stop-ScheduledTask -ErrorAction SilentlyContinue
+    $nodos = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" |
+               Where-Object { $_.CommandLine -match '-m\s+forjarr\s+node' })
+    if (-not $nodos) { return }
+    $ids = $nodos.ProcessId
+    $hijos = @(Get-CimInstance Win32_Process | Where-Object { $ids -contains $_.ParentProcessId })
+    Paso "Cerrando el nodo que estaba en marcha ($($nodos.Count) proceso(s), $($hijos.Count) trabajo(s))..."
+    foreach ($p in $hijos + $nodos) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 2
+}
+
 function Instalar {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
         Mal 'Falta winget (App Installer de la Microsoft Store). Instálalo y vuelve a intentarlo.'; return
@@ -75,7 +88,7 @@ function Instalar {
     Invoke-WebRequest $Zip -OutFile $tmp -UseBasicParsing
     $ext = Join-Path $env:TEMP "forjarr-$(Get-Random)"
     Expand-Archive $tmp $ext -Force
-    Get-ScheduledTask -TaskName $Tarea -ErrorAction SilentlyContinue | Stop-ScheduledTask -ErrorAction SilentlyContinue
+    Parar-Nodo
     if (Test-Path $App) { Remove-Item $App -Recurse -Force }
     New-Item -ItemType Directory -Force $Dir | Out-Null
     Move-Item (Get-ChildItem $ext -Directory | Select-Object -First 1).FullName $App
@@ -114,6 +127,12 @@ function Desinstalar {
     [Environment]::SetEnvironmentVariable('FORJARR_INVITA', $null, 'User')
     [Environment]::SetEnvironmentVariable('FORJARR_NODE_NAME', $null, 'User')
     Bien 'Nodo desinstalado. Python y ffmpeg se quedan por si los usas para otra cosa.'
+}
+
+# Sin menú: $env:FORJARR_ACCION='actualizar'; irm .../nodo.ps1 | iex
+if ($env:FORJARR_ACCION -in 'actualizar', 'instalar', '1') {
+    $env:FORJARR_ACCION = $null
+    Cabecera; Instalar; return
 }
 
 while ($true) {
