@@ -605,5 +605,5 @@ class Trabajo:
 
 def main():
     n = Nodo()
-    log(f"Forjarr {VERSION} — nodo «{n.nombre}» ({n.id})")
+    log(f"Forjarr {VERSION}+{huella()} — nodo «{n.nombre}» ({n.id})")
     n.arrancar(bloquear=True)
