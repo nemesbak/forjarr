@@ -15,7 +15,7 @@ ES_WINDOWS = sys.platform.startswith("win")
 _huella = None
 
 
-NODO_PY = ("__init__.py", "__main__.py", "common.py", "discovery.py", "encoders.py", "node.py")
+NODO_PY = ("__init__.py", "__main__.py", "common.py", "discovery.py", "encoders.py", "node.py", "veredicto.py")
 
 
 def huella():

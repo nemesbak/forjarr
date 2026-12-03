@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from . import discovery, encoders
+from . import discovery, encoders, veredicto
 from .common import AQUI, ES_WINDOWS, VERSION, config_dir, huella, log
 
 try:
@@ -496,6 +496,60 @@ class Trabajo:
         if r.status != 200:
             raise RuntimeError(f"subida: {r.status} {cuerpo[:200]!r}")
 
+    def _ejecutar(self, cmd, kw, out, dur, total_fr, a_ritmo=None):
+        """Corre ffmpeg vigilando: progreso, pausa (congelar o devolver), cancelación, cuelgue y, si se da, a_ritmo(escrito, pct)
+        que puede cortar la conversión con un veredicto. Devuelve (código de salida, últimas líneas de error)."""
+        self.pct = 0
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", **kw)
+        err_buf = []
+        threading.Thread(target=lambda: err_buf.extend(self.proc.stderr.read().splitlines()[-30:]), daemon=True).start()
+        congelado, ult, quieto = False, -1, 0
+        while True:
+            try:
+                self.proc.wait(timeout=10)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            if self._cancel:
+                raise Cancelado()
+            motivo = self.n.motivo_pausa(self.motor) or ("pausa general" if self.n.pausa else None)
+            if motivo and not congelado:
+                if self._puede_congelar():
+                    self._congelar()
+                    congelado = True
+                    self.pausado = motivo
+                else:
+                    self.proc.kill()
+                    self.proc.wait()
+                    self.resultado(estado="devolver", motivo=f"cortado: {motivo}")
+                    raise Cancelado()
+            elif not motivo and congelado:
+                self._seguir()
+                congelado = False
+                self.pausado = ""
+            seg, fps, fr = encoders.leer_progreso(self.prog)
+            self.pct = min(max(seg / max(dur, 1), fr / max(total_fr, 1)) * 100, 100)
+            self.fps = fps
+            if congelado:
+                quieto = 0
+                continue
+            tam = os.path.getsize(out) if os.path.exists(out) else 0
+            v = a_ritmo(tam, self.pct) if a_ritmo else None
+            if v:
+                self.proc.kill()
+                self.proc.wait()
+                if os.path.exists(out):
+                    os.remove(out)
+                self.resultado(**v)
+                raise Cancelado()
+            quieto = quieto + 1 if tam == ult else 0
+            ult = tam
+            if quieto >= 90:
+                self.proc.kill()
+                raise RuntimeError("ffmpeg colgado (15 min sin avanzar)")
+        time.sleep(0.3)
+        return self.proc.returncode, " | ".join(err_buf)[-400:]
+
     def _correr(self):
         d, prf, motor = self.d, self.d["perfil"], self.motor
         src = self.n.local(d["ruta"])
@@ -531,7 +585,7 @@ class Trabajo:
             except Exception as e:          # si la prueba falla, se convierte como siempre: las comprobaciones finales siguen
                 est, qm = None, None
                 log(f"[{self.fid}] prueba: {e}")
-            minimo = float(prf.get("vmaf_cpu" if motor == "cpu" else "vmaf_gpu") or 0)
+            minimo = veredicto.minimo(prf, motor)
             # calidad a medida: si las muestras sobran de calidad, se prueba a comprimir más mientras siga por encima
             # del mínimo con margen (la estimación tiene ±2). Cada archivo acaba en lo más pequeño que aún se ve bien.
             if prf.get("calidad_auto", True) and qm is not None and minimo:
@@ -550,15 +604,9 @@ class Trabajo:
                         break
                     prf, est, qm = p2, e2, q2
                     log(f"[{self.fid}] calidad a medida: +{paso} → ~{est:.0%} del original, VMAF {qm:.1f}")
-            a_cpu = motor != "cpu" and prf.get("a_cpu_si_falla", True) and "cpu" in prf.get("motores", [])
-            if qm is not None and minimo and qm < minimo - 2:      # la estimación con muestras tiene un error de ±2
-                if a_cpu:
-                    return self.resultado(estado="solo_cpu", motivo=f"{motor}: prueba con VMAF {qm:.1f}")
-                return self.resultado(estado="saltado", motivo=f"calidad baja (prueba, VMAF {qm:.1f})", vmaf=qm)
-            if est is not None and est > float(prf.get("max_ratio") or 0.85) + 0.03:
-                if a_cpu:
-                    return self.resultado(estado="solo_cpu", motivo=f"{motor}: prueba, ~{est:.0%} del original")
-                return self.resultado(estado="saltado", motivo=f"no compensa (prueba, ~{est:.0%})")
+            v = veredicto.tras_prueba(prf, motor, est, qm)
+            if v:
+                return self.resultado(**v)
         if d.get("equipo") and not trozo and not unir:     # hay más equipos con este motor: el servidor lo reparte en trozos
             log(f"[{self.fid}] largo: se reparte en trozos entre los equipos")
             return self.resultado(estado="trocear", perfil=prf, motor=motor, codec=d["codec"])
@@ -576,68 +624,16 @@ class Trabajo:
         log(f"[{self.fid}] {motor} → " + (f"trozo {trozo['n'] + 1}/{trozo['total']} de {trozo['fid']}" if trozo else
                                            f"uniendo {unir['n']} trozos" if unir else os.path.basename(d['ruta'])))
         self.fase = "uniendo" if unir else "convirtiendo"
-        self.pct = 0
         t_ini = time.time()
-        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", **kw)
-        err_buf = []
-        threading.Thread(target=lambda: err_buf.extend(self.proc.stderr.read().splitlines()[-30:]), daemon=True).start()
-        congelado, ult, quieto = False, -1, 0
-        total_fr = encoders.fotogramas_estimados(p, fi["dur"])
-        while True:
-            try:
-                self.proc.wait(timeout=10)
-                break
-            except subprocess.TimeoutExpired:
-                pass
-            if self._cancel:
-                raise Cancelado()
-            motivo = self.n.motivo_pausa(motor) or ("pausa general" if self.n.pausa else None)
-            if motivo and not congelado:
-                if self._puede_congelar():
-                    self._congelar()
-                    congelado = True
-                    self.pausado = motivo
-                else:
-                    self.proc.kill()
-                    self.proc.wait()
-                    self.resultado(estado="devolver", motivo=f"cortado: {motivo}")
-                    raise Cancelado()
-            elif not motivo and congelado:
-                self._seguir()
-                congelado = False
-                self.pausado = ""
-            seg, fps, fr = encoders.leer_progreso(self.prog)
-            self.pct = min(max(seg / max(fi["dur"], 1), fr / max(total_fr, 1)) * 100, 100)
-            self.fps = fps
-            if congelado:
-                quieto = 0
-                continue
-            tam = os.path.getsize(out) if os.path.exists(out) else 0
-            # salida anticipada: si al ritmo actual va a pesar más de lo permitido, no merece la pena seguir
-            limite = float(prf.get("max_ratio") or 0.85) * d["size"]
-            if not trozo and not unir and self.pct >= 15 and tam / (self.pct / 100) > limite * 1.05:
-                self.proc.kill()
-                self.proc.wait()
-                if os.path.exists(out):
-                    os.remove(out)
-                prev = f"no compensa: iba a ~{tam / (self.pct / 100) / d['size']:.0%} del original"
-                if motor != "cpu" and prf.get("a_cpu_si_falla", True) and "cpu" in prf.get("motores", []):
-                    self.resultado(estado="solo_cpu", motivo=f"{motor}: {prev}")
-                else:
-                    self.resultado(estado="saltado", motivo=prev, seg=int(time.time() - t_ini))
-                raise Cancelado()
-            quieto = quieto + 1 if tam == ult else 0
-            ult = tam
-            if quieto >= 90:
-                self.proc.kill()
-                raise RuntimeError("ffmpeg colgado (15 min sin avanzar)")
-        time.sleep(0.3)
-        if self.proc.returncode:
-            err = " | ".join(err_buf)[-400:]
+        a_ritmo = None if trozo or unir else (lambda escrito, pct: veredicto.a_ritmo(prf, motor, d["size"], escrito, pct,
+                                                                                    int(time.time() - t_ini)))
+        rc, err = self._ejecutar(cmd, kw, out, fi["dur"], encoders.fotogramas_estimados(p, fi["dur"]), a_ritmo)
+        if rc:
             if os.path.exists(out):
                 os.remove(out)
-            if motor != "cpu" and prf.get("a_cpu_si_falla", True):
-                return self.resultado(estado="solo_cpu", motivo=f"{motor}: ffmpeg {err}"[:500])
+            v = veredicto.tras_fallo(prf, motor, err)
+            if v:
+                return self.resultado(**v)
             raise RuntimeError(f"ffmpeg: {err}")
         seg = int(time.time() - t_ini)
         # ── comprobaciones
@@ -668,16 +664,10 @@ class Trabajo:
             self.fase = "VMAF"
             q = encoders.vmaf(src, out, fi["dur"], fi.get("width") or 1920, fi.get("height") or 1080,
                               trozos=int(prf.get("vmaf_trozos") or 3), hilos=4)
-            minimo = float(prf.get("vmaf_cpu" if motor == "cpu" else "vmaf_gpu") or 0)
-            if q is not None and q < minimo:
-                os.remove(out)
-                if motor != "cpu" and prf.get("a_cpu_si_falla", True) and "cpu" in prf.get("motores", []):
-                    return self.resultado(estado="solo_cpu", motivo=f"VMAF {q:.1f} < {minimo:g}", vmaf=q, seg=seg)
-                return self.resultado(estado="saltado", motivo=f"calidad baja (VMAF {q:.1f} < {minimo:g})", vmaf=q, seg=seg,
-                                      nuevo=nuevo)
-        if nuevo > float(prf.get("max_ratio") or 0.85) * d["size"]:
+        v = veredicto.final(prf, motor, d["size"], nuevo, q, seg)
+        if v:
             os.remove(out)
-            return self.resultado(estado="saltado", motivo=f"no compensa ({nuevo / d['size']:.0%})", vmaf=q, seg=seg, nuevo=nuevo)
+            return self.resultado(**v)
         if not directo:
             self._subir(out)
         self.fase = "entregando"
