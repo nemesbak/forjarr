@@ -253,7 +253,7 @@ VISTAS.panel = function () {
   const T = EST.totales, pe = T.por_estado || {};
   const hechos = pe.hecho || 0, total = hechos + T.faltan + (pe.saltado || 0) + (pe.error || 0);
   const dias = EST.dias.slice(-14), maxDia = Math.max(1, ...dias.map(d => (d.antes || 0) - (d.despues || 0)));
-  const kpi = (icono, titulo, valor, sub, cls = "") => `<div class="tarjeta kpi"><div class="kpi-cab"><span class="kpi-ico ${cls}">${ico(icono)}</span>${esc(titulo)}</div><div class="v">${valor}</div><div class="s">${sub}</div></div>`;
+  const kpi = (icono, titulo, valor, sub, cls = "") => `<div class="tarjeta kpi"><span class="kpi-ico ${cls}">${ico(icono)}</span><div class="kpi-txt"><div class="kpi-cab">${esc(titulo)}</div><div class="v">${valor}</div><div class="s">${sub}</div></div></div>`;
   const B = bloquesPanel(ESTILO.equipos);
   const esc_ = Object.values(EST.escaneando || {}).map(v => `<div class="aviso-linea">${ico("refrescar", "gira")}${t("panel.escaneando", {n: num(v.vistos), nuevos: num(v.nuevos)})}</div>`).join("");
   $("#vista").innerHTML = `${esc_}
@@ -263,7 +263,7 @@ VISTAS.panel = function () {
     ${kpi("cola", t("panel.en_cola"), num(T.faltan), T.faltan ? GB(T.faltan_bytes) : t("panel.cola_vacia"), "ambar")}
     ${kpi("reloj", t("panel.ritmo"), num(T.ritmo_24h), T.dias ? t("panel.dias", {d: Math.max(1, Math.round(T.dias))}) : t("panel.sin_ritmo"), "violeta")}
   </div>
-  ${ESTILO.equipos === "c" ? `<div class="tarjeta"><div class="t-cab"><h3>${t("panel.equipos")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div>${B.carriles}</div>`
+  ${ESTILO.equipos === "c" ? `<div class="tarjeta"><div class="t-cab"><h3>${t("panel.equipos")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div><div class="c-equipos">${B.carriles}</div></div>`
   : `<div class="rejilla dos">
     <div class="tarjeta"><div class="t-cab"><h3>${t("panel.forjando")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div>${B.curso}</div>
     <div class="tarjeta"><div class="t-cab"><h3>${t("menu.nodos")}</h3><a class="enlace" href="#nodos">${t("comun.ver")}</a></div>${B.nodos}</div>
