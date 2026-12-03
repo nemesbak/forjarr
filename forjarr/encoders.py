@@ -208,6 +208,52 @@ def video_args(codec, engine, perfil, src_info):
     return (["-vf", ",".join(filtros)] if filtros else []), a
 
 
+# ── pistas: qué audios y subtítulos se quedan (reglas del perfil)
+_IDIOMAS = {"es": "spa", "en": "eng", "fr": "fre fra", "de": "ger deu", "it": "ita", "pt": "por", "ja": "jpn", "ko": "kor",
+            "zh": "chi zho", "ca": "cat", "eu": "baq eus", "gl": "glg", "ru": "rus", "nl": "dut nld", "pl": "pol", "sv": "swe",
+            "da": "dan", "no": "nor nob", "fi": "fin", "tr": "tur", "ar": "ara", "hi": "hin", "he": "heb", "el": "gre ell",
+            "cs": "cze ces", "hu": "hun", "ro": "rum ron", "th": "tha", "uk": "ukr", "la": "lat"}
+_SIN_IDIOMA = {"", "und", "unk", "mis", "zxx", "mul", "none", "unknown"}
+
+
+def idiomas(txt):
+    """«es, en» o «spa,eng» -> {'es','spa','en','eng'}; vacío = todos."""
+    out = set()
+    for x in str(txt or "").replace(";", ",").replace(" ", ",").split(","):
+        x = x.strip().lower()
+        if not x:
+            continue
+        out.add(x)
+        for k, v in _IDIOMAS.items():
+            if x == k or x in v.split():
+                out.add(k)
+                out.update(v.split())
+    return out
+
+
+def _comentario(s):
+    t = ((s.get("tags") or {}).get("title") or "").lower()
+    return bool((s.get("disposition") or {}).get("comment")) or any(w in t for w in ("comment", "comentario", "commentary"))
+
+
+def pistas(p, perfil):
+    """(audios, subtítulos) que se conservan, como listas de streams. Nunca deja un vídeo sin audio: si ninguna pista
+    cumple, se quedan todas. Las pistas sin idioma se conservan siempre."""
+    au = [s for s in p.get("streams", []) if s.get("codec_type") == "audio"]
+    su = [s for s in p.get("streams", []) if s.get("codec_type") == "subtitle"]
+    lang = lambda s: ((s.get("tags") or {}).get("language") or "").lower()
+    ia, isub = idiomas(perfil.get("idiomas_audio")), idiomas(perfil.get("idiomas_subs"))
+    a2 = [s for s in au if (not ia or lang(s) in _SIN_IDIOMA or lang(s) in ia)
+          and not (perfil.get("quitar_comentarios") and _comentario(s))]
+    if au and not a2:
+        a2 = au
+    if perfil.get("quitar_subs"):
+        s2 = []
+    else:
+        s2 = [s for s in su if not isub or lang(s) in _SIN_IDIOMA or lang(s) in isub]
+    return a2, s2
+
+
 def comando(src, out, p, codec, engine, perfil, progreso):
     """ffmpeg completo: vídeo recodificado; audio, subtítulos copiables, adjuntos y capítulos tal cual."""
     info = resumen(p)
@@ -215,8 +261,9 @@ def comando(src, out, p, codec, engine, perfil, progreso):
     info["trc"] = vs.get("color_transfer")
     vf, va = video_args(codec, engine, perfil, info)
     mp4 = (perfil.get("contenedor") or "mkv") == "mp4"
+    audios, subs = pistas(p, perfil)
     smap, sargs, n = [], [], 0
-    for s in [x for x in p["streams"] if x.get("codec_type") == "subtitle"]:
+    for s in subs:
         c = s.get("codec_name")
         if c in (None, "", "unknown", "none"):
             continue                      # una pista «unknown» rompe la conversión entera
@@ -238,7 +285,8 @@ def comando(src, out, p, codec, engine, perfil, progreso):
     vind = vs.get("index", 0)
     cmd = [ffmpeg_bin(), "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-nostats", "-progress", progreso]
     cmd += _hw_in(engine)
-    cmd += ["-i", src, "-map", f"0:{vind}", "-map", "0:a?"] + smap
+    amap = [x for s in audios for x in ("-map", f"0:{s['index']}")]
+    cmd += ["-i", src, "-map", f"0:{vind}"] + amap + smap
     if not mp4:
         cmd += ["-map", "0:t?"]
     cmd += ["-map_chapters", "0", "-map_metadata", "0", "-fps_mode", "passthrough", "-max_muxing_queue_size", "4096"]
@@ -250,7 +298,7 @@ def comando(src, out, p, codec, engine, perfil, progreso):
         if codec == "hevc":
             cmd += ["-tag:v", "hvc1"]
     cmd.append(out)
-    return cmd, n
+    return cmd, n, len(audios)
 
 
 def leer_progreso(fich):

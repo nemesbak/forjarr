@@ -364,6 +364,10 @@ function editarPerfil(p) {
       ${campo("numero", "max_ratio", Math.round((p.max_ratio || .85) * 100), t("prf.max_ratio_pct"), {ayuda: t("prf.max_ratio_ayuda")})}
       ${campo("bool", "a_cpu_si_falla", p.a_cpu_si_falla, t("prf.a_cpu"), {ayuda: t("prf.a_cpu_ayuda"), ancho: 1})}
       ${campo("bool", "prueba", p.prueba !== false, t("prf.prueba"), {ayuda: t("prf.prueba_ayuda"), ancho: 1})}`) +
+    seccion(t("prf.sec_pistas"), `${campo("texto", "idiomas_audio", p.idiomas_audio || "", t("prf.idiomas_audio"), {ayuda: t("prf.idiomas_audio_ayuda"), ph: "es, en, ja"})}
+      ${campo("texto", "idiomas_subs", p.idiomas_subs || "", t("prf.idiomas_subs"), {ayuda: t("prf.idiomas_subs_ayuda"), ph: "es, en"})}
+      ${campo("bool", "quitar_comentarios", p.quitar_comentarios, t("prf.quitar_comentarios"), {ayuda: t("prf.quitar_comentarios_ayuda")})}
+      ${campo("bool", "quitar_subs", p.quitar_subs, t("prf.quitar_subs"), {ayuda: t("prf.quitar_subs_ayuda")})}`) +
     seccion(t("prf.sec_mas"), `${campo("texto", "preset_cpu", (p.preset_cpu || {})[p.codec] || "", t("prf.preset_cpu"), {ayuda: t("prf.preset_cpu_ayuda"), ph: "medium"})}
       ${campo("bool", "conservar_nombre", p.conservar_nombre, t("prf.conservar_nombre"), {ayuda: t("prf.conservar_nombre_ayuda")})}
       ${campo("bool", "etiqueta", p.etiqueta, t("prf.etiqueta"), {ayuda: t("prf.etiqueta_ayuda")})}`) +
@@ -389,6 +393,7 @@ async function guardarPerfil() {
     max_alto: leer("max_alto", "numero"), motores: PRF_MOT.filter(x => x.on).map(x => x.m), calidad: temp.calidad, vmaf: leer("vmaf", "bool"),
     vmaf_gpu: leer("vmaf_gpu", "numero"), vmaf_cpu: leer("vmaf_cpu", "numero"), vmaf_trozos: leer("vmaf_trozos", "numero"),
     max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), prueba: leer("prueba", "bool"), etiqueta: leer("etiqueta", "bool"), conservar_nombre: leer("conservar_nombre", "bool"),
+    idiomas_audio: leer("idiomas_audio") || "", idiomas_subs: leer("idiomas_subs") || "", quitar_comentarios: leer("quitar_comentarios", "bool"), quitar_subs: leer("quitar_subs", "bool"),
     preset_cpu: Object.assign({}, temp.preset_cpu || {}, leer("preset_cpu") ? {[codec]: leer("preset_cpu")} : {})};
   if (!d.motores.length) return toast(t("prf.sin_motores"), "mal");
   await api("/api/perfiles", d); cerrar(); toast(t("comun.guardado")); VISTAS.perfiles();

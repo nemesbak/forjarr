@@ -419,7 +419,7 @@ class Trabajo:
                 if a_cpu:
                     return self.resultado(estado="solo_cpu", motivo=f"{motor}: prueba, ~{est:.0%} del original")
                 return self.resultado(estado="saltado", motivo=f"no compensa (prueba, ~{est:.0%})")
-        cmd, n_subs = encoders.comando(src, out, p, d["codec"], motor, prf, self.prog)
+        cmd, n_subs, n_audios = encoders.comando(src, out, p, d["codec"], motor, prf, self.prog)
         # el muxer elige formato por la extensión: .part no la tiene
         cmd.insert(-1, "-f")
         cmd.insert(-1, "mp4" if ext == ".mp4" else "matroska")
@@ -503,8 +503,8 @@ class Trabajo:
             fo = encoders.resumen(encoders.probe(out), os.path.getsize(out))
             if abs(fo["dur"] - fi["dur"]) > 2:
                 raise RuntimeError(f"duración distinta ({fo['dur']:.0f} s vs {fi['dur']:.0f} s)")
-            if fo["audios"] != fi["audios"] or fo["subs"] != n_subs:
-                raise RuntimeError(f"pistas distintas (audio {fo['audios']}/{fi['audios']}, subs {fo['subs']}/{n_subs})")
+            if fo["audios"] != n_audios or fo["subs"] != n_subs:
+                raise RuntimeError(f"pistas distintas (audio {fo['audios']}/{n_audios}, subs {fo['subs']}/{n_subs})")
             pa, pb = encoders.paquetes(src), encoders.paquetes(out)
             if pa > 0 and abs(pa - pb) > 2:
                 raise RuntimeError(f"fotogramas {pb} vs {pa}")
