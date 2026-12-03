@@ -329,16 +329,44 @@ def fotogramas_estimados(p, dur):
         return 0
 
 
+def _recorte(k):
+    """Filtros para adelantar el convertido (k > 0) o el original (k < 0) k fotogramas."""
+    return (f"trim=start_frame={k}," if k > 0 else "", f"trim=start_frame={-k}," if k < 0 else "")
+
+
+def desfase(dist, ref, ss=None, rango=2):
+    """Cuántos fotogramas hay que mover el convertido para que case con el original. Al saltar a mitad de archivo
+    (-ss) cada vídeo cae en un fotograma distinto si sus marcas de tiempo no empiezan igual (p. ej. vídeo a 2,879 s y
+    audio a 0,024 s en el original): VMAF compara fotogramas vecinos y da 40-57 a conversiones de ~95.
+    Se prueba cada desplazamiento con PSNR en pequeño (3 s a 480p, rápido) y vale el que más se parece."""
+    corte = ["-ss", str(ss)] if ss is not None else []
+    mejor, k_mejor = None, 0
+    for k in range(-rango, rango + 1):
+        a, b = _recorte(k)
+        r = run([ffmpeg_bin(), "-hide_banner"] + corte + ["-t", "4", "-i", dist] + corte + ["-t", "4", "-i", ref, "-lavfi",
+                 f"[0:v]{a}setpts=N/FRAME_RATE/TB,scale=480:-2,format=yuv420p[d];[1:v]{b}setpts=N/FRAME_RATE/TB,"
+                 f"scale=480:-2,format=yuv420p[r];[d][r]psnr", "-frames:v", "72", "-f", "null", "-"], timeout=300)
+        m = re.search(r"average:([\d.]+|inf)", r.stderr)
+        if m:
+            v = float("inf") if m.group(1) == "inf" else float(m.group(1))
+            if mejor is None or v > mejor:
+                mejor, k_mejor = v, k
+    return k_mejor
+
+
 def vmaf_par(dist, ref, ancho, alto, ss=None, t=None, hilos=4):
-    """VMAF de dist (convertido) contra ref (original). Se mide con las dos alineaciones posibles, por marca de tiempo y
-    por número de fotograma, y vale la mejor: en vídeos de TV (mp4 de cadenas) las marcas de tiempo no cuadran entre
-    original y convertido, VMAF compara fotogramas vecinos y da ~60 a conversiones de ~97. Desalinear solo puede BAJAR
-    la nota, así que quedarse con la mayor nunca da por buena una conversión mala."""
+    """VMAF de dist (convertido) contra ref (original). Se mide con dos alineaciones, por marca de tiempo y por número de
+    fotograma (corrigiendo el desfase que deja el salto con -ss, ver desfase()), y vale la mejor: desalinear solo puede
+    BAJAR la nota, así que quedarse con la mayor nunca da por buena una conversión mala."""
     corte = ["-ss", str(ss), "-t", str(t)] if ss is not None else []
+    try:
+        a, b = _recorte(desfase(dist, ref, ss))
+    except Exception:
+        a, b = "", ""
     mejor = None
-    for pre in ("", "setpts=N/FRAME_RATE/TB,"):
+    for pd, pr in (("", ""), (a + "setpts=N/FRAME_RATE/TB,", b + "setpts=N/FRAME_RATE/TB,")):
         r = run([ffmpeg_bin(), "-hide_banner"] + corte + ["-i", dist] + corte + ["-i", ref, "-lavfi",
-                 f"[0:v]{pre}scale={ancho}:{alto}:flags=bicubic,format=yuv420p[d];[1:v]{pre}format=yuv420p[r];"
+                 f"[0:v]{pd}scale={ancho}:{alto}:flags=bicubic,format=yuv420p[d];[1:v]{pr}format=yuv420p[r];"
                  f"[d][r]libvmaf=n_subsample=3:n_threads={hilos}", "-f", "null", "-"], timeout=3600)
         for linea in r.stderr.splitlines():
             if "VMAF score" in linea:

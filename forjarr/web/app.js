@@ -178,6 +178,10 @@ const VISTAS = {};
 // Aspecto de cada apartado del panel (por navegador). Más apartados: añadir clave aquí y su selector en Ajustes.
 const ESTILO = Object.assign({equipos: "c", act: "a"}, (() => { try { return JSON.parse(localStorage.forjarrEstilos || "{}"); } catch (e) { return {}; } })());
 function cambiarEstilo(k, v) { if (v) ESTILO[k] = v; try { localStorage.forjarrEstilos = JSON.stringify(ESTILO); } catch (e) {} }
+// «2026-12-03 10:20:11» → «hoy 10:20» / «03/12 10:20»
+function fechaCorta(f) { if (!f) return "—"; const d = f.slice(0, 10), h = f.slice(11, 16), hoy = new Date();
+  const iso = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`;
+  return d === iso ? `${t("comun.hoy")} ${h}` : `${d.slice(8, 10)}/${d.slice(5, 7)}${d.slice(0, 4) !== iso.slice(0, 4) ? "/" + d.slice(2, 4) : ""} ${h}`; }
 const MOT = {nvenc: "NVIDIA", amf: "AMD", qsv: "Intel", vaapi: "VAAPI", cpu: "CPU"};
 // «Serie (2021) - S01E02 - Título [WEBDL-1080p][x264].mkv» → «Serie (2021) · S01E02 · Título»
 const nombreLimpio = f => String(f || "").replace(/\.[a-z0-9]{2,4}$/i, "").replace(/\s*\[[^\]]*\]/g, "").replace(/-[A-Za-z0-9]+$/, "").replace(/\s+-\s+/g, " · ").replace(/[\s·-]+$/, "").trim();
@@ -208,9 +212,15 @@ function bloquesPanel(st) {
   const pista = (x, cpu) => x ? `<div class="c-pista ${cpu ? "cpu" : ""}"><i style="width:${x.pct || 0}%"></i><span class="c-nom" title="${esc(x.fichero)}">${esc(nombreLimpio(x.fichero))}</span>${pausa(x)}<span class="tenue num">${x.fps ? Math.round(x.fps) + " fps" : esc(t("fase." + (x.fase || "convirtiendo")))}</span><b class="num">${Math.round(x.pct || 0)}%</b></div>`
     : `<div class="c-pista libre">${t(cpu ? "panel.hueco_cpu" : "panel.hueco_gpu")}</div>`;
   return {
-    carriles: activos(true).map(n => { const h = huecosNodo(n);
-      const ps = h.g.map(x => pista(x, false)).join("") + h.c.map(x => pista(x, true)).join("") || `<div class="c-pista libre">${t(n.estado === "pendiente" ? "nodos.pendiente" : "panel.sin_huecos")}</div>`;
-      return `<div class="c-carril"><div class="lista-txt"><b><span class="punto ${n.conectado ? "on" : ""}"></span> ${esc(n.nombre)}</b><small>${esc(hwNodo(n))}</small><div class="c-chips"><span class="chip ascua">${h.g.length} GPU</span><span class="chip">${h.c.length} CPU</span></div></div><div class="c-pistas">${ps}</div></div>`; }).join("") || nada,
+    // un carril por equipo: solo lo que convierte; los huecos libres van en una línea discreta, sin ocupar filas
+    carriles: activos(true).map(n => { const h = huecosNodo(n), gl = h.g.filter(x => !x).length, cl = h.c.filter(x => !x).length;
+      const ocupado = [...h.g.filter(Boolean).map(x => pista(x, false)), ...h.c.filter(Boolean).map(x => pista(x, true))].join("");
+      const libres = [gl ? gl + " GPU" : "", cl ? cl + " CPU" : ""].filter(Boolean).join(" · ");
+      const estado = n.estado === "pendiente" ? t("nodos.pendiente") : !h.g.length && !h.c.length ? t("panel.sin_huecos")
+        : ocupado ? (libres ? t("panel.libres", {libres}) : "") : t("panel.esperando", {libres});
+      const cap = [h.g.length ? `${h.g.length} GPU` : "", h.c.length ? `${h.c.length} CPU` : ""].filter(Boolean).join(" · ");
+      return `<div class="c-carril ${ocupado ? "" : "quieto"}"><div class="c-quien"><span class="punto on"></span><div class="lista-txt"><b>${esc(n.nombre)}</b><small>${esc(hwNodo(n))}${cap ? " · " + cap : ""}</small></div></div>
+        <div class="c-pistas">${ocupado}${estado ? `<div class="c-libres">${esc(estado)}</div>` : ""}</div></div>`; }).join("") || nada,
     act: (evs.some(v => !v.x) ? `<div class="eventos c-otros">${evs.filter(v => !v.x).slice(0, 8).map(v => linea(v.e)).join("")}</div>` : "") + `<div class="c-feed">${evs.filter(v => v.x).map(({e, x}) => x ? `<div class="c-ev"><div class="c-top"><span class="c-ini" style="--h:${[...x.n].reduce((h, c) => h * 31 + c.charCodeAt(0) & 1023, 7) % 360}">${esc(x.n[0] || "?")}</span><div class="lista-txt"><b title="${esc(x.n)}">${esc(x.n)}</b><small>${esc(e.fecha.slice(11, 16))}${x.m ? " · " + (MOT[x.m] || esc(x.m)) : ""}${x.dur ? " · " + esc(x.dur) : ""}</small></div><span class="chip ok">−${100 - x.p}%</span></div><div class="c-pesos"><span>${t("panel.antes")}</span><i></i><span>${t("panel.ahora")}</span><i class="v" style="width:${x.p}%"></i></div><small class="tenue num">${x.a.toFixed(2)} → ${x.d.toFixed(2)} GB${x.v ? " · VMAF " + esc(x.v) : ""}</small></div>` : `<div class="c-ev otro">${linea(e)}</div>`).join("")}</div>`};
 }
 const TIPO_EV = {hecho: "ok", saltado: "neutro", error: "mal", nodo: "info", escaneo: "info", info: "neutro", resumen: "neutro"};
@@ -285,8 +295,8 @@ VISTAS.cola = async function () {
     <td class="num">${GB(f.size)}</td>
     <td class="num">${f.nuevo ? `${GB(f.nuevo)}<small>${pct(f.nuevo, f.size)}</small>` : "—"}</td>
     <td class="num">${f.vmaf ? f.vmaf.toFixed(1) : "—"}</td>
-    <td>${COLA.estado === "todos" ? `<span class="chip ${ESTADO_CHIP[f.estado] || ""}">${t("estado1." + f.estado)}</span> ` : ""}${f.motor ? `<span class="chip">${esc(f.motor)}</span>` : ""}${f.prioridad ? ` <span class="chip aviso">${t("cola.prioritario")}</span>` : ""}</td>
-    <td class="motivo">${esc(f.motivo || "")}${f.fecha ? `<small>${esc(f.fecha.slice(0, 16))}</small>` : ""}</td></tr>`).join("");
+    <td>${COLA.estado === "todos" ? `<span class="chip ${ESTADO_CHIP[f.estado] || ""}">${t("estado1." + f.estado)}</span> ` : ""}${f.motor ? `<span class="chip">${esc(MOT[f.motor] || f.motor)}</span>` : ""}${f.prioridad ? ` <span class="chip aviso">${t("cola.prioritario")}</span>` : ""}</td>
+    <td class="motivo"><span class="motivo-txt" title="${esc(f.motivo || "")}">${esc(f.motivo || "")}</span>${f.fecha ? `<small>${esc(fechaCorta(f.fecha))}</small>` : ""}</td></tr>`).join("");
   $("#vista").innerHTML = `<div class="pestanas">${ests.map(e => `<a href="#cola" onclick="COLA.estado='${e}';COLA.pag=0;COLA.sel.clear();VISTAS.cola();return false" class="${COLA.estado === e ? "activo" : ""}">${t("estado." + e)}${pe[e] ? `<span class="cuenta">${num(pe[e])}</span>` : ""}</a>`).join("")}</div>
   <div class="barra-herr"><label class="buscador">${ico("buscar")}<input type="search" placeholder="${t("cola.buscar")}" value="${esc(COLA.q)}" onkeydown="if(event.key==='Enter'){COLA.q=this.value;COLA.pag=0;VISTAS.cola()}"></label>
     <div class="grupo-btn">
@@ -317,14 +327,14 @@ VISTAS.bibliotecas = async function () {
     <div class="cab-tarjeta"><div class="titulo-ico"><span class="kpi-ico azul">${ico("bibliotecas")}</span><div><b>${esc(b.nombre)}</b><small class="mono">${esc(b.ruta)}</small></div></div>
       <span class="chip ${b.activa ? "ok" : ""}">${t(b.activa ? "bib.activa" : "bib.parada")}</span></div>
     <div class="datos">
-      <div><small>${t("bib.perfil")}</small><b>${esc(nomPerfil(b.perfil))}</b></div>
       <div><small>${t("bib.videos")}</small><b>${num(tot)}</b></div>
       <div><small>${t("estado.hecho")}</small><b>${num(c.hecho)}</b></div>
       <div><small>${t("estado.pendiente")}</small><b>${num(c.pendiente)}</b></div>
     </div>
     ${tot ? `<div class="barra fina"><i style="width:${(c.hecho || 0) / tot * 100}%"></i></div>` : ""}
+    <div class="bib-linea"><span class="chip" title="${t("bib.perfil")}">${ico("perfiles")}${esc(nomPerfil(b.perfil))}</span>${tot ? `<small class="tenue">${t("bib.pct_hecho", {p: Math.round((c.hecho || 0) / tot * 100)})}</small>` : ""}</div>
     ${EST?.salud?.[b.id] ? `<div class="salud-curso"><small>${t("salud.en_curso", {n: num(EST.salud[b.id].hechos), total: num(EST.salud[b.id].total), mal: num(EST.salud[b.id].mal)})}</small><div class="progreso"><i style="width:${EST.salud[b.id].hechos / Math.max(EST.salud[b.id].total, 1) * 100}%"></i></div></div>` : ""}
-    <div class="pie-tarjeta"><small class="tenue">${b.escaneando ? t("bib.escaneando_ahora") : t("bib.escaneada", {f: b.escaneada ? b.escaneada.slice(0, 16) : "—"})}</small>
+    <div class="pie-tarjeta"><small class="tenue">${b.escaneando ? t("bib.escaneando_ahora") : t("bib.escaneada", {f: fechaCorta(b.escaneada)})}</small>
       <div class="grupo-btn"><button class="btn btn-icono plano" title="${t("est.titulo")}" onclick="verEstadisticas(${b.id},'${esc(b.nombre).replace(/'/g, "")}')">${ico("grafico")}</button>
       <button class="btn btn-icono plano" title="${t("salud.comprobar")}" onclick="comprobarSalud(${b.id})">${ico("salud")}</button>
       <button class="btn btn-icono plano" title="${t("bib.escanear")}" onclick="escanearBib(${b.id})">${ico("refrescar")}</button>
