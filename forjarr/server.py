@@ -16,17 +16,15 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import discovery, encoders, plugins
+from . import cola, discovery, encoders, plugins
 from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, ffmpeg_bin, gb, huella, log, t
 from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
 
-_lock = threading.Lock()
-vivos = {}            # fid -> progreso en tiempo real
 estado_srv = {"freno": None, "escaneando": {}, "salud": {}}
 nodos_vivo = {}      # nid -> {"drenando": bool, "auto": bool} según su último latido
 actualizar_ya = set()  # nodos a los que se ha pedido actualizar aunque corten conversiones
 sesiones = {}
-PARTE = ".forjarr-{fid}.part"
+PARTE = cola.PARTE
 
 
 def L():
@@ -285,11 +283,10 @@ def sueltos_lista():
     b = bib_sueltos()
     filas = [dict(r) for r in db().execute("""SELECT id, ruta, size, codec, alto, dur, estado, motivo, motor, nodo, fecha, nuevo, vmaf, seg,
         original, ajustes FROM archivos WHERE biblioteca=? ORDER BY id DESC LIMIT 200""", (b["id"],))]
-    with _lock:
-        for f in filas:
-            v = vivos.get(f["id"])
-            if v:
-                f["pct"], f["fase"], f["nombre_nodo"] = v.get("pct"), v.get("fase"), v.get("nombre_nodo")
+    for f in filas:
+        v = cola.vivo(f["id"])
+        if v:
+            f["pct"], f["fase"], f["nombre_nodo"] = v.get("pct"), v.get("fase"), v.get("nombre_nodo")
     return {"perfil": b["perfil"], "carpeta": b["ruta"], "filas": filas}
 
 
@@ -410,14 +407,14 @@ def nodo_cfg(n):
 
 
 def coger(n, libres):
-    """El primer archivo pendiente que este nodo puede hacer con sus huecos libres."""
+    """El primer trabajo que este nodo puede hacer con sus huecos libres: primero se acaban los trozos empezados."""
     if ajuste("pausa"):
         return None
     cfg = nodo_cfg(n)
     caps = (json.loads(n["caps"] or "{}").get("codecs")) or {}
     permitidos = set(cfg.get("motores") or encoders.ENGINES)
     bibs = set(cfg.get("bibliotecas") or [])
-    tr = coger_trozo(n, libres, permitidos, caps)       # primero se acaba lo empezado
+    tr = cola.asignar_trozo(n, libres, lambda motor, codec: motor in permitidos and motor in caps.get(codec, []))
     if tr:
         return tr
     c = db()
@@ -429,44 +426,34 @@ def coger(n, libres):
         if bibs and f["biblioteca"] not in bibs:
             continue
         if not os.path.exists(f["ruta"]):          # borrado o renombrado por fuera: no repartirlo en bucle
-            c.execute("UPDATE archivos SET estado='error', motivo=? WHERE id=?", (t("motivo.desaparecido", L()), f["id"]))
+            cola.marcar(f["id"], "error", motivo=t("motivo.desaparecido", L()))
             continue
         prf = perfiles.get(f["perfil"]) or perfil(f["perfil"]) or dict(PERFILES[0])
         perfiles[f["perfil"]] = prf
-        if f["ajustes"]:
-            aj = json.loads(f["ajustes"])
-            if aj.get("nodo") and aj["nodo"] != n["id"]:      # elegido para otro equipo
-                continue
-            if aj.get("unir"):            # los trozos ya están: se unen donde están los archivos (el nodo del servidor)
-                if n["interno"] and max(libres.values() or [0]) >= 1:
-                    j = coger_unir(c, n, f, aj)
-                    if j:
-                        return j
-                continue
-            if str(aj.get("perfil") or "").isdigit():
-                prf = perfil(int(aj["perfil"])) or prf
+        aj = json.loads(f["ajustes"] or "{}") if f["ajustes"] else {}
+        if aj.get("nodo") and aj["nodo"] != n["id"]:      # elegido para otro equipo
+            continue
+        if aj.get("unir"):            # los trozos ya están: se unen donde están los archivos (el nodo del servidor)
+            if n["interno"] and max(libres.values() or [0]) >= 1:
+                j = cola.asignar_union(f, n)
+                if j:
+                    return j
+            continue
+        if str(aj.get("perfil") or "").isdigit():
+            prf = perfil(int(aj["perfil"])) or prf
+        if aj:
             prf = perfil_archivo(prf, aj)
-        else:
-            aj = {}
         for motor in prf["motores"]:
             if motor not in permitidos or motor not in caps.get(prf["codec"], []):
                 continue
             if f["solo_cpu"] and motor != "cpu":
                 continue
-            if libres.get("gpu" if motor in encoders.GPU_ENGINES else "cpu", 0) < 1:
+            if libres.get(cola.hueco(motor), 0) < 1:
                 continue
-            c.execute("BEGIN IMMEDIATE")
-            ok = c.execute("UPDATE archivos SET estado='en_curso', motor=?, nodo=?, inicio=? WHERE id=? AND estado='pendiente'",
-                           (motor, n["id"], ahora(), f["id"])).rowcount
-            c.execute("COMMIT")
-            if not ok:
+            if not cola.asignar(f["id"], n, motor, f["ruta"], f["size"]):
                 break
-            with _lock:
-                vivos[f["id"]] = {"fid": f["id"], "fichero": os.path.basename(f["ruta"]), "size": f["size"], "motor": motor,
-                                  "nodo": n["id"], "nombre_nodo": n["nombre"], "pct": 0, "fps": 0, "pausado": "",
-                                  "fase": "empezando", "desde": time.time(), "t": time.time()}
             return {"fid": f["id"], "ruta": f["ruta"], "size": f["size"], "dur": f["dur"], "motor": motor, "codec": prf["codec"],
-                    "perfil": prf, "parte": os.path.join(os.path.dirname(f["ruta"]), PARTE.format(fid=f["id"])),
+                    "perfil": prf, "parte": cola.Trabajo(f["id"]).salida(f["ruta"]),
                     "equipo": vale_equipo(n, f, aj, prf["codec"], motor)}
     return None
 
@@ -476,20 +463,7 @@ def coger(n, libres):
 # en trozos de ~10 min por fotogramas clave (copia, sin recodificar) y cada equipo libre convierte uno. Al final el nodo del
 # servidor los une con el audio, subtítulos y capítulos del original y pasa las mismas comprobaciones y VMAF de siempre.
 # Mismo motor en todos los trozos: mezclar NVENC con AMF o CPU daría trozos que no se pueden unir.
-TROZO = 10_000_000          # id de trabajo de un trozo = TROZO*(n+1) + fid: no choca con ids de archivo
 SEG_TROZO = 600
-
-
-def jid_trozo(fid, k):
-    return TROZO * (k + 1) + fid
-
-
-def de_jid(jid):
-    return jid % TROZO, jid // TROZO - 1
-
-
-def dir_equipo(ruta, fid):
-    return os.path.join(os.path.dirname(ruta), f".forjarr-{fid}.trozos")
 
 
 def vale_equipo(n, f, aj, codec, motor):
@@ -509,56 +483,11 @@ def vale_equipo(n, f, aj, codec, motor):
     return False
 
 
-def coger_trozo(n, libres, permitidos, caps):
-    c = db()
-    for r in c.execute("""SELECT t.fid, t.n, t.motor, a.ruta, a.ajustes FROM trozos t JOIN archivos a ON a.id=t.fid
-                          WHERE t.estado='pendiente' AND a.estado='equipo' ORDER BY a.prioridad DESC, t.fid, t.n""").fetchall():
-        eq = json.loads(r["ajustes"] or "{}").get("equipo") or {}
-        motor, codec = r["motor"], eq.get("codec")
-        if motor not in permitidos or motor not in caps.get(codec, []):
-            continue
-        if libres.get("gpu" if motor in encoders.GPU_ENGINES else "cpu", 0) < 1:
-            continue
-        if not c.execute("UPDATE trozos SET estado='en_curso', nodo=?, inicio=? WHERE fid=? AND n=? AND estado='pendiente'",
-                         (n["id"], time.time(), r["fid"], r["n"])).rowcount:
-            continue
-        d = dir_equipo(r["ruta"], r["fid"])
-        src = os.path.join(d, f"s{r['n']:03d}.mkv")
-        jid = jid_trozo(r["fid"], r["n"])
-        size = os.path.getsize(src) if os.path.exists(src) else 0
-        with _lock:
-            vivos[jid] = {"fid": jid, "fichero": nombre_trozo(r["ruta"], r["n"], eq.get("n")), "size": size, "motor": motor,
-                          "nodo": n["id"], "nombre_nodo": n["nombre"], "pct": 0, "fps": 0, "pausado": "", "fase": "empezando",
-                          "desde": time.time(), "t": time.time(), "trozo": [r["n"] + 1, eq.get("n")], "de": r["fid"]}
-        return {"fid": jid, "ruta": src, "size": size, "dur": eq["durs"][r["n"]], "motor": motor, "codec": codec,
-                "perfil": eq["perfil"], "parte": os.path.join(d, f"o{r['n']:03d}.mkv"),
-                "trozo": {"fid": r["fid"], "n": r["n"], "total": eq["n"]}}
-    return None
-
-
-def nombre_trozo(ruta, k, total):
-    return f"{os.path.basename(ruta)} · {k + 1}/{total}"
-
-
-def coger_unir(c, n, f, aj):
-    eq = aj.get("equipo") or {}
-    if not c.execute("UPDATE archivos SET estado='en_curso', motor=?, nodo=?, inicio=? WHERE id=? AND estado='pendiente'",
-                     (eq.get("motor"), n["id"], ahora(), f["id"])).rowcount:
-        return None
-    with _lock:
-        vivos[f["id"]] = {"fid": f["id"], "fichero": os.path.basename(f["ruta"]), "size": f["size"], "motor": eq.get("motor"),
-                          "nodo": n["id"], "nombre_nodo": n["nombre"], "pct": 0, "fps": 0, "pausado": "", "fase": "uniendo",
-                          "desde": time.time(), "t": time.time()}
-    return {"fid": f["id"], "ruta": f["ruta"], "size": f["size"], "dur": f["dur"], "motor": eq.get("motor"), "codec": eq.get("codec"),
-            "perfil": eq.get("perfil"), "parte": os.path.join(os.path.dirname(f["ruta"]), PARTE.format(fid=f["id"])),
-            "unir": {"dir": dir_equipo(f["ruta"], f["id"]), "n": eq.get("n")}}
-
-
 def trocear(fid, prf, motor, codec, nodo):
-    f = db().execute("SELECT ruta, ajustes FROM archivos WHERE id=?", (fid,)).fetchone()
+    f = db().execute("SELECT ruta FROM archivos WHERE id=?", (fid,)).fetchone()
     if not f:
         return
-    d = dir_equipo(f["ruta"], fid)
+    d = cola.carpeta_trozos(f["ruta"], fid)
     try:
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d)
@@ -584,81 +513,11 @@ def trocear(fid, prf, motor, codec, nodo):
                 os.chmod(x, 0o777 if x == d else 0o666)
             except (OSError, AttributeError):
                 pass
-        aj = json.loads(f["ajustes"] or "{}")
-        aj["equipo"] = {"motor": motor, "codec": codec, "perfil": prf, "n": len(durs), "durs": durs}
-        c = db()
-        c.execute("DELETE FROM trozos WHERE fid=?", (fid,))
-        c.executemany("INSERT INTO trozos(fid, n, estado, motor) VALUES(?,?,'pendiente',?)", [(fid, k, motor) for k in range(len(durs))])
-        c.execute("UPDATE archivos SET estado='equipo', nodo=NULL, ajustes=?, fecha=? WHERE id=?", (json.dumps(aj), ahora(), fid))
+        cola.en_equipo(fid, prf, motor, codec, durs)
         evento("info", t("ev.equipo", L(), nombre=os.path.basename(f["ruta"]), n=len(durs)), nodo)
     except Exception as e:
         log(f"trocear {fid}: {e}")
-        deshacer_equipo(fid, sin=True)
-
-
-def limpiar_equipo(fid, ruta=None):
-    """Borra los trozos de un archivo y lo deja como un archivo normal."""
-    c = db()
-    f = c.execute("SELECT ruta, ajustes FROM archivos WHERE id=?", (fid,)).fetchone()
-    if not f:
-        return {}
-    shutil.rmtree(dir_equipo(f["ruta"], fid), ignore_errors=True)
-    c.execute("DELETE FROM trozos WHERE fid=?", (fid,))
-    aj = json.loads(f["ajustes"] or "{}")
-    aj.pop("equipo", None)
-    aj.pop("unir", None)
-    c.execute("UPDATE archivos SET ajustes=? WHERE id=?", (json.dumps(aj) if aj else None, fid))
-    with _lock:
-        for k in [k for k, v in vivos.items() if v.get("de") == fid]:
-            vivos.pop(k, None)
-    return aj
-
-
-def deshacer_equipo(fid, sin=False):
-    """Algo falló en equipo: el archivo vuelve a la cola para hacerse entero en un solo equipo."""
-    aj = limpiar_equipo(fid)
-    if sin:
-        aj["sin_equipo"] = True
-    db().execute("UPDATE archivos SET estado='pendiente', nodo=NULL, ajustes=? WHERE id=?", (json.dumps(aj) if aj else None, fid))
-
-
-def resultado_trozo(n, d):
-    fid, k = de_jid(int(d["fid"]))
-    c = db()
-    tz = c.execute("SELECT * FROM trozos WHERE fid=? AND n=?", (fid, k)).fetchone()
-    f = c.execute("SELECT ruta, ajustes, estado FROM archivos WHERE id=?", (fid,)).fetchone()
-    with _lock:
-        vivos.pop(int(d["fid"]), None)
-    if not tz or not f or tz["estado"] != "en_curso" or tz["nodo"] != n["id"]:
-        return {"ok": False}
-    est = d["estado"]
-    if est == "trozo_ok":
-        sal = os.path.join(dir_equipo(f["ruta"], fid), f"o{k:03d}.mkv")
-        if not os.path.isfile(sal) or not os.path.getsize(sal):
-            c.execute("UPDATE trozos SET estado='pendiente', nodo=NULL WHERE fid=? AND n=?", (fid, k))
-            return {"ok": False, "error": "entrega incompleta"}
-        c.execute("UPDATE trozos SET estado='hecho' WHERE fid=? AND n=?", (fid, k))
-        if not c.execute("SELECT 1 FROM trozos WHERE fid=? AND estado<>'hecho'", (fid,)).fetchone():
-            aj = json.loads(f["ajustes"] or "{}")
-            aj["unir"] = True
-            c.execute("UPDATE archivos SET estado='pendiente', nodo=NULL, ajustes=?, prioridad=MAX(COALESCE(prioridad,0), 5000) "
-                      "WHERE id=? AND estado='equipo'", (json.dumps(aj), fid))
-    elif est == "devolver":
-        c.execute("UPDATE trozos SET estado='pendiente', nodo=NULL WHERE fid=? AND n=?", (fid, k))
-    else:
-        if (tz["intentos"] or 0) + 1 >= 2:
-            evento("info", t("ev.equipo_mal", L(), nombre=os.path.basename(f["ruta"]), motivo=(d.get("motivo") or "")[:200]), n["nombre"])
-            deshacer_equipo(fid, sin=True)
-        else:
-            c.execute("UPDATE trozos SET estado='pendiente', nodo=NULL, intentos=intentos+1 WHERE fid=? AND n=?", (fid, k))
-    return {"ok": True}
-
-
-def marcar(fid, estado, **kw):
-    campos = "".join(f", {k}=?" for k in kw)
-    db().execute(f"UPDATE archivos SET estado=?, fecha=?{campos} WHERE id=?", (estado, ahora(), *kw.values(), int(fid)))
-    with _lock:
-        vivos.pop(int(fid), None)
+        cola.deshacer_equipo(fid, sin=True)
 
 
 def latido(n, d):
@@ -666,42 +525,7 @@ def latido(n, d):
     c.execute("UPDATE nodos SET visto=?, caps=COALESCE(?, caps), version=COALESCE(?, version) WHERE id=?",
               (time.time(), json.dumps(d["caps"]) if d.get("caps") else None, d.get("version"), n["id"]))
     nodos_vivo[n["id"]] = {"drenando": bool(d.get("drenando")), "auto": bool(d.get("auto_actualizar"))}
-    dice = {int(x["fid"]) for x in d.get("trabajos") or []}
-    for r in c.execute("""SELECT id, ruta FROM archivos WHERE estado='en_curso' AND nodo=? AND inicio < ?""",
-                       (n["id"], time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 120)))).fetchall():
-        if r["id"] not in dice:
-            marcar(r["id"], "pendiente", nodo=None)
-    for r in c.execute("SELECT fid, n FROM trozos WHERE estado='en_curso' AND nodo=? AND inicio < ?", (n["id"], time.time() - 120)).fetchall():
-        if jid_trozo(r["fid"], r["n"]) not in dice:
-            c.execute("UPDATE trozos SET estado='pendiente', nodo=NULL WHERE fid=? AND n=?", (r["fid"], r["n"]))
-    cancelar = []
-    for x in d.get("trabajos") or []:
-        fid = int(x["fid"])
-        if fid >= TROZO:
-            fo, k = de_jid(fid)
-            tz = c.execute("SELECT t.estado, t.nodo, t.motor, a.ruta, a.ajustes FROM trozos t JOIN archivos a ON a.id=t.fid "
-                           "WHERE t.fid=? AND t.n=?", (fo, k)).fetchone()
-            if not tz or tz["estado"] != "en_curso" or tz["nodo"] != n["id"]:
-                cancelar.append(fid)
-                continue
-            tot = (json.loads(tz["ajustes"] or "{}").get("equipo") or {}).get("n")
-            with _lock:
-                v = vivos.setdefault(fid, {"fid": fid, "fichero": nombre_trozo(tz["ruta"], k, tot), "size": 0, "motor": tz["motor"],
-                                           "nodo": n["id"], "nombre_nodo": n["nombre"], "desde": time.time() - (x.get("seg") or 0),
-                                           "trozo": [k + 1, tot], "de": fo})
-                v.update({kk: x[kk] for kk in ("pct", "fps", "pausado", "fase") if kk in x}, t=time.time())
-            continue
-        f = c.execute("SELECT estado, nodo, ruta, size, motor FROM archivos WHERE id=?", (fid,)).fetchone()
-        if not f or f["estado"] not in ("en_curso",) or f["nodo"] != n["id"]:
-            cancelar.append(fid)
-            continue
-        with _lock:
-            v = vivos.setdefault(fid, {"fid": fid, "fichero": os.path.basename(f["ruta"]), "size": f["size"], "motor": f["motor"],
-                                       "nodo": n["id"], "nombre_nodo": n["nombre"], "desde": time.time() - (x.get("seg") or 0)})
-            v.update({k: x[k] for k in ("pct", "fps", "pausado", "fase") if k in x}, t=time.time())
-    with _lock:
-        for fid in [k for k, v in vivos.items() if v["nodo"] == n["id"] and k not in dice and time.time() - v["desde"] > 60]:
-            vivos.pop(fid, None)
+    cancelar = cola.progreso(n, d.get("trabajos") or [])
     ya = n["id"] in actualizar_ya
     actualizar_ya.discard(n["id"])
     return {"ok": True, "pausa": bool(ajuste("pausa")), "freno": estado_srv["freno"], "cfg": nodo_cfg(n), "cancelar": cancelar,
@@ -709,49 +533,52 @@ def latido(n, d):
 
 
 def resultado(n, d):
-    if int(d["fid"]) >= TROZO:
-        return resultado_trozo(n, d)
-    fid, est = int(d["fid"]), d["estado"]
+    j = cola.Trabajo.de_id(d["fid"])
+    est = d["estado"]
+    motivo = (d.get("motivo") or "")[:500]
+    if j.es_trozo:
+        r = cola.trozo_terminado(n, j.id, est)
+        if r == "fracaso":
+            f = db().execute("SELECT ruta FROM archivos WHERE id=?", (j.fid,)).fetchone()
+            evento("info", t("ev.equipo_mal", L(), nombre=os.path.basename(f["ruta"]), motivo=motivo[:200]), n["nombre"])
+        return {"ok": r not in (None, "incompleto"), **({"error": "entrega incompleta"} if r == "incompleto" else {})}
+    fid = j.fid
     f = db().execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
     if not f:
         return {"ok": False}
+    nombre = os.path.basename(f["ruta"])
     if est == "trocear":            # la prueba ya está hecha: el servidor corta y reparte
         if f["estado"] != "en_curso" or f["nodo"] != n["id"]:
             return {"ok": False}
-        marcar(fid, "troceando", nodo=None)
+        cola.a_trocear(fid)
         threading.Thread(target=trocear, args=(fid, d.get("perfil"), d.get("motor"), d.get("codec"), n["nombre"]), daemon=True).start()
         return {"ok": True}
-    aj = json.loads(f["ajustes"] or "{}")
-    if aj.get("unir") or aj.get("equipo"):
+    if cola.es_de_equipo(f):
         if est == "fallo":          # al unir: se repite entero en un solo equipo
-            evento("info", t("ev.equipo_mal", L(), nombre=os.path.basename(f["ruta"]), motivo=(d.get("motivo") or "")[:200]), n["nombre"])
-            deshacer_equipo(fid, sin=True)
-            with _lock:
-                vivos.pop(fid, None)
+            evento("info", t("ev.equipo_mal", L(), nombre=nombre, motivo=motivo[:200]), n["nombre"])
+            cola.deshacer_equipo(fid, sin=True)
             return {"ok": True}
         if est != "devolver":
-            limpiar_equipo(fid)
-    nombre = os.path.basename(f["ruta"])
-    motivo = (d.get("motivo") or "")[:500]
-    parte = os.path.join(os.path.dirname(f["ruta"]), PARTE.format(fid=fid))
+            cola.limpiar_equipo(fid)
+    parte = j.salida(f["ruta"])
     if est == "entregado":
         if not os.path.isfile(parte) or (d.get("nuevo") and os.path.getsize(parte) != int(d["nuevo"])):
-            marcar(fid, "pendiente", motivo="entrega incompleta", nodo=None)
+            cola.devolver(fid, motivo="entrega incompleta")
             return {"ok": False, "error": "entrega incompleta"}
-        marcar(fid, "cambiando")
+        cola.marcar(fid, "cambiando")
         threading.Thread(target=cambiar, args=(fid, parte, n, d), daemon=True).start()
     elif est == "saltado":
-        marcar(fid, "saltado", nuevo=d.get("nuevo"), seg=d.get("seg"), vmaf=d.get("vmaf"), motivo=motivo)
+        cola.marcar(fid, "saltado", nuevo=d.get("nuevo"), seg=d.get("seg"), vmaf=d.get("vmaf"), motivo=motivo)
         evento("saltado", t("ev.saltado", L(), nombre=nombre, motivo=motivo), n["nombre"], {"ruta": f["ruta"]})
     elif est == "solo_cpu":
-        marcar(fid, "pendiente", solo_cpu=1, motivo=motivo, nodo=None)
+        cola.devolver(fid, solo_cpu=1, motivo=motivo)
         evento("info", t("ev.a_cpu", L(), nombre=nombre, motivo=motivo[:100]), n["nombre"])
     elif est == "devolver":
-        marcar(fid, "pendiente", nodo=None, motivo=motivo or None)
+        cola.devolver(fid, motivo=motivo or None)
     else:
         i = (f["intentos"] or 0) + 1
         final = i >= int(ajuste("max_intentos") or 2) or not os.path.exists(f["ruta"])
-        marcar(fid, "error" if final else "pendiente", intentos=i, motivo=motivo, nodo=None)
+        cola.marcar(fid, "error" if final else "pendiente", intentos=i, motivo=motivo, nodo=None)
         evento("error", t("ev.error", L(), nombre=nombre, motivo=motivo[:300]), n["nombre"], {"ruta": f["ruta"]})
     return {"ok": True}
 
@@ -803,7 +630,7 @@ def cambiar(fid, parte, n, d):
             os.remove(parte)
         except OSError:
             pass
-        marcar(fid, "pendiente" if "ya no está" not in str(e) else "error", motivo=f"cambiar: {e}"[:300], nodo=None)
+        cola.marcar(fid, "pendiente" if "ya no está" not in str(e) else "error", motivo=f"cambiar: {e}"[:300], nodo=None)
         evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=e), n["nombre"])
         return
     papelera = ajuste("papelera") if ajuste("original") == "papelera" else ""
@@ -822,11 +649,8 @@ def cambiar(fid, parte, n, d):
     except OSError as e:
         log(f"subtítulos de {os.path.basename(viejo)}: {e}")
     tam = os.path.getsize(nuevo)
-    db().execute("""UPDATE archivos SET ruta=?, original=?, estado='hecho', fecha=?, nuevo=?, vmaf=?, seg=?, codec=?, mtime=?,
-                    motivo=NULL WHERE id=?""", (nuevo, viejo, ahora(), tam, d.get("vmaf"), d.get("seg"), prf["codec"],
-                                                os.path.getmtime(nuevo), fid))
-    with _lock:
-        vivos.pop(fid, None)
+    cola.hecho(fid, ruta=nuevo, original=viejo, nuevo=tam, vmaf=d.get("vmaf"), seg=d.get("seg"), codec=prf["codec"],
+               mtime=os.path.getmtime(nuevo))
     q = f" · VMAF {d['vmaf']:.1f}" if d.get("vmaf") else ""
     evento("hecho", t("ev.hecho", L(), nombre=os.path.basename(nuevo), a=gb(f["size"]), d=gb(tam), p=f"{tam / max(f['size'], 1):.0%}") +
            f"{q} · {f['motor']} · {int(d.get('seg') or 0) // 60} min", n["nombre"],
@@ -849,17 +673,11 @@ def vigilar():
             cad = int(ajuste("caduca_nodo") or 180)
             for n in c.execute("SELECT * FROM nodos WHERE estado='aceptado'").fetchall():
                 if time.time() - (n["visto"] or 0) > cad:
-                    filas = c.execute("SELECT id, ruta FROM archivos WHERE estado='en_curso' AND nodo=?", (n["id"],)).fetchall()
-                    for r in filas:
-                        marcar(r["id"], "pendiente", nodo=None)
-                    if c.execute("UPDATE trozos SET estado='pendiente', nodo=NULL WHERE estado='en_curso' AND nodo=?", (n["id"],)).rowcount:
-                        with _lock:
-                            for k in [k for k, v in vivos.items() if k >= TROZO and v["nodo"] == n["id"]]:
-                                vivos.pop(k, None)
+                    filas = cola.devolver_del_nodo(n["id"])
                     if n["id"] not in avisado and n["visto"]:
                         if filas:   # qué vuelve a la cola, por nombre (una línea por archivo)
                             evento("nodo", t("ev.desconectado", L(), nombre=n["nombre"], n=len(filas)) + chr(10) +
-                                   chr(10).join(os.path.basename(r["ruta"]) for r in filas), n["nombre"])
+                                   chr(10).join(os.path.basename(r) for r in filas), n["nombre"])
                         else:
                             evento("nodo", t("ev.desconectado_libre", L(), nombre=n["nombre"]), n["nombre"])
                     avisado.add(n["id"])
@@ -892,10 +710,10 @@ def totales():
     g = lambda e, k="n": (por.get(e) or {}).get(k) or 0  # noqa: E731
     h24 = c.execute("SELECT COUNT(*) n, SUM(size) b FROM archivos WHERE estado IN ('hecho','saltado') AND fecha >= ?",
                     (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 86400)),)).fetchone()
-    faltan = sum(g(e, "b") for e in ("pendiente", "en_curso", "equipo", "troceando"))
+    faltan = sum(g(e, "b") for e in cola.FALTAN)
     return {"por_estado": {k: v["n"] for k, v in por.items()}, "ahorro": g("hecho", "b") - g("hecho", "nb"),
             "antes": g("hecho", "b"), "despues": g("hecho", "nb"), "faltan_bytes": faltan,
-            "faltan": sum(g(e) for e in ("pendiente", "en_curso", "equipo", "troceando")), "ritmo_24h": h24["n"] or 0,
+            "faltan": sum(g(e) for e in cola.FALTAN), "ritmo_24h": h24["n"] or 0,
             "dias": round(faltan / h24["b"], 1) if h24["b"] else None}
 
 
@@ -949,8 +767,7 @@ def estado():
     por_motor = [dict(r) for r in c.execute("""SELECT motor, COUNT(*) n, SUM(size) antes, SUM(nuevo) despues, AVG(vmaf) vmaf
         FROM archivos WHERE estado='hecho' GROUP BY motor""")]
     ev = [dict(r) for r in c.execute("SELECT fecha, nodo, tipo, texto FROM eventos ORDER BY id DESC LIMIT 50")]
-    with _lock:
-        trab = [dict(v, seg=int(time.time() - v["desde"])) for v in sorted(vivos.values(), key=lambda x: x["desde"])]
+    trab = cola.en_directo()
     return {"ahora": ahora(), "version": VERSION, "totales": totales(), "trabajos": trab, "nodos": nodos_lista(), "dias": dias,
             "por_motor": por_motor, "eventos": ev, "mapa": mapa_actividad(), "pausa": bool(ajuste("pausa")), "freno": estado_srv["freno"],
             "escaneando": {str(k): v for k, v in estado_srv["escaneando"].items()},
@@ -1276,7 +1093,7 @@ class H(BaseHTTPRequestHandler):
             f"a.prioridad DESC, b.prioridad DESC, {ORDEN.get(ajuste('orden'), 'a.size DESC')}"
         w, args = ["a.estado=?"], [est]
         if est == "en_curso":
-            w, args = ["a.estado IN ('en_curso','equipo','troceando','cambiando')"], []
+            w, args = [f"a.estado IN ({','.join('?' * len(cola.EN_MARCHA))})"], list(cola.EN_MARCHA)
         if est == "todos":
             w, args = [], []
         elif est == "terminados":          # «Últimas conversiones» del panel
@@ -1318,12 +1135,9 @@ class H(BaseHTTPRequestHandler):
 
     def _fuente(self, fid):
         """Descarga del original para nodos que no ven la biblioteca (admite Range para reanudar)."""
-        if fid >= TROZO:
-            fo, k = de_jid(fid)
-            f = db().execute("SELECT ruta FROM archivos WHERE id=?", (fo,)).fetchone()
-            return self._enviar(os.path.join(dir_equipo(f["ruta"], fo), f"s{k:03d}.mkv") if f else "")
-        f = db().execute("SELECT ruta FROM archivos WHERE id=?", (fid,)).fetchone()
-        return self._enviar(f["ruta"] if f else "")
+        j = cola.Trabajo.de_id(fid)
+        f = j.ruta_y_dueno()
+        return self._enviar(j.entrada(f["ruta"]) if f else "")
 
     def _vivo(self):
         self.send_response(200)
@@ -1385,16 +1199,11 @@ class H(BaseHTTPRequestHandler):
         if not n or not p.startswith("/api/nodo/entregar/"):
             return self._json({"error": "token"}, 401)
         fid = int(p.rsplit("/", 1)[1])
-        if fid >= TROZO:
-            fo, k = de_jid(fid)
-            f = db().execute("SELECT a.ruta, t.estado, t.nodo FROM trozos t JOIN archivos a ON a.id=t.fid WHERE t.fid=? AND t.n=?",
-                             (fo, k)).fetchone()
-            parte = os.path.join(dir_equipo(f["ruta"], fo), f"o{k:03d}.mkv") if f else ""
-        else:
-            f = db().execute("SELECT ruta, estado, nodo FROM archivos WHERE id=?", (fid,)).fetchone()
-            parte = os.path.join(os.path.dirname(f["ruta"]), PARTE.format(fid=fid)) if f else ""
+        j = cola.Trabajo.de_id(fid)
+        f = j.ruta_y_dueno()
         if not f or f["estado"] != "en_curso" or f["nodo"] != n["id"]:
             return self._json({"error": "no es tuyo"}, 409)
+        parte = j.salida(f["ruta"])
         falta = int(self.headers.get("Content-Length") or 0)
         h = hashlib.sha256()
         with open(parte, "wb") as out:
@@ -1572,8 +1381,7 @@ class H(BaseHTTPRequestHandler):
             elif acc == "actualizar":
                 actualizar_ya.add(nid)
             elif acc == "borrar":
-                c.execute("UPDATE archivos SET estado='pendiente', nodo=NULL WHERE nodo=? AND estado='en_curso'", (nid,))
-                c.execute("UPDATE trozos SET estado='pendiente', nodo=NULL WHERE nodo=? AND estado='en_curso'", (nid,))
+                cola.devolver_del_nodo(nid)
                 c.execute("DELETE FROM nodos WHERE id=? AND interno=0", (nid,))
             if "cfg" in d:
                 cfg = dict(NODO_CFG)
@@ -1631,8 +1439,7 @@ def main():
     os.environ["FORJARR_LANG"] = L()
     log(f"Forjarr {VERSION} — servidor en :{HTTP_PORT}")
     discovery.anunciar(lambda: ajuste("nombre") or "Forjarr")
-    for r in db().execute("SELECT id FROM archivos WHERE estado='troceando'").fetchall():
-        deshacer_equipo(r["id"])
+    cola.recuperar()
     for f in (bucle_escaneo, vigilar):
         threading.Thread(target=f, daemon=True, name=f.__name__).start()
     srv = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), H)
