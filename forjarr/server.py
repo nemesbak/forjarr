@@ -277,7 +277,8 @@ def estadisticas(bid):
             x["gb"] += (f["nuevo"] if f["estado"] == "hecho" and f["nuevo"] else f["size"] or 0) / 1e9
         return sorted(({"k": k, **v} for k, v in d.items()), key=lambda x: -x["n"])
     def res(f):
-        a = f["alto"] or 0
+        i = json.loads(f["info"] or "{}")
+        a = f["alto"] or i.get("height") or i.get("alto") or 0
         return "2160p" if a > 1600 else "1080p" if a > 900 else "720p" if a > 600 else "SD" if a else "?"
     def hdr(f):
         i = json.loads(f["info"] or "{}")

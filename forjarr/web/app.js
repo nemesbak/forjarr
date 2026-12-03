@@ -651,7 +651,7 @@ async function verEstadisticas(id, nombre) {
   const e = await api(`/api/bibliotecas/${id}/estadisticas`);
   const COL = {HEVC: "var(--ok)", AV1: "var(--violeta)", H264: "var(--aviso)", ok: "var(--ok)", mal: "var(--mal)", sin: "var(--borde2)"};
   const bloque = (titulo, lista, nom = x => x) => `<div class="est-bloque"><b>${esc(titulo)}</b>${lista.slice(0, 8).map(x => `<div class="est-fila">
-      <span>${esc(nom(x.k))}</span><div class="progreso"><i style="width:${x.n / Math.max(e.total, 1) * 100}%;background:${COL[x.k] || "var(--primario)"}"></i></div>
+      <span>${esc(x.k === "?" ? t("est.sin_datos") : nom(x.k))}</span><div class="progreso"><i style="width:${x.n / Math.max(e.total, 1) * 100}%;background:${COL[x.k] || "var(--primario)"}"></i></div>
       <small>${num(x.n)} · ${GB(x.gb * 1e9)}</small></div>`).join("") || `<small class="tenue">—</small>`}</div>`;
   const c = e.comprobando;
   modal(`${cabModal(t("est.titulo") + " · " + nombre, t("est.sub", {n: num(e.total), gb: GB(e.gb * 1e9), ahorro: GB(e.ahorro_gb * 1e9)}))}

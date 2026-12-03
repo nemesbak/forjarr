@@ -109,6 +109,7 @@
  "est.hdr": "Dynamic range",
  "est.resolucion": "Resolution",
  "est.salud": "Health",
+ "est.sin_datos": "No data",
  "est.sub": "{n} videos · {gb} · saved {ahorro}",
  "est.titulo": "Statistics",
  "estado.cambiando": "Replacing",
