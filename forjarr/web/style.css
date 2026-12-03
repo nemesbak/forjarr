@@ -625,3 +625,13 @@ div.aviso-version .btn{flex:none;height:28px;padding:0 10px;font-size:12.5px}
 .c-equipos .c-job{margin-left:0;margin-top:9px}
 .c-equipos .c-quien{padding-bottom:2px}
 .c-equipos{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
+.c-pips{gap:6px}
+.c-mot{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 6px;border-radius:6px;background:var(--panel);border:1px solid var(--borde)}
+.c-mot em{font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.04em;color:var(--primario);margin-right:2px}
+.c-mot.cpu em{color:var(--violeta)}
+.c-mot i{width:7px;height:7px;border-radius:2px;background:var(--borde2)}
+.c-mot i.on{background:var(--primario);box-shadow:0 0 6px color-mix(in srgb,var(--primario) 60%,transparent)}
+.c-mot.cpu i.on{background:var(--violeta);box-shadow:0 0 6px color-mix(in srgb,var(--violeta) 60%,transparent)}
+.c-mot.off{border-color:color-mix(in srgb,var(--mal) 40%,transparent);background:color-mix(in srgb,var(--mal) 10%,transparent)}
+.c-mot.off em{color:var(--mal);text-decoration:line-through}
+.c-mot.off .ico{width:10px;height:10px;color:var(--mal)}

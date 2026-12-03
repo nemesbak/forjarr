@@ -406,5 +406,7 @@
  "ult.saltadas": "Skipped",
  "ult.tiempo": "Time",
  "ult.titulo": "Title",
- "ult.todas": "All"
+ "ult.todas": "All",
+ "panel.mot_off": "{m} disabled on this node",
+ "panel.mot_uso": "{m}: {o} of {t} slots busy"
 }

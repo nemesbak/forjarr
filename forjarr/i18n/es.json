@@ -406,5 +406,7 @@
  "ult.saltadas": "Saltadas",
  "ult.tiempo": "Tiempo",
  "ult.titulo": "Título",
- "ult.todas": "Todas"
+ "ult.todas": "Todas",
+ "panel.mot_off": "{m} desactivada en este equipo",
+ "panel.mot_uso": "{m}: {o} de {t} huecos ocupados"
 }
