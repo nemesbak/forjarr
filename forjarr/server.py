@@ -104,9 +104,35 @@ def gordo(inf, prf):
     return bool(tope) and (inf.get("kbps") or 0) > tope
 
 
+def condiciones(ruta, inf, prf):
+    """«Cuándo se usa» del perfil: si el archivo no cumple, se ignora con el motivo dicho claro."""
+    c = prf.get("condiciones") or {}
+    gb_ = (inf.get("size") or 0) / 1e9
+    if float(c.get("min_gb") or 0) and gb_ < float(c["min_gb"]):
+        return t("motivo.cond_gb", L(), gb=f"{gb_:.1f}", min=c["min_gb"])
+    if int(c.get("min_kbps") or 0) and (inf.get("kbps") or 0) < int(c["min_kbps"]):
+        return t("motivo.cond_kbps", L(), kbps=inf.get("kbps") or 0, min=c["min_kbps"])
+    alto = inf.get("height") or 0
+    if int(c.get("min_alto") or 0) and alto < int(c["min_alto"]):
+        return t("motivo.cond_alto", L(), alto=alto)
+    if int(c.get("max_alto_src") or 0) and alto > int(c["max_alto_src"]):
+        return t("motivo.cond_alto", L(), alto=alto)
+    for pal in [x.strip().lower() for x in str(c.get("excluir") or "").split(",") if x.strip()]:
+        if pal in ruta.lower():
+            return t("motivo.cond_texto", L(), txt=pal)
+    if c.get("solo_codecs"):
+        quiere = {x.strip().lower() for x in str(c["solo_codecs"]).split(",") if x.strip()}
+        if quiere and (inf.get("codec") or "").lower() not in quiere:
+            return t("motivo.cond_codec", L(), codec=(inf.get("codec") or "?").upper())
+    return None
+
+
 def decidir(bib, ruta, inf, prf):
     if not inf.get("codec"):
         return "error", "sin vídeo"
+    cond = condiciones(ruta, inf, prf)
+    if cond:
+        return "ignorado", cond
     if inf["codec"] in MODERNOS.get(prf["codec"], {prf["codec"]}) and not gordo(inf, prf):
         return "ignorado", t("motivo.ya_esta", L(), codec=inf["codec"].upper())
     for pid in json.loads(bib["filtros"] or "[]"):

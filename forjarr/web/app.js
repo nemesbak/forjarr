@@ -263,8 +263,38 @@ async function pintarUltimas() {
       <td class="num">${ok ? `<span class="ok-t">−${Math.round((1 - r.nuevo / r.size) * 100)} %</span>` : "—"}</td>
       <td class="num">${r.vmaf ? r.vmaf.toFixed(1) : "—"}</td><td class="num">${durCorta(r.seg)}</td>
       <td class="num tenue">${esc((r.fecha || "").slice(8, 10) + "/" + (r.fecha || "").slice(5, 7) + " " + (r.fecha || "").slice(11, 16))}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="tenue">${t("panel.sin_datos")}</p>`;
-  const el = document.getElementById("ultimas-tabla"); if (el) el.innerHTML = ULT.html;
+  const el = document.getElementById("ultimas-tabla"); if (el) { el.innerHTML = ULT.html; cajaElastica(el.querySelector(".scroll")); }
   document.querySelectorAll("#ultimas .filtro-seg button").forEach((b, i) => b.classList.toggle("on", ["terminados", "hecho", "saltado", "error"][i] === ULT.f));
+}
+// «Actividad»: agrupada por día, con equipo, tipo y el detalle desplegable
+const ACT = {f: ""};
+const ICO_EV = {hecho: "hecho", saltado: "prohibido", error: "aviso", nodo: "cpu", escaneo: "refrescar", info: "info", resumen: "grafico"};
+function actividad() {
+  const hoy = new Date().toISOString().slice(0, 10), ayer = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const pasa = e => !ACT.f || (ACT.f === "aviso" ? ["saltado", "nodo", "info"].includes(e.tipo) : e.tipo === ACT.f);
+  let dia = "", h = "";
+  for (const e of (EST.eventos || []).filter(pasa)) {
+    const d = e.fecha.slice(0, 10);
+    if (d !== dia) { dia = d; h += `<div class="reg-dia">${d === hoy ? t("act.hoy") : d === ayer ? t("act.ayer") : d.slice(8, 10) + "/" + d.slice(5, 7)}</div>`; }
+    const [cab, ...resto] = e.texto.split("\n"), m = cab.match(/^(.*?\.(?:mkv|mp4|avi|m2ts|ts|mov|webm)):\s*(.*)$/i);
+    const tit = m ? m[1].replace(/\.\w+$/, "").replace(/\s*\[[^\]]*\]/g, "").replace(/\s+-\s*$/, "").trim() : "", txt = m ? m[2] : cab;
+    h += `<div class="reg ${TIPO_EV[e.tipo] || "neutro"}"><span class="reg-ico">${ico(ICO_EV[e.tipo] || "info")}</span><div class="reg-txt">${tit ? `<b title="${esc(m[1])}">${esc(tit)}</b>` : ""}<span>${esc(txt)}</span>${resto.length ? `<details><summary>${t("act.detalle", {n: resto.length})}</summary><pre>${esc(resto.join("\n"))}</pre></details>` : ""}</div><div class="reg-meta"><time>${esc(e.fecha.slice(11, 16))}</time>${e.nodo ? `<small>${esc(e.nodo)}</small>` : ""}</div></div>`;
+  }
+  return h || `<p class="tenue">—</p>`;
+}
+function pintarActividad() {
+  const r = document.getElementById("registro"); if (!r) return;
+  r.innerHTML = actividad();
+  r.closest(".tarjeta").querySelectorAll(".filtro-seg button").forEach((b, i) => b.classList.toggle("on", ["", "hecho", "aviso", "error"][i] === ACT.f));
+}
+// «Últimas conversiones»: caja corta con scroll propio; al usarla crece y luego vuelve a su tamaño
+function cajaElastica(el) {
+  if (!el || el.dataset.elastica) return; el.dataset.elastica = 1;
+  let tm;
+  const crecer = () => { el.classList.add("grande"); clearTimeout(tm); tm = setTimeout(() => { if (!el.matches(":hover")) el.classList.remove("grande"); }, 2500); };
+  el.addEventListener("wheel", e => { if (el.scrollHeight > el.clientHeight + 4 && (e.deltaY > 0 || el.scrollTop > 0)) crecer(); }, {passive: true});
+  el.addEventListener("touchmove", crecer, {passive: true});
+  el.addEventListener("mouseleave", () => { clearTimeout(tm); tm = setTimeout(() => el.classList.remove("grande"), 900); });
 }
 VISTAS.panel = function () {
   if (!EST) return;
@@ -275,6 +305,15 @@ VISTAS.panel = function () {
   const d14 = EST.dias.slice(-14), fin = T.dias ? new Date(Date.now() + T.dias * 864e5) : null;
   const B = bloquesPanel(ESTILO.equipos);
   const esc_ = Object.values(EST.escaneando || {}).map(v => `<div class="aviso-linea">${ico("refrescar", "gira")}${t("panel.escaneando", {n: num(v.vistos), nuevos: num(v.nuevos)})}</div>`).join("");
+  // se repinta con cada cambio en directo: se conserva dónde estaba cada caja con scroll y lo desplegado
+  const sc = document.querySelector("#ultimas .scroll"), rg = document.getElementById("registro");
+  const antes = {u: sc?.scrollTop || 0, g: sc?.classList.contains("grande"), r: rg?.scrollTop || 0,
+    abiertos: [...(rg?.querySelectorAll("details[open]") || [])].map(x => x.closest(".reg")?.textContent.slice(0, 80))};
+  requestAnimationFrame(() => {
+    const s2 = document.querySelector("#ultimas .scroll"), r2 = document.getElementById("registro");
+    if (s2) { s2.classList.toggle("grande", !!antes.g); s2.scrollTop = antes.u; }
+    if (r2) { r2.querySelectorAll("details").forEach(x => { if (antes.abiertos.includes(x.closest(".reg")?.textContent.slice(0, 80))) x.open = true; }); r2.scrollTop = antes.r; }
+  });
   $("#vista").innerHTML = `${esc_}
   <div class="rejilla kpis">
     ${kpi("disco", t("panel.ahorrado"), `<span class="ascua">${GB(T.ahorro)}</span>`, T.antes ? t("panel.ahorrado_sub", {a: GB(T.antes), d: GB(T.despues)}) : t("panel.aun_nada"), "azul", chispa(d14.map(d => (d.antes || 0) - (d.despues || 0)), "primario"))}
@@ -289,13 +328,14 @@ VISTAS.panel = function () {
   </div>`}
   <div class="rejilla ahorro-act">
     <div class="tarjeta"><div class="t-cab"><h3>${t("panel.ahorro_dia")}</h3><small class="tenue">${t("panel.dos_semanas")}</small></div>${graficoDias(dias)}</div>
-    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.eventos")}</h3></div><div class="registro">${EST.eventos.map(e => `<div class="reg"><time>${esc(e.fecha.slice(8, 10) + "/" + e.fecha.slice(5, 7) + " " + e.fecha.slice(11, 16))}</time><span class="punto ${TIPO_EV[e.tipo] || "neutro"}"></span><span>${esc(e.texto.split("\n")[0])}</span></div>`).join("") || `<p class="tenue">—</p>`}</div></div>
+    <div class="tarjeta"><div class="t-cab"><h3>${t("panel.eventos")}</h3><div class="filtro-seg">${[["", "ult.todas"], ["hecho", "ult.hechas"], ["aviso", "act.avisos"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ACT.f === k ? "on" : ""}" onclick="ACT.f='${k}';pintarActividad()">${t(l)}</button>`).join("")}</div></div><div class="registro" id="registro">${actividad()}</div></div>
   </div>
   <div class="tarjeta" id="ultimas"><div class="t-cab"><h3>${t("panel.ultimas")}</h3><div class="filtro-seg">${[["terminados", "ult.todas"], ["hecho", "ult.hechas"], ["saltado", "ult.saltadas"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ULT.f === k ? "on" : ""}" onclick="ULT.f='${k}';ULT.clave='';pintarUltimas()">${t(l)}</button>`).join("")}</div></div><div id="ultimas-tabla">${ULT.html || ""}</div></div>
   <div class="rejilla dos"><div class="tarjeta"><div class="t-cab"><h3>${t("panel.mapa")}</h3><small class="tenue">${t("panel.cuatro_semanas")}</small></div>${mapaActividad(EST.mapa)}</div>
   <div class="tarjeta"><div class="t-cab"><h3>${t("panel.por_motor")}</h3></div>${EST.por_motor.length ? `<table><thead><tr><th>${t("col.motor")}</th><th class="num">${t("col.n")}</th><th class="num">${t("col.ahorro")}</th><th class="num">VMAF</th></tr></thead><tbody>
       ${EST.por_motor.map(m => `<tr><td><span class="chip">${MOT[m.motor] || esc(m.motor)}</span></td><td class="num">${num(m.n)}</td><td class="num">${GB((m.antes || 0) - (m.despues || 0))} <small class="tenue">${pct(m.despues, m.antes)}</small></td><td class="num">${m.vmaf ? m.vmaf.toFixed(1) : "—"}</td></tr>`).join("")}</tbody></table>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div></div>
 `;
+  cajaElastica(document.querySelector("#ultimas .scroll"));
   pintarUltimas();
 };
 
@@ -390,7 +430,7 @@ const MOTORES = ["nvenc", "amf", "qsv", "vaapi", "cpu"];
 VISTAS.perfiles = async function () {
   PERFILES = await api("/api/perfiles");
   const j = p => JSON.stringify(p).replace(/'/g, "&#39;");
-  $("#vista").innerHTML = `<div class="barra-herr derecha"><button class="btn ascua" onclick="editarPerfil()">${ico("mas")}<span>${t("prf.nuevo")}</span></button></div>
+  $("#vista").innerHTML = `<div class="barra-herr derecha"><button class="btn ascua" onclick="plantillasPerfil()">${ico("mas")}<span>${t("prf.nuevo")}</span></button></div>
   <div class="tarjetas">${PERFILES.map(p => `<div class="tarjeta">
     <div class="cab-tarjeta"><div class="titulo-ico"><span class="kpi-ico violeta">${ico("perfiles")}</span><div><b>${esc(p.nombre)}</b><small>${esc(p.codec.toUpperCase())}${p.bits10 && p.codec !== "h264" ? " · 10 bits" : ""} · ${esc(p.contenedor.toUpperCase())}</small></div></div></div>
     <div class="motores-mini">${p.motores.map((m, i) => `<span class="chip">${i + 1}. ${m} <b>${p.calidad?.[m] ?? ""}</b></span>`).join("")}</div>
@@ -399,6 +439,7 @@ VISTAS.perfiles = async function () {
       <div><small>${t("prf.max_tam")}</small><b>${Math.round(p.max_ratio * 100)} %</b></div>
       <div><small>${t("prf.audio")}</small><b>${t("prf.audio_" + p.audio)}</b></div>
     </div>
+    ${(p.extras || []).filter(x => x.on !== false).length || resumenCond(p) ? `<div class="pasos-mini">${(p.extras || []).filter(x => x.on !== false).map(x => `<span class="chip violeta">${t("paso." + x.id)}</span>`).join("")}${resumenCond(p) ? `<span class="chip" title="${esc(resumenCond(p))}">${ico("buscar")} ${esc(resumenCond(p))}</span>` : ""}</div>` : ""}
     <div class="pie-tarjeta"><span></span><div class="grupo-btn">
       <button class="btn btn-icono plano" title="${t("comun.editar")}" onclick='editarPerfil(${j(p)})'>${ico("editar")}</button>
       <button class="btn btn-icono plano" title="${t("comun.duplicar")}" onclick='editarPerfil(Object.assign(${j(p)},{id:0,nombre:${JSON.stringify(p.nombre + " (2)").replace(/'/g, "&#39;")}}))'>${ico("copiar")}</button>
@@ -430,12 +471,65 @@ function editarPerfil(p) {
       ${campo("texto", "idiomas_subs", p.idiomas_subs || "", t("prf.idiomas_subs"), {ayuda: t("prf.idiomas_subs_ayuda"), ph: "es, en"})}
       ${campo("bool", "quitar_comentarios", p.quitar_comentarios, t("prf.quitar_comentarios"), {ayuda: t("prf.quitar_comentarios_ayuda")})}
       ${campo("bool", "quitar_subs", p.quitar_subs, t("prf.quitar_subs"), {ayuda: t("prf.quitar_subs_ayuda")})}`) +
+    `<div class="seccion"><div class="seccion-t">${t("prf.sec_pasos")}</div><p class="ayuda">${t("prf.pasos_ayuda")}</p><div id="pasos"></div></div>` +
+    seccion(t("prf.sec_cuando"), `${campo("numero", "c_min_gb", (p.condiciones || {}).min_gb || "", t("cond.min_gb"), {step: "0.1", ph: "0"})}
+      ${campo("numero", "c_min_kbps", (p.condiciones || {}).min_kbps || "", t("cond.min_kbps"), {ph: "0"})}
+      ${campo("seleccion", "c_min_alto", (p.condiciones || {}).min_alto || 0, t("cond.min_alto"), {valores: [[0, t("cond.cualquiera")], [480, "480p"], [720, "720p"], [1080, "1080p"], [2160, "4K"]]})}
+      ${campo("seleccion", "c_max_alto_src", (p.condiciones || {}).max_alto_src || 0, t("cond.max_alto"), {valores: [[0, t("cond.cualquiera")], [576, "SD"], [720, "720p"], [1080, "1080p"], [2160, "4K"]]})}
+      ${campo("texto", "c_solo_codecs", (p.condiciones || {}).solo_codecs || "", t("cond.solo_codecs"), {ph: "h264, mpeg2video, vc1", ayuda: t("cond.solo_codecs_ayuda")})}
+      ${campo("texto", "c_excluir", (p.condiciones || {}).excluir || "", t("cond.excluir"), {ph: "/anime/, remux", ayuda: t("cond.excluir_ayuda")})}`) +
     seccion(t("prf.sec_mas"), `${campo("texto", "preset_cpu", (p.preset_cpu || {})[p.codec] || "", t("prf.preset_cpu"), {ayuda: t("prf.preset_cpu_ayuda"), ph: "medium"})}
       ${campo("bool", "conservar_nombre", p.conservar_nombre, t("prf.conservar_nombre"), {ayuda: t("prf.conservar_nombre_ayuda")})}
       ${campo("bool", "etiqueta", p.etiqueta, t("prf.etiqueta"), {ayuda: t("prf.etiqueta_ayuda")})}`) +
     pieModal("guardarPerfil()"));
   document.getElementById("f_codec").onchange = () => { guardarQ(); temp.calidad = {}; pintarMotores(); };
+  temp.extras = JSON.parse(JSON.stringify(p.extras || []));
   pintarMotores();
+  pintarPasos();
+}
+// ── pasos extra: se añaden con un clic, cada uno con su nombre, una frase y sus opciones a la vista
+const PASOS = {
+  desentrelazar: [], ruido: [["nivel", "sel", ["suave", "medio", "fuerte"]]], fps_max: [["fps", "num", 30]],
+  estereo: [["kbps", "num", 192]], idioma_defecto: [["idioma", "txt", "es"]], sin_titulo: [],
+  filtro: [["valor", "txt", ""]], ffmpeg: [["valor", "txt", ""]]};
+function pintarPasos() {
+  const L = temp.extras, usados = new Set(L.map(x => x.id));
+  $("#pasos").innerHTML = (L.length ? `<div class="pasos">${L.map((x, i) => `<div class="paso-x ${x.on === false ? "apagado" : ""}">
+      <span class="orden">${i + 1}</span>
+      <div class="paso-txt"><label class="interruptor"><input type="checkbox" class="sw" ${x.on !== false ? "checked" : ""} onchange="temp.extras[${i}].on=this.checked;this.closest('.paso-x').classList.toggle('apagado',!this.checked)"><span><b>${t("paso." + x.id)}</b></span></label><small>${t("paso." + x.id + "_ayuda")}</small></div>
+      <div class="paso-opc">${(PASOS[x.id] || []).map(([k, tp, def]) => tp === "sel"
+        ? `<select onchange="temp.extras[${i}].${k}=this.value">${def.map(v => `<option value="${v}" ${(x[k] || def[0]) === v ? "selected" : ""}>${t("paso.v_" + v)}</option>`).join("")}</select>`
+        : `<input ${tp === "num" ? 'type="number"' : 'type="text" class="mono"'} value="${esc(x[k] ?? def)}" placeholder="${esc(t("paso." + x.id + "_ph"))}" oninput="temp.extras[${i}].${k}=${tp === "num" ? "Number(this.value)" : "this.value"}">`).join("")}</div>
+      <span class="flechas"><button class="btn btn-icono peq plano" ${i ? "" : "disabled"} onclick="moverPaso(${i},-1)">${ico("arriba")}</button><button class="btn btn-icono peq plano" onclick="temp.extras.splice(${i},1);pintarPasos()" title="${t("comun.borrar")}">${ico("x")}</button></span></div>`).join("")}</div>` : "") +
+    `<div class="pasos-nuevos">${Object.keys(PASOS).filter(k => !usados.has(k)).map(k => `<button class="btn plano peq" title="${esc(t("paso." + k + "_ayuda"))}" onclick="anadirPaso('${k}')">${ico("mas")}<span>${t("paso." + k)}</span></button>`).join("")}</div>`;
+}
+function anadirPaso(id) { const x = {id, on: true}; (PASOS[id] || []).forEach(([k, tp, def]) => x[k] = tp === "sel" ? def[0] : def); temp.extras.push(x); pintarPasos(); }
+function moverPaso(i, d) { const j = i + d; if (j < 0 || j >= temp.extras.length) return; [temp.extras[i], temp.extras[j]] = [temp.extras[j], temp.extras[i]]; pintarPasos(); }
+function resumenCond(p) {
+  const c = p.condiciones || {}, r = [];
+  if (Number(c.min_gb)) r.push("> " + c.min_gb + " GB");
+  if (Number(c.min_kbps)) r.push("> " + c.min_kbps + " kbps");
+  if (Number(c.min_alto)) r.push("≥ " + c.min_alto + "p");
+  if (Number(c.max_alto_src)) r.push("≤ " + c.max_alto_src + "p");
+  if (c.solo_codecs) r.push(c.solo_codecs);
+  if (c.excluir) r.push("− " + c.excluir);
+  return r.join(" · ");
+}
+// ── nuevo perfil: se parte de una plantilla y se cambia lo que se quiera
+const PLANTILLAS = {
+  equilibrado: {codec: "hevc", bits10: true, contenedor: "mkv", audio: "copiar", vmaf: true, vmaf_gpu: 90, vmaf_cpu: 87, max_ratio: .85, prueba: true, a_cpu_si_falla: true},
+  maximo: {codec: "av1", bits10: true, contenedor: "mkv", audio: "copiar", vmaf: true, vmaf_gpu: 90, vmaf_cpu: 88, max_ratio: .8, prueba: true, a_cpu_si_falla: true},
+  rapido: {codec: "hevc", bits10: true, contenedor: "mkv", audio: "copiar", vmaf: false, max_ratio: .9, prueba: false, a_cpu_si_falla: false, solo_gpu: true},
+  compatible: {codec: "h264", bits10: false, contenedor: "mp4", audio: "aac", vmaf: true, vmaf_gpu: 90, vmaf_cpu: 88, max_ratio: .9, prueba: true, a_cpu_si_falla: true, extras: [{id: "estereo", on: true, kbps: 192}]},
+  antiguo: {codec: "hevc", bits10: true, contenedor: "mkv", audio: "copiar", vmaf: true, vmaf_gpu: 88, vmaf_cpu: 86, max_ratio: .85, prueba: true, a_cpu_si_falla: true, extras: [{id: "desentrelazar", on: true}, {id: "ruido", on: true, nivel: "suave"}], condiciones: {max_alto_src: 576}},
+  vacio: {codec: "hevc", bits10: true, contenedor: "mkv", audio: "copiar", vmaf: true, vmaf_gpu: 90, vmaf_cpu: 87, max_ratio: .85, prueba: true}};
+function plantillasPerfil() {
+  modal(cabModal(t("prf.nuevo"), t("plt.sub")) + `<div class="plantillas">${Object.keys(PLANTILLAS).map(k => `<button class="plantilla" onclick="usarPlantilla('${k}')"><b>${t("plt." + k)}</b><small>${t("plt." + k + "_ayuda")}</small></button>`).join("")}</div>`);
+}
+function usarPlantilla(k) {
+  const b = JSON.parse(JSON.stringify(PLANTILLAS[k])), mot = b.solo_gpu ? MOTORES.filter(m => m !== "cpu") : [...MOTORES];
+  delete b.solo_gpu;
+  editarPerfil(Object.assign({id: 0, nombre: t("plt." + k), motores: mot, calidad: {}, vmaf_trozos: 3, idiomas_audio: "", idiomas_subs: ""}, b));
 }
 const DEF_Q = {hevc: {nvenc: 28, amf: 23, qsv: 24, vaapi: 24, cpu: 21}, av1: {nvenc: 32, amf: 30, qsv: 28, vaapi: 30, cpu: 30}, h264: {nvenc: 23, amf: 20, qsv: 22, vaapi: 22, cpu: 20}};
 function pintarMotores() {
@@ -456,7 +550,10 @@ async function guardarPerfil() {
     vmaf_gpu: leer("vmaf_gpu", "numero"), vmaf_cpu: leer("vmaf_cpu", "numero"), vmaf_trozos: leer("vmaf_trozos", "numero"),
     max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), prueba: leer("prueba", "bool"), calidad_auto: leer("calidad_auto", "bool"), recomprimir: leer("recomprimir", "bool"), etiqueta: leer("etiqueta", "bool"), conservar_nombre: leer("conservar_nombre", "bool"),
     idiomas_audio: leer("idiomas_audio") || "", idiomas_subs: leer("idiomas_subs") || "", quitar_comentarios: leer("quitar_comentarios", "bool"), quitar_subs: leer("quitar_subs", "bool"),
-    preset_cpu: Object.assign({}, temp.preset_cpu || {}, leer("preset_cpu") ? {[codec]: leer("preset_cpu")} : {})};
+    preset_cpu: Object.assign({}, temp.preset_cpu || {}, leer("preset_cpu") ? {[codec]: leer("preset_cpu")} : {}),
+    extras: temp.extras || [],
+    condiciones: {min_gb: leer("c_min_gb", "numero"), min_kbps: leer("c_min_kbps", "numero"), min_alto: Number(leer("c_min_alto")), max_alto_src: Number(leer("c_max_alto_src")),
+      solo_codecs: leer("c_solo_codecs").trim(), excluir: leer("c_excluir").trim()}};
   if (!d.motores.length) return toast(t("prf.sin_motores"), "mal");
   await api("/api/perfiles", d); cerrar(); toast(t("comun.guardado")); VISTAS.perfiles();
 }

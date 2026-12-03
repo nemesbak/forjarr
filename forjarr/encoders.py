@@ -160,12 +160,36 @@ def paquetes(f):
 
 
 # ───────────────────────── comando ─────────────────────────
+# ── pasos extra de un perfil (como los plugins de Tdarr, pero con nombre claro y sin programar)
+RUIDO = {"suave": "hqdn3d=1.5:1.5:4:4", "medio": "hqdn3d=3:2.5:6:5", "fuerte": "hqdn3d=5:4:8:7"}
+
+
+def extras(perfil, paso):
+    return [x for x in (perfil.get("extras") or []) if isinstance(x, dict) and x.get("id") == paso and x.get("on", True)]
+
+
+def filtros_extra(perfil):
+    f = []
+    if extras(perfil, "desentrelazar"):
+        f.append("bwdif=mode=send_frame:parity=auto:deint=interlaced")       # solo toca los fotogramas entrelazados
+    for x in extras(perfil, "ruido"):
+        f.append(RUIDO.get(x.get("nivel") or "suave", RUIDO["suave"]))
+    for x in extras(perfil, "fps_max"):
+        n = float(x.get("fps") or 0)
+        if n > 0:
+            f.append(f"fps=fps='min(source_fps,{n:g})'")
+    for x in extras(perfil, "filtro"):
+        if (x.get("valor") or "").strip():
+            f.append(x["valor"].strip())
+    return f
+
+
 def video_args(codec, engine, perfil, src_info):
     """Parámetros de vídeo para un motor. perfil: dict con bits10, calidad{engine:n}, preset_cpu, max_alto."""
     enc = ENCODER[(codec, engine)]
     q = (perfil.get("calidad") or {}).get(engine, CALIDAD[codec][engine])
     bits10 = bool(perfil.get("bits10", True)) and codec != "h264"
-    filtros = []
+    filtros = filtros_extra(perfil)
     alto = int(perfil.get("max_alto") or 0)
     if alto and (src_info.get("height") or 0) > alto:
         filtros.append(f"scale=-2:{alto}")
@@ -308,8 +332,29 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
         cmd += ["-movflags", "+faststart"]
         if codec == "hevc":
             cmd += ["-tag:v", "hvc1"]
+    n_aud = len(audios)
+    for x in extras(perfil, "idioma_defecto"):          # la pista de audio por defecto, la del idioma elegido
+        quiere = idiomas(x.get("idioma") or "es")
+        k = next((i for i, s in enumerate(audios) if ((s.get("tags") or {}).get("language") or "").lower() in quiere), None)
+        if k is not None:
+            for i in range(n_aud):
+                cmd += [f"-disposition:a:{i}", "default" if i == k else "0"]
+    if audios and extras(perfil, "estereo") and not (audios[0].get("channels") or 2) <= 2:
+        x = extras(perfil, "estereo")[0]          # una pista estéreo AAC extra para teles y móviles que no con 5.1
+        cmd += ["-map", f"{e}:{audios[0]['index']}", f"-c:a:{n_aud}", "aac", f"-ac:a:{n_aud}", "2",
+                f"-b:a:{n_aud}", f"{int(x.get('kbps') or 192)}k", f"-metadata:s:a:{n_aud}", "title=Estéreo",
+                f"-disposition:a:{n_aud}", "0"]
+        n_aud += 1
+    if extras(perfil, "sin_titulo"):
+        cmd += ["-metadata", "title="]
+    for x in extras(perfil, "ffmpeg"):
+        import shlex
+        try:
+            cmd += shlex.split(x.get("valor") or "")
+        except ValueError:
+            pass
     cmd.append(out)
-    return cmd, n, len(audios)
+    return cmd, n, n_aud
 
 
 def leer_progreso(fich):
