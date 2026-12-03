@@ -478,6 +478,24 @@ class Trabajo:
                 est, qm = None, None
                 log(f"[{self.fid}] prueba: {e}")
             minimo = float(prf.get("vmaf_cpu" if motor == "cpu" else "vmaf_gpu") or 0)
+            # calidad a medida: si las muestras sobran de calidad, se prueba a comprimir más mientras siga por encima
+            # del mínimo con margen (la estimación tiene ±2). Cada archivo acaba en lo más pequeño que aún se ve bien.
+            if prf.get("calidad_auto", True) and qm is not None and minimo:
+                base = dict(encoders.CALIDAD.get(d["codec"], {}), **(prf.get("calidad") or {}))
+                paso = 0
+                while qm - minimo >= 4 and paso < 9:
+                    paso += 3
+                    p2 = dict(prf, calidad={m: int(v) + paso for m, v in base.items()})
+                    try:
+                        e2, q2 = encoders.prueba(src, p, d["size"], d["codec"], motor, p2,
+                                                 os.path.join(encoders.tmpdir(), f"prueba-{self.fid}"), medir=True)
+                    except Exception as e:
+                        log(f"[{self.fid}] calidad a medida: {e}")
+                        break
+                    if q2 is None or q2 < minimo + 2:
+                        break
+                    prf, est, qm = p2, e2, q2
+                    log(f"[{self.fid}] calidad a medida: +{paso} → ~{est:.0%} del original, VMAF {qm:.1f}")
             a_cpu = motor != "cpu" and prf.get("a_cpu_si_falla", True) and "cpu" in prf.get("motores", [])
             if qm is not None and minimo and qm < minimo - 2:      # la estimación con muestras tiene un error de ±2
                 if a_cpu:

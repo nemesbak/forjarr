@@ -88,10 +88,26 @@ def subtitulos_externos(viejo, nuevo):
     return movidos
 
 
+# HEVC «gordo»: ya está en el códec del perfil pero con un bitrate que sobra para su resolución. Se recomprime con la
+# misma comprobación de calidad (VMAF) y de ahorro: si no compensa o pierde calidad, se conserva el original.
+GORDO_KBPS = ((600, 1800), (800, 3000), (1200, 5000))
+
+
+def gordo(inf, prf):
+    lim = prf.get("recomprimir", True)
+    if not lim or inf.get("codec") != prf.get("codec") or inf.get("hdr") or inf.get("dv"):
+        return False
+    alto = inf.get("height") or 0
+    tope = next((k for h, k in GORDO_KBPS if alto <= h), None)
+    if isinstance(lim, dict):
+        tope = lim.get(str(alto >= 900 and 1080 or alto >= 600 and 720 or 576), tope)
+    return bool(tope) and (inf.get("kbps") or 0) > tope
+
+
 def decidir(bib, ruta, inf, prf):
     if not inf.get("codec"):
         return "error", "sin vídeo"
-    if inf["codec"] in MODERNOS.get(prf["codec"], {prf["codec"]}):
+    if inf["codec"] in MODERNOS.get(prf["codec"], {prf["codec"]}) and not gordo(inf, prf):
         return "ignorado", t("motivo.ya_esta", L(), codec=inf["codec"].upper())
     for pid in json.loads(bib["filtros"] or "[]"):
         mods = plugins.cargar()
@@ -886,6 +902,8 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": "login"}, 401)
             if p == "/api/estado":
                 return self._json(estado())
+            if p == "/api/vivo":          # el estado en directo (SSE): se envía solo cuando cambia
+                return self._vivo()
             if p == "/api/cola":
                 return self._json(self._cola(q))
             if p == "/api/bibliotecas":
@@ -990,6 +1008,27 @@ class H(BaseHTTPRequestHandler):
         """Descarga del original para nodos que no ven la biblioteca (admite Range para reanudar)."""
         f = db().execute("SELECT ruta FROM archivos WHERE id=?", (fid,)).fetchone()
         return self._enviar(f["ruta"] if f else "")
+
+    def _vivo(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        ultimo, t0 = None, time.time()
+        try:
+            while time.time() - t0 < 3600:           # el navegador se reconecta solo
+                b = json.dumps(estado(), default=str)
+                if b != ultimo:
+                    self.wfile.write(b"data: " + b.encode() + bytes([10, 10]))
+                    ultimo = b
+                else:
+                    self.wfile.write(b": ." + bytes([10, 10]))
+                self.wfile.flush()
+                time.sleep(1.5)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        self.close_connection = True
 
     def _enviar(self, ruta, adjunto=False):
         if not ruta or not os.path.isfile(ruta):

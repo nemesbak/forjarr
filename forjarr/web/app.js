@@ -104,7 +104,10 @@ function pintarMenu() {
 }
 function ir(v, forzar) { v = v || "panel"; if (!VISTAS[v]) v = "panel"; if (VISTA === v && !forzar && $("#vista").dataset.v === v) return;
   VISTA = v; $("#vista").dataset.v = v; $("#titulo").textContent = t("menu." + v); $("#subtitulo").textContent = t("sub." + v);
-  pintarMenu(); window.scrollTo(0, 0); VISTAS[v](); }
+  pintarMenu(); window.scrollTo(0, 0);
+  // transición suave entre pantallas (View Transitions); los navegadores sin ella cambian sin animar
+  if (document.startViewTransition && !forzar && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(() => VISTAS[v]());
+  else VISTAS[v](); }
 window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
 
 function mostrarLogin() { $("#app").classList.add("oculto"); $("#login").classList.remove("oculto"); }
@@ -125,10 +128,22 @@ async function arrancar() {
   $("#version").textContent = "v" + s.version;
   await refrescar();
   ir(location.hash.slice(1) || "panel", true);
-  setInterval(refrescar, 3000);
+  enDirecto();
+}
+// en directo: el servidor manda el estado al cambiar (SSE); si se corta, se pregunta cada 3 s hasta reconectar
+function enDirecto() {
+  let reserva = setInterval(refrescar, 3000);
+  if (!window.EventSource) return;
+  const es = new EventSource("/api/vivo");
+  es.onopen = () => { clearInterval(reserva); reserva = null; };
+  es.onmessage = e => { try { aplicarEstado(JSON.parse(e.data)); } catch (x) {} };
+  es.onerror = () => { if (!reserva) reserva = setInterval(refrescar, 3000); };
 }
 async function refrescar() {
-  try { EST = await api("/api/estado"); } catch (e) { return; }
+  try { aplicarEstado(await api("/api/estado")); } catch (e) {}
+}
+function aplicarEstado(d) {
+  EST = d;
   const b = $("#btn-pausa");
   b.innerHTML = ico(EST.pausa ? "play" : "pausa") + `<span>${t(EST.pausa ? "cab.reanudar" : "cab.pausar")}</span>`;
   b.className = "btn" + (EST.pausa ? " ascua" : "");
