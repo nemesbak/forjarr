@@ -254,12 +254,19 @@ def pistas(p, perfil):
     return a2, s2
 
 
-def comando(src, out, p, codec, engine, perfil, progreso):
-    """ffmpeg completo: vídeo recodificado; audio, subtítulos copiables, adjuntos y capítulos tal cual."""
+def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir=None):
+    """ffmpeg completo: vídeo recodificado; audio, subtítulos copiables, adjuntos y capítulos tal cual.
+    solo_video: un trozo de un archivo repartido en equipo. unir: lista concat de los trozos ya convertidos, que se juntan
+    (sin recodificar) con el audio, subtítulos, adjuntos y capítulos del original."""
     info = resumen(p)
     vs = next((s for s in p["streams"] if s.get("codec_type") == "video"), {})
     info["trc"] = vs.get("color_transfer")
-    vf, va = video_args(codec, engine, perfil, info)
+    vf, va = ([], ["-c:v", "copy"]) if unir else video_args(codec, engine, perfil, info)
+    if solo_video:
+        cmd = [ffmpeg_bin(), "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-nostats", "-progress", progreso]
+        cmd += _hw_in(engine) + ["-i", src, "-map", f"0:{vs.get('index', 0)}", "-an", "-sn", "-dn", "-map_chapters", "-1",
+                                 "-fps_mode", "passthrough"] + vf + va + [out]
+        return cmd, 0, 0
     mp4 = (perfil.get("contenedor") or "mkv") == "mp4"
     audios, subs = pistas(p, perfil)
     smap, sargs, n = [], [], 0
@@ -283,13 +290,17 @@ def comando(src, out, p, codec, engine, perfil, progreso):
     else:
         aa = ["-c:a", "copy"]
     vind = vs.get("index", 0)
+    e = "1" if unir else "0"           # índice de entrada del original
+    smap = [x.replace("0:", e + ":", 1) if x.startswith("0:") else x for x in smap]
     cmd = [ffmpeg_bin(), "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-nostats", "-progress", progreso]
-    cmd += _hw_in(engine)
-    amap = [x for s in audios for x in ("-map", f"0:{s['index']}")]
-    cmd += ["-i", src, "-map", f"0:{vind}"] + amap + smap
+    amap = [x for s in audios for x in ("-map", f"{e}:{s['index']}")]
+    if unir:
+        cmd += ["-f", "concat", "-safe", "0", "-i", unir, "-i", src, "-map", "0:v:0"] + amap + smap
+    else:
+        cmd += _hw_in(engine) + ["-i", src, "-map", f"0:{vind}"] + amap + smap
     if not mp4:
-        cmd += ["-map", "0:t?"]
-    cmd += ["-map_chapters", "0", "-map_metadata", "0", "-fps_mode", "passthrough", "-max_muxing_queue_size", "4096"]
+        cmd += ["-map", f"{e}:t?"]
+    cmd += ["-map_chapters", e, "-map_metadata", e, "-fps_mode", "passthrough", "-max_muxing_queue_size", "4096"]
     cmd += vf + va + aa + (["-c:s", "copy"] if not mp4 else []) + sargs
     if not mp4:
         cmd += ["-c:t", "copy"]

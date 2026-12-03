@@ -105,6 +105,10 @@ class Nodo:
         self.id = nid or est.get("id") or f"{socket.gethostname().lower()}-{uuid.uuid4().hex[:6]}"
         self.id = re.sub(r"[^A-Za-z0-9_-]", "", self.id)
         self.token = token or est.get("token")
+        # otras direcciones del mismo servidor (casa, Tailscale/Headscale, WireGuard, pública): si una deja de responder,
+        # el nodo sigue por la siguiente sin que haya que tocar nada
+        self.otros = [x.strip().rstrip("/") for x in (os.environ.get("FORJARR_SERVERS") or "").split(",") + list(est.get("servidores") or [])
+                      if x.strip()]
         self.nombre = nombre or os.environ.get("FORJARR_NODE_NAME") or est.get("nombre") or socket.gethostname()
         self.interno = interno
         self.caps = {}
@@ -119,13 +123,37 @@ class Nodo:
     # ── comunicación
     def _guardar(self):
         if not self.interno:
-            _guardar_estado({**_leer_estado(), "id": self.id, "nombre": self.nombre, "servidor": self.servidor, "token": self.token})
+            _guardar_estado({**_leer_estado(), "id": self.id, "nombre": self.nombre, "servidor": self.servidor, "token": self.token,
+                             "servidores": self.otros})
 
     def _cab(self):
         return {"X-Forjarr-Nodo": self.id, "X-Forjarr-Token": self.token or "", "Content-Type": "application/json"}
 
     def api(self, ruta, datos=None, timeout=60):
-        rq = urllib.request.Request(self.servidor + ruta, data=json.dumps(datos or {}).encode(), headers=self._cab(), method="POST")
+        try:
+            return self._api(self.servidor, ruta, datos, timeout)
+        except urllib.error.HTTPError:
+            raise
+        except OSError:
+            if self.interno:
+                raise
+            for alt in self.otros:
+                if not alt or alt == self.servidor:
+                    continue
+                try:
+                    r = self._api(alt, ruta, datos, min(timeout, 20))
+                except urllib.error.HTTPError:
+                    raise
+                except OSError:
+                    continue
+                log(f"el servidor no responde en {self.servidor}; sigo por {alt}")
+                self.servidor = alt
+                self._guardar()
+                return r
+            raise
+
+    def _api(self, base, ruta, datos=None, timeout=60):
+        rq = urllib.request.Request(base + ruta, data=json.dumps(datos or {}).encode(), headers=self._cab(), method="POST")
         try:
             with urllib.request.urlopen(rq, timeout=timeout) as r:
                 return json.loads(r.read() or b"{}")
@@ -164,7 +192,7 @@ class Nodo:
                     avisado = True
             except Exception as e:
                 log(f"no llego al servidor {self.servidor}: {e}")
-                if not self.interno and not os.environ.get("FORJARR_SERVER"):
+                if not self.interno and not os.environ.get("FORJARR_SERVER") and not self.otros:
                     self.servidor = ""
                     self.buscar_servidor()
             time.sleep(10)
@@ -200,6 +228,10 @@ class Nodo:
                 self.pausa = bool(r.get("pausa"))
                 self.freno = r.get("freno")
                 self.revisar_version(r.get("huella"), r.get("actualizar_ya"))
+                dirs = [x for x in r.get("direcciones") or [] if isinstance(x, str)]
+                if dirs and dirs != self.otros:
+                    self.otros = dirs
+                    self._guardar()
                 for fid in r.get("cancelar") or []:
                     t = self.trabajos.get(int(fid))
                     if t:
@@ -397,7 +429,8 @@ class Trabajo:
             traceback.print_exc()
             self.resultado(estado="fallo", motivo=f"{self.motor}: {e}"[:500])
         finally:
-            for f in (getattr(self, "tmp_src", None), getattr(self, "tmp_out", None), getattr(self, "prog", None)):
+            for f in (getattr(self, "tmp_src", None), getattr(self, "tmp_out", None), getattr(self, "prog", None),
+                      getattr(self, "tmp_lista", None)):
                 if f and os.path.exists(f):
                     try:
                         os.remove(f)
@@ -466,8 +499,17 @@ class Trabajo:
         self.prog = os.path.join(encoders.tmpdir(), f"{self.fid}.prog")
         p = encoders.probe(src)
         fi = encoders.resumen(p, d["size"])
+        trozo, unir = d.get("trozo"), d.get("unir")
+        lista = None
+        if unir:                # los trozos convertidos por el equipo se juntan con el audio y subtítulos del original
+            lista = os.path.join(encoders.tmpdir(), f"unir-{self.fid}.txt")
+            self.tmp_lista = lista
+            carpeta = self.n.local(unir["dir"])
+            with open(lista, "w", encoding="utf-8") as fl:
+                for k in range(int(unir["n"])):
+                    fl.write("file '" + os.path.join(carpeta, f"o{k:03d}.mkv").replace("\\", "/").replace("'", "'\\''") + "'\n")
         # prueba previa con muestras: si no va a compensar o no llega a la calidad, se decide ya y no tras horas
-        if prf.get("prueba", True):
+        if prf.get("prueba", True) and not trozo and not unir:
             self.fase = "probando"
             medir = bool(prf.get("vmaf", True) and self.n.caps.get("vmaf"))
             try:
@@ -505,7 +547,10 @@ class Trabajo:
                 if a_cpu:
                     return self.resultado(estado="solo_cpu", motivo=f"{motor}: prueba, ~{est:.0%} del original")
                 return self.resultado(estado="saltado", motivo=f"no compensa (prueba, ~{est:.0%})")
-        cmd, n_subs, n_audios = encoders.comando(src, out, p, d["codec"], motor, prf, self.prog)
+        if d.get("equipo") and not trozo and not unir:     # hay más equipos con este motor: el servidor lo reparte en trozos
+            log(f"[{self.fid}] largo: se reparte en trozos entre los equipos")
+            return self.resultado(estado="trocear", perfil=prf, motor=motor, codec=d["codec"])
+        cmd, n_subs, n_audios = encoders.comando(src, out, p, d["codec"], motor, prf, self.prog, solo_video=bool(trozo), unir=lista)
         # el muxer elige formato por la extensión: .part no la tiene
         cmd.insert(-1, "-f")
         cmd.insert(-1, "mp4" if ext == ".mp4" else "matroska")
@@ -516,8 +561,9 @@ class Trabajo:
                 kw["creationflags"] = 0x00004000          # BELOW_NORMAL_PRIORITY_CLASS
             else:
                 cmd = ["nice", "-n", "19" if motor == "cpu" else "10"] + cmd
-        log(f"[{self.fid}] {motor} → {os.path.basename(d['ruta'])}")
-        self.fase = "convirtiendo"
+        log(f"[{self.fid}] {motor} → " + (f"trozo {trozo['n'] + 1}/{trozo['total']} de {trozo['fid']}" if trozo else
+                                           f"uniendo {unir['n']} trozos" if unir else os.path.basename(d['ruta'])))
+        self.fase = "uniendo" if unir else "convirtiendo"
         self.pct = 0
         t_ini = time.time()
         self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", **kw)
@@ -557,7 +603,7 @@ class Trabajo:
             tam = os.path.getsize(out) if os.path.exists(out) else 0
             # salida anticipada: si al ritmo actual va a pesar más de lo permitido, no merece la pena seguir
             limite = float(prf.get("max_ratio") or 0.85) * d["size"]
-            if self.pct >= 15 and tam / (self.pct / 100) > limite * 1.05:
+            if not trozo and not unir and self.pct >= 15 and tam / (self.pct / 100) > limite * 1.05:
                 self.proc.kill()
                 self.proc.wait()
                 if os.path.exists(out):
@@ -599,6 +645,12 @@ class Trabajo:
                 os.remove(out)
             raise
         nuevo = os.path.getsize(out)
+        if trozo:               # las comprobaciones de calidad y tamaño se hacen al unir, sobre el archivo entero
+            if not directo:
+                self._subir(out)
+            self.resultado(estado="trozo_ok", seg=seg, nuevo=nuevo)
+            log(f"[{self.fid}] trozo {trozo['n'] + 1}/{trozo['total']} listo en {seg // 60} min")
+            return
         q = None
         if prf.get("vmaf", True) and self.n.caps.get("vmaf"):
             self.fase = "VMAF"

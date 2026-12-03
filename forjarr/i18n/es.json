@@ -427,5 +427,16 @@
  "prf.calidad_auto": "Calidad a medida",
  "prf.calidad_auto_ayuda": "Si la prueba da calidad de sobra, comprime un poco más y vuelve a medir (hasta 3 veces), sin bajar del mínimo.",
  "prf.recomprimir": "Recomprimir HEVC con bitrate de sobra",
- "prf.recomprimir_ayuda": "Mete en la cola los HEVC muy pesados para su resolución (sin HDR ni Dolby Vision). Si no ahorra, se queda el original."
+ "prf.recomprimir_ayuda": "Mete en la cola los HEVC muy pesados para su resolución (sin HDR ni Dolby Vision). Si no ahorra, se queda el original.",
+ "aj.en_equipo": "Repartir archivos largos entre equipos",
+ "aj.en_equipo_ayuda": "Las películas de más de 40 min se cortan en trozos de 10 min y cada equipo libre con el mismo motor convierte uno. Al final se unen y pasan la misma comprobación de calidad.",
+ "aj.headscale_url": "Dirección de Headscale",
+ "aj.headscale_url_ayuda": "Solo si usas Headscale (Tailscale libre y propio) en vez de Tailscale: sale en las instrucciones de la invitación.",
+ "nodos.sin_via": "No hay {via} en este servidor: uso {otra}.",
+ "nodos.hs_pasos": "Sin abrir puertos: el otro equipo instala el cliente de Tailscale y se une a tu Headscale con «tailscale up --login-server {url}»; apruébalo en Headscale. Después pega esta línea en PowerShell:",
+ "nodos.wg_pasos": "Sin abrir más puertos que el de WireGuard que ya tengas: añade el otro equipo como peer en Unraid (Ajustes → VPN Manager), importa su archivo en la app de WireGuard y conéctalo. Después pega esta línea en PowerShell:",
+ "ev.equipo": "{nombre}: repartido en {n} trozos entre los equipos",
+ "ev.equipo_mal": "{nombre}: el reparto en equipo falló ({motivo}); se hará entero en un solo equipo",
+ "estado.equipo": "En equipo",
+ "estado.troceando": "Cortando en trozos"
 }

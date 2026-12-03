@@ -6,6 +6,8 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Servidor = '__SERVIDOR__'                      # lo rellena el servidor al servir este archivo
 if ($Servidor -like '__*') { $Servidor = '' }   # descargado de GitHub: el nodo busca el servidor en la red
+$Servidores = '__SERVIDORES__'                  # todas las direcciones del servidor (casa, Tailscale, WireGuard, pública)
+if ($Servidores -like '__*') { $Servidores = '' }
 $Invita = '__INVITA__'                          # invitación de un solo uso (nodos de fuera de casa)
 if ($Invita -like '__*') { $Invita = '' }
 $Dir   = Join-Path $env:LOCALAPPDATA 'Forjarr'
@@ -99,6 +101,7 @@ function Instalar {
 
     if ($Servidor) { [Environment]::SetEnvironmentVariable('FORJARR_SERVER', $Servidor, 'User') }
     if ($Invita) { [Environment]::SetEnvironmentVariable('FORJARR_INVITA', $Invita, 'User') }
+    if ($Servidores) { [Environment]::SetEnvironmentVariable('FORJARR_SERVERS', $Servidores, 'User') }
     if (-not [Environment]::GetEnvironmentVariable('FORJARR_NODE_NAME', 'User')) {   # al actualizar se respeta el que tenga
         [Environment]::SetEnvironmentVariable('FORJARR_NODE_NAME', $env:COMPUTERNAME, 'User')
     }
@@ -129,6 +132,7 @@ function Desinstalar {
     if (Test-Path $App) { Remove-Item $App -Recurse -Force }
     [Environment]::SetEnvironmentVariable('FORJARR_SERVER', $null, 'User')
     [Environment]::SetEnvironmentVariable('FORJARR_INVITA', $null, 'User')
+    [Environment]::SetEnvironmentVariable('FORJARR_SERVERS', $null, 'User')
     [Environment]::SetEnvironmentVariable('FORJARR_NODE_NAME', $null, 'User')
     Bien 'Nodo desinstalado. Python y ffmpeg se quedan por si los usas para otra cosa.'
 }

@@ -26,6 +26,8 @@ AJUSTES = {
     "resumen_hora": 9,
     "caduca_nodo": 180,             # s sin latido -> lo del nodo vuelve a la cola
     "nombre": "Forjarr",
+    "en_equipo": True,
+    "headscale_url": "",            # si usas Headscale en vez de Tailscale: su dirección (para la invitación)              # los archivos largos se reparten en trozos entre los equipos con el mismo motor
 }
 
 PERFILES = [
@@ -80,6 +82,8 @@ def preparar():
         visto REAL, ip TEXT, version TEXT, interno INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS eventos(id INTEGER PRIMARY KEY, fecha TEXT, nodo TEXT, tipo TEXT, texto TEXT);
     CREATE TABLE IF NOT EXISTS plugins(id TEXT PRIMARY KEY, activo INTEGER, opts TEXT);
+    CREATE TABLE IF NOT EXISTS trozos(fid INTEGER, n INTEGER, estado TEXT, nodo TEXT, motor TEXT, inicio REAL,
+        intentos INTEGER DEFAULT 0, PRIMARY KEY(fid, n));
     """)
     for col in ("salud TEXT", "salud_msg TEXT", "salud_fecha TEXT",     # comprobación de salud (2026-12)
                 "ajustes TEXT"):                                                # opciones propias de un archivo (sueltos)
@@ -97,6 +101,7 @@ def preparar():
     c.execute("UPDATE archivos SET estado='pendiente', nodo=NULL WHERE estado='cambiando' OR (estado='en_curso' AND "
               "(nodo IS NULL OR nodo IN (SELECT id FROM nodos WHERE interno=1)))")
     c.execute("UPDATE bibliotecas SET escaneando=0")
+    c.execute("UPDATE trozos SET estado='pendiente', nodo=NULL WHERE estado='en_curso' AND nodo IN (SELECT id FROM nodos WHERE interno=1)")
 
 
 def ajuste(k):

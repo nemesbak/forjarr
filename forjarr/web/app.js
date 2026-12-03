@@ -301,7 +301,7 @@ VISTAS.panel = function () {
 
 /* ───────────── COLA ───────────── */
 let COLA = {estado: "pendiente", q: "", pag: 0, sel: new Set()};
-const ESTADO_CHIP = {hecho: "ok", saltado: "", error: "mal", ignorado: "", pendiente: "ascua", en_curso: "aviso", cambiando: "aviso"};
+const ESTADO_CHIP = {hecho: "ok", saltado: "", error: "mal", ignorado: "", pendiente: "ascua", en_curso: "aviso", cambiando: "aviso", equipo: "aviso", troceando: "aviso"};
 VISTAS.cola = async function () {
   const ests = ["pendiente", "en_curso", "hecho", "saltado", "error", "ignorado", "todos"];
   const d = await api(`/api/cola?estado=${COLA.estado}&q=${encodeURIComponent(COLA.q)}&pag=${COLA.pag}`);
@@ -487,15 +487,16 @@ VISTAS.nodos = async function () {
     <div class="paso"><span>2</span><div><b>Windows</b><p class="ayuda">${t("nodos.windows")}</p>
       <div class="con-boton"><input readonly class="mono" id="linea-win" value="irm ${esc(location.origin)}/nodo.ps1 | iex"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-win')">${ico("copiar")}</button></div></div></div>
     <div class="paso"><span>3</span><div><b>${t("nodos.remoto")}</b><p class="ayuda">${t("nodos.remoto_ayuda")}</p>
-      <div id="invitacion" class="grupo-btn"><button class="btn" onclick="invitarNodo('tailscale')">${ico("nodos")}<span>${t("nodos.invitar_ts")}</span></button><button class="btn plano" onclick="invitarNodo('publica')">${t("nodos.invitar_web")}</button></div></div></div>
+      <div id="invitacion" class="grupo-btn"><button class="btn" onclick="invitarNodo('tailscale')">${ico("nodos")}<span>${t("nodos.invitar_ts")}</span></button><button class="btn plano" onclick="invitarNodo('headscale')">Headscale</button><button class="btn plano" onclick="invitarNodo('wireguard')">WireGuard</button><button class="btn plano" onclick="invitarNodo('publica')">${t("nodos.invitar_web")}</button></div></div></div>
     <div class="paso"><span>4</span><div><b>${t("nodos.paso3")}</b><p class="ayuda">${t("nodos.paso3_txt")}</p></div></div></div></div>`;
 };
 async function invitarNodo(via) {
   const r = await api("/api/nodos/invitar", {via});
   if (r.error) return toast(r.error, "mal");
-  if (via === "tailscale" && r.via !== "tailscale") toast(t("nodos.sin_tailscale"), "aviso");
+  if (via !== r.via) toast(t("nodos.sin_via", {via, otra: r.via}), "aviso");
   $("#invitacion").classList.remove("grupo-btn");
-  $("#invitacion").innerHTML = (r.via === "tailscale" ? `<p class="ayuda">${t("nodos.ts_pasos")}</p>` : "") + `<div class="con-boton"><input readonly class="mono" id="linea-inv" value="${esc(r.linea)}"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-inv')">${ico("copiar")}</button></div><p class="ayuda">${t("nodos.invitacion_dura", {h: r.horas})}</p>`;
+  const pasos = {tailscale: t("nodos.ts_pasos"), headscale: t("nodos.hs_pasos", {url: r.headscale || "https://tu-headscale"}), wireguard: t("nodos.wg_pasos")}[r.via];
+  $("#invitacion").innerHTML = (pasos ? `<p class="ayuda">${esc(pasos)}</p>` : "") + `<div class="con-boton"><input readonly class="mono" id="linea-inv" value="${esc(r.linea)}"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-inv')">${ico("copiar")}</button></div><p class="ayuda">${t("nodos.invitacion_dura", {h: r.horas})}</p>`;
 }
 function avisoVersion(n) {
   if (!n.auto) return `<p class="ayuda aviso-version">${ico("aviso")} ${t((n.caps.so || "").startsWith("Windows") ? "nodos.vieja_windows" : "nodos.vieja_docker")}</p>`;
@@ -584,14 +585,16 @@ VISTAS.ajustes = async function () {
       ${campo("numero", "resumen_hora", a.resumen_hora, t("aj.resumen_hora"), {ayuda: t("aj.resumen_hora_ayuda")})}
       ${campo("texto", "url_publica", a.url_publica || "", t("aj.url_publica"), {ayuda: t("aj.url_publica_ayuda"), ph: "https://forjarr.midominio.com"})}
       ${campo("bool", "auto_aceptar", a.auto_aceptar, t("aj.auto_aceptar"), {ayuda: t("aj.auto_aceptar_ayuda")})}
-      ${campo("bool", "nodo_interno", a.nodo_interno, t("aj.nodo_interno"), {ayuda: t("aj.nodo_interno_ayuda")})}`)}
+      ${campo("bool", "nodo_interno", a.nodo_interno, t("aj.nodo_interno"), {ayuda: t("aj.nodo_interno_ayuda")})}
+      ${campo("bool", "en_equipo", a.en_equipo !== false, t("aj.en_equipo"), {ayuda: t("aj.en_equipo_ayuda")})}
+      ${campo("texto", "headscale_url", a.headscale_url || "", t("aj.headscale_url"), {ayuda: t("aj.headscale_url_ayuda"), ph: "https://headscale.midominio.com"})}`)}
     <div class="seccion"><div class="seccion-t">API</div><div class="con-boton"><input readonly id="api-key" value="${esc(a.api_key)}" class="mono"><button class="btn" onclick="copiar('api-key')">${ico("copiar")}<span>${t("comun.copiar")}</span></button></div><p class="ayuda">${t("aj.api_ayuda")}</p></div>
     <div class="modal-pie"><button class="btn ascua" onclick="guardarAjustes()">${ico("ok")}<span>${t("comun.guardar")}</span></button></div></div>`;
 };
 async function guardarAjustes() {
   const d = {};
   [["nombre"], ["idioma"], ["clave"], ["orden"], ["original"], ["papelera"], ["max_intentos", "numero"], ["resumen_hora", "numero"], ["caduca_nodo", "numero"],
-    ["url_publica"], ["auto_aceptar", "bool"], ["nodo_interno", "bool"]].forEach(([k, tp]) => d[k] = leer(k, tp));
+    ["url_publica"], ["auto_aceptar", "bool"], ["nodo_interno", "bool"], ["en_equipo", "bool"], ["headscale_url"]].forEach(([k, tp]) => d[k] = leer(k, tp));
   cambiarEstilo("equipos", leer("estilo_equipos"));
   await api("/api/ajustes", d); toast(t("comun.guardado"));
   if (d.idioma !== LANG) cambiarIdioma(d.idioma);
@@ -658,7 +661,7 @@ function pintarSueltos(d) {
   SUELTOS_FIRMA = JSON.stringify(d.filas.map(f => [f.id, f.estado, f.pct, f.fase]));
   el.innerHTML = d.filas.length ? `<div class="tabla-scroll"><table class="cola"><thead><tr><th>${t("col.archivo")}</th><th>${t("col.estado")}</th>
     <th class="num">${t("ult.antes")}</th><th class="num">${t("ult.despues")}</th><th class="num">VMAF</th><th></th></tr></thead><tbody>${d.filas.map(f => {
-      const nom = f.ruta.split("/").pop(), vivo = f.estado === "en_curso" || f.estado === "cambiando";
+      const nom = f.ruta.split("/").pop(), vivo = ["en_curso", "cambiando", "equipo", "troceando"].includes(f.estado);
       const est = vivo ? `<div class="progreso"><i style="width:${Math.round(f.pct || 0)}%"></i></div><small>${Math.round(f.pct || 0)} % · ${esc(f.nombre_nodo || f.nodo || "")}${f.motor ? " · " + esc(MOT[f.motor] || f.motor) : ""}</small>`
         : `<span class="chip ${ESTADO_CHIP[f.estado] || ""}">${t("estado1." + f.estado)}</span>${f.motivo ? `<small>${esc(f.motivo)}</small>` : ""}`;
       const acc = [!vivo && f.estado !== "pendiente" ? `<a class="btn btn-icono" href="/api/sueltos/descargar/${f.id}" title="${t("sueltos.descargar")}">${ico("bajar")}</a>` : "",

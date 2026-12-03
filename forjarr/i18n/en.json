@@ -427,5 +427,16 @@
  "prf.calidad_auto": "Per-file quality",
  "prf.calidad_auto_ayuda": "If the test shows spare quality, compress a bit more and measure again (up to 3 times), never below the minimum.",
  "prf.recomprimir": "Re-encode bloated HEVC",
- "prf.recomprimir_ayuda": "Queues HEVC files far too heavy for their resolution (no HDR or Dolby Vision). If it saves nothing, the original stays."
+ "prf.recomprimir_ayuda": "Queues HEVC files far too heavy for their resolution (no HDR or Dolby Vision). If it saves nothing, the original stays.",
+ "aj.en_equipo": "Split long files across machines",
+ "aj.en_equipo_ayuda": "Videos over 40 min are cut into 10-min chunks and every free machine with the same engine encodes one. They are then joined and pass the same quality checks.",
+ "aj.headscale_url": "Headscale address",
+ "aj.headscale_url_ayuda": "Only if you run Headscale (self-hosted Tailscale) instead of Tailscale: shown in the invite instructions.",
+ "nodos.sin_via": "This server has no {via}: using {otra}.",
+ "nodos.hs_pasos": "No open ports: the other machine installs the Tailscale client and joins your Headscale with «tailscale up --login-server {url}»; approve it in Headscale. Then paste this line in PowerShell:",
+ "nodos.wg_pasos": "No ports beyond your existing WireGuard one: add the other machine as a peer (Unraid: Settings → VPN Manager), import its file in the WireGuard app and connect. Then paste this line in PowerShell:",
+ "ev.equipo": "{nombre}: split into {n} chunks across machines",
+ "ev.equipo_mal": "{nombre}: team split failed ({motivo}); it will be done whole on one machine",
+ "estado.equipo": "Team split",
+ "estado.troceando": "Cutting into chunks"
 }
