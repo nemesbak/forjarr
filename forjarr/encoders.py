@@ -278,6 +278,78 @@ def pistas(p, perfil):
     return a2, s2
 
 
+# ── audio: reglas por pista, como en Tdarr pero con nombres claros
+AUDIO_ENC = {"ac3": "ac3", "eac3": "eac3", "aac": "aac", "opus": "libopus", "flac": "flac", "mp3": "libmp3lame"}
+AUDIO_MAX_CANALES = {"ac3": 6, "eac3": 8, "aac": 8, "opus": 8, "flac": 8, "mp3": 2}
+
+
+def _codec_audio(s):
+    """dts, dts-hd ma, truehd, eac3, ac3, aac… (el perfil DTS-HD cuenta también como «dts»)."""
+    c = (s.get("codec_name") or "").lower()
+    prof = (s.get("profile") or "").lower()
+    if c == "dts" and "ma" in prof:
+        return {"dts", "dtshd", "dts-hd"}
+    if c == "dts" and "hra" in prof:
+        return {"dts", "dtshd", "dts-hd"}
+    return {c}
+
+
+def _toca(de, s):
+    """¿La regla se aplica a esta pista? «de» vacío = a todas; si no, lista de códecs o idiomas."""
+    quiere = {x.strip().lower() for x in str(de or "").split(",") if x.strip()}
+    if not quiere or "todas" in quiere:
+        return True
+    lang = ((s.get("tags") or {}).get("language") or "").lower()
+    return bool(quiere & _codec_audio(s)) or bool(lang and lang in idiomas(",".join(quiere)))
+
+
+def _elegir_audio(todos, quedan, de):
+    if de in ("primera", "", None):
+        return (quedan or todos or [None])[0]
+    if de == "mejor":                       # la de más canales
+        return max(todos, key=lambda s: (s.get("channels") or 0), default=None)
+    return next((s for s in todos if _toca(de, s)), None)
+
+
+def nombre_audio(x, s):
+    a = x.get("a") or "aac"
+    ch = int(x.get("canales") or 0) or min(s.get("channels") or 2, AUDIO_MAX_CANALES.get(a, 8))
+    return f"{a.upper()} {'2.0' if ch == 2 else '5.1' if ch == 6 else '7.1' if ch == 8 else ch}"
+
+
+def args_audio(i, s, regla):
+    """Opciones de ffmpeg para la pista de salida i a partir de la pista s y una regla {a, kbps, canales}."""
+    if not regla or (regla.get("a") or "copiar") == "copiar":
+        return [f"-c:a:{i}", "copy"]
+    a = regla["a"]
+    if a == "nucleo":                       # DTS-HD MA/HRA → núcleo DTS sin recodificar (sin pérdida)
+        return [f"-c:a:{i}", "copy"] + ([f"-bsf:a:{i}", "dca_core"] if "dts" in _codec_audio(s) else [])
+    if a in _codec_audio(s) and not regla.get("canales") and not regla.get("forzar"):
+        return [f"-c:a:{i}", "copy"]        # ya está en ese formato: no se toca
+    r = [f"-c:a:{i}", AUDIO_ENC.get(a, "aac")]
+    ch = int(regla.get("canales") or 0)
+    tope = AUDIO_MAX_CANALES.get(a, 8)
+    if ch or (s.get("channels") or 2) > tope:
+        r += [f"-ac:a:{i}", str(min(ch or tope, tope))]
+    if a == "opus" and (ch or s.get("channels") or 2) > 2:
+        r += [f"-mapping_family:a:{i}", "1", f"-filter:a:{i}", "aformat=channel_layouts=7.1|5.1|stereo"]
+    if a != "flac":
+        kb = int(regla.get("kbps") or {"ac3": 640, "eac3": 768, "aac": 192, "opus": 160, "mp3": 320}.get(a, 192))
+        r += [f"-b:a:{i}", f"{kb}k"]
+    return r
+
+
+def quitar_audio(audios, perfil):
+    """«Quitar pistas de audio por formato»: nunca deja el vídeo sin audio."""
+    q = set()
+    for x in extras(perfil, "audio_quitar"):
+        q |= {c.strip().lower() for c in str(x.get("codecs") or "").split(",") if c.strip()}
+    if not q:
+        return audios
+    r = [s for s in audios if not (_codec_audio(s) & q)]
+    return r or audios
+
+
 def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir=None):
     """ffmpeg completo: vídeo recodificado; audio, subtítulos copiables, adjuntos y capítulos tal cual.
     solo_video: un trozo de un archivo repartido en equipo. unir: lista concat de los trozos ya convertidos, que se juntan
@@ -306,13 +378,12 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
         elif c == "mov_text":
             sargs += [f"-c:s:{n}", "srt"]
         n += 1
-    audio = perfil.get("audio") or "copiar"
-    if audio == "aac":
-        aa = ["-c:a", "aac", "-b:a", "192k"]
-    elif audio == "opus":
-        aa = ["-c:a", "libopus", "-b:a", "160k"]
-    else:
-        aa = ["-c:a", "copy"]
+    audios = quitar_audio(audios, perfil)
+    base = {"aac": {"a": "aac", "kbps": 192}, "opus": {"a": "opus", "kbps": 160}}.get(perfil.get("audio") or "copiar")
+    aa = []
+    for i, s in enumerate(audios):           # cada pista con su regla: la primera «convertir audio» que le toque, o la general
+        regla = next((x for x in extras(perfil, "audio_convertir") if _toca(x.get("de"), s)), base)
+        aa += args_audio(i, s, regla)
     vind = vs.get("index", 0)
     e = "1" if unir else "0"           # índice de entrada del original
     smap = [x.replace("0:", e + ":", 1) if x.startswith("0:") else x for x in smap]
@@ -339,6 +410,17 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
         if k is not None:
             for i in range(n_aud):
                 cmd += [f"-disposition:a:{i}", "default" if i == k else "0"]
+    todos = [s for s in p.get("streams", []) if s.get("codec_type") == "audio"]
+    for x in extras(perfil, "audio_anadir"):          # una pista nueva sacada de otra concreta (p. ej. AC3 5.1 del DTS)
+        src_a = _elegir_audio(todos, audios, x.get("de") or "primera")
+        if src_a is None:
+            continue
+        cmd += ["-map", f"{e}:{src_a['index']}"] + args_audio(n_aud, src_a, x)
+        lang = (src_a.get("tags") or {}).get("language")
+        if lang:
+            cmd += [f"-metadata:s:a:{n_aud}", f"language={lang}"]
+        cmd += [f"-metadata:s:a:{n_aud}", f"title={x.get('titulo') or nombre_audio(x, src_a)}", f"-disposition:a:{n_aud}", "0"]
+        n_aud += 1
     if audios and extras(perfil, "estereo") and not (audios[0].get("channels") or 2) <= 2:
         x = extras(perfil, "estereo")[0]          # una pista estéreo AAC extra para teles y móviles que no con 5.1
         cmd += ["-map", f"{e}:{audios[0]['index']}", f"-c:a:{n_aud}", "aac", f"-ac:a:{n_aud}", "2",

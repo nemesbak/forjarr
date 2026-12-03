@@ -491,17 +491,21 @@ function editarPerfil(p) {
 const PASOS = {
   desentrelazar: [], ruido: [["nivel", "sel", ["suave", "medio", "fuerte"]]], fps_max: [["fps", "num", 30]],
   estereo: [["kbps", "num", 192]], idioma_defecto: [["idioma", "txt", "es"]], sin_titulo: [],
-  filtro: [["valor", "txt", ""]], ffmpeg: [["valor", "txt", ""]]};
+  filtro: [["valor", "txt", ""]], ffmpeg: [["valor", "txt", ""]],
+  audio_convertir: [["de", "txt", ""], ["a", "sel", ["ac3", "eac3", "aac", "opus", "flac", "nucleo", "copiar"]], ["canales", "sel", ["", "2", "6", "8"]], ["kbps", "num", ""]],
+  audio_anadir: [["de", "txt", "primera"], ["a", "sel", ["aac", "ac3", "eac3", "opus", "flac"]], ["canales", "sel", ["2", "6", "", "8"]], ["kbps", "num", ""]],
+  audio_quitar: [["codecs", "txt", ""]]};
+const REPETIBLES = new Set(["audio_convertir", "audio_anadir", "filtro", "ffmpeg"]);
 function pintarPasos() {
   const L = temp.extras, usados = new Set(L.map(x => x.id));
   $("#pasos").innerHTML = (L.length ? `<div class="pasos">${L.map((x, i) => `<div class="paso-x ${x.on === false ? "apagado" : ""}">
       <span class="orden">${i + 1}</span>
       <div class="paso-txt"><label class="interruptor"><input type="checkbox" class="sw" ${x.on !== false ? "checked" : ""} onchange="temp.extras[${i}].on=this.checked;this.closest('.paso-x').classList.toggle('apagado',!this.checked)"><span><b>${t("paso." + x.id)}</b></span></label><small>${t("paso." + x.id + "_ayuda")}</small></div>
       <div class="paso-opc">${(PASOS[x.id] || []).map(([k, tp, def]) => tp === "sel"
-        ? `<select onchange="temp.extras[${i}].${k}=this.value">${def.map(v => `<option value="${v}" ${(x[k] || def[0]) === v ? "selected" : ""}>${t("paso.v_" + v)}</option>`).join("")}</select>`
-        : `<input ${tp === "num" ? 'type="number"' : 'type="text" class="mono"'} value="${esc(x[k] ?? def)}" placeholder="${esc(t("paso." + x.id + "_ph"))}" oninput="temp.extras[${i}].${k}=${tp === "num" ? "Number(this.value)" : "this.value"}">`).join("")}</div>
+        ? `<select onchange="temp.extras[${i}].${k}=this.value">${def.map(v => `<option value="${v}" ${String(x[k] ?? def[0]) === v ? "selected" : ""}>${t("paso.v_" + (v || "igual"))}</option>`).join("")}</select>`
+        : `<input ${tp === "num" ? 'type="number"' : 'type="text" class="mono"'} value="${esc(x[k] ?? def)}" placeholder="${esc(t("paso." + x.id + "_" + k + "_ph"))}" title="${esc(t("paso." + x.id + "_" + k + "_ph"))}" oninput="temp.extras[${i}].${k}=${tp === "num" ? "Number(this.value)" : "this.value"}">`).join("")}</div>
       <span class="flechas"><button class="btn btn-icono peq plano" ${i ? "" : "disabled"} onclick="moverPaso(${i},-1)">${ico("arriba")}</button><button class="btn btn-icono peq plano" onclick="temp.extras.splice(${i},1);pintarPasos()" title="${t("comun.borrar")}">${ico("x")}</button></span></div>`).join("")}</div>` : "") +
-    `<div class="pasos-nuevos">${Object.keys(PASOS).filter(k => !usados.has(k)).map(k => `<button class="btn plano peq" title="${esc(t("paso." + k + "_ayuda"))}" onclick="anadirPaso('${k}')">${ico("mas")}<span>${t("paso." + k)}</span></button>`).join("")}</div>`;
+    `<div class="pasos-nuevos">${Object.keys(PASOS).filter(k => REPETIBLES.has(k) || !usados.has(k)).map(k => `<button class="btn plano peq" title="${esc(t("paso." + k + "_ayuda"))}" onclick="anadirPaso('${k}')">${ico("mas")}<span>${t("paso." + k)}</span></button>`).join("")}</div>`;
 }
 function anadirPaso(id) { const x = {id, on: true}; (PASOS[id] || []).forEach(([k, tp, def]) => x[k] = tp === "sel" ? def[0] : def); temp.extras.push(x); pintarPasos(); }
 function moverPaso(i, d) { const j = i + d; if (j < 0 || j >= temp.extras.length) return; [temp.extras[i], temp.extras[j]] = [temp.extras[j], temp.extras[i]]; pintarPasos(); }
@@ -576,16 +580,18 @@ VISTAS.nodos = async function () {
       : `<div class="pie-tarjeta"><small class="tenue">${esc(resumenCfg(n))}${n.interno ? " · " + t("nodos.interno") : ""}</small><div class="grupo-btn">
       <button class="btn btn-icono plano" title="${t("nodos.configurar")}" onclick="editarNodo('${n.id}')">${ico("ajustes")}</button>
       ${n.interno ? "" : `<button class="btn btn-icono plano peligro" title="${t("nodos.olvidar")}" onclick="accionNodo('${n.id}','borrar')">${ico("borrar")}</button>`}</div></div>`}
-  </div>`).join("")}
-  <div class="tarjeta anadir"><div class="titulo-ico"><span class="kpi-ico azul">${ico("mas")}</span><div><b>${t("nodos.anadir")}</b><small>${t("nodos.anadir_texto")}</small></div></div>
-    <div class="paso"><span>1</span><div><b>Docker / Unraid</b><pre>docker run -d --name forjarr-node --network host \\
-  -e FORJARR_MODE=node --runtime=nvidia \\
-  -v /mnt/user:/mnt/user ghcr.io/nemesbak/forjarr</pre></div></div>
-    <div class="paso"><span>2</span><div><b>Windows</b><p class="ayuda">${t("nodos.windows")}</p>
-      <div class="con-boton"><input readonly class="mono" id="linea-win" value="irm ${esc(location.origin)}/nodo.ps1 | iex"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-win')">${ico("copiar")}</button></div></div></div>
-    <div class="paso"><span>3</span><div><b>${t("nodos.remoto")}</b><p class="ayuda">${t("nodos.remoto_ayuda")}</p>
-      <div id="invitacion" class="grupo-btn"><button class="btn" onclick="invitarNodo('tailscale')">${ico("nodos")}<span>${t("nodos.invitar_ts")}</span></button><button class="btn plano" onclick="invitarNodo('headscale')">Headscale</button><button class="btn plano" onclick="invitarNodo('wireguard')">WireGuard</button><button class="btn plano" onclick="invitarNodo('publica')">${t("nodos.invitar_web")}</button></div></div></div>
-    <div class="paso"><span>4</span><div><b>${t("nodos.paso3")}</b><p class="ayuda">${t("nodos.paso3_txt")}</p></div></div></div></div>`;
+  </div>`).join("")}</div>
+  <div class="tarjeta anadir-guia"><div class="t-cab"><div class="titulo-ico"><span class="kpi-ico azul">${ico("mas")}</span><div><b>${t("nodos.anadir")}</b><small>${t("nodos.anadir_texto")} ${t("nodos.paso3_txt")}</small></div></div></div>
+    <div class="guia-cols">
+      <div class="guia-col"><b>${ico("cpu")} Windows</b><p class="ayuda">${t("nodos.windows")}</p>
+        <div class="con-boton"><input readonly class="mono" id="linea-win" value="irm ${esc(location.origin)}/nodo.ps1 | iex"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-win')">${ico("copiar")}</button></div></div>
+      <div class="guia-col"><b>${ico("nodos")} Docker / Unraid</b><p class="ayuda">${t("nodos.docker_ayuda")}</p>
+        <pre class="mono">docker run -d --name forjarr-node --network host \
+  -e FORJARR_MODE=node --runtime=nvidia \
+  -v /mnt/user:/mnt/user ghcr.io/nemesbak/forjarr</pre></div>
+      <div class="guia-col"><b>${ico("subir")} ${t("nodos.remoto")}</b><p class="ayuda">${t("nodos.remoto_corto")}</p>
+        <div id="invitacion" class="grupo-btn"><button class="btn" onclick="invitarNodo('tailscale')">Tailscale</button><button class="btn plano" onclick="invitarNodo('headscale')">Headscale</button><button class="btn plano" onclick="invitarNodo('wireguard')">WireGuard</button><button class="btn plano" onclick="invitarNodo('publica')">${t("nodos.invitar_web")}</button></div></div>
+    </div></div>`;
 };
 async function invitarNodo(via) {
   const r = await api("/api/nodos/invitar", {via});
