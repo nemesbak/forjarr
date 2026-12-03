@@ -134,6 +134,7 @@ async function refrescar() {
   b.className = "btn" + (EST.pausa ? " ascua" : "");
   const f = $("#freno"); f.classList.toggle("oculto", !EST.freno); f.innerHTML = ico("pausa") + esc(EST.freno || "");
   pintarMenu();
+  avisarSueltos();
   if (VISTA === "panel") VISTAS.panel();
   if (VISTA === "sueltos") refrescarSueltos();
   const fs = JSON.stringify(EST.salud || {});
@@ -209,7 +210,7 @@ function bloquesPanel(st) {
     nodos: activos().map(n => { const h = huecosNodo(n), tot = h.g.length + h.c.length, oc = [...h.g, ...h.c].filter(Boolean).length;
       return `<div class="b-rack"><div class="lista-txt"><b><span class="punto ${n.conectado ? "on" : ""}"></span> ${esc(n.nombre)}</b><small>${esc(hwNodo(n))} · ${oc}/${tot}</small></div><div class="b-carga">${[...Array(10)].map((_, i) => `<i class="${tot && i < Math.round(oc / tot * 10) ? "on" : ""}"></i>`).join("")}</div></div>`; }).join(""),
     act: `<div class="scroll"><table><thead><tr><th>${t("col.hora")}</th><th>${t("col.archivo")}</th><th class="num">${t("col.ahorro")}</th><th class="num">VMAF</th><th>${t("col.motor")}</th></tr></thead><tbody>${evs.filter(v => v.x).map(({e, x}) => `<tr><td class="num tenue">${esc(e.fecha.slice(11, 16))}</td><td><span class="b-nom">${esc(x.n)}</span></td><td class="num">${x.a.toFixed(2)} → ${x.d.toFixed(2)} GB <small class="ok-t">−${100 - x.p}%</small></td><td class="num">${esc(x.v || "—")}</td><td><span class="chip">${MOT[x.m] || esc(x.m || "")}</span></td></tr>`).join("")}</tbody></table></div>`};
-  const pista = (x, cpu) => `<div class="c-job ${cpu ? "cpu" : ""}" style="--p:${x.pct || 0}%"><span class="c-tipo">${cpu ? "CPU" : "GPU"}</span><span class="c-nom" title="${esc(x.fichero)}">${esc(nombreLimpio(x.fichero))}</span>${pausa(x)}<span class="tenue num">${x.fps ? Math.round(x.fps) + " fps" : esc(t("fase." + (x.fase || "convirtiendo")))}</span><b class="num">${Math.round(x.pct || 0)}%</b></div>`;
+  const pista = (x, cpu) => `<div class="c-job ${cpu ? "cpu" : ""}" style="--p:${x.pct || 0}%"><span class="c-tipo">${cpu ? "CPU" : "GPU"}</span><span class="c-nom" title="${esc(x.fichero)}">${esc(nombreLimpio(x.fichero))}</span>${pausa(x)}<span class="tenue num">${x.fps ? Math.round(x.fps) + " fps" : esc(t("fase." + (x.fase || "convirtiendo")))}</span>${x.pct > 2 && x.seg ? `<span class="tenue num c-eta">~${durCorta(Math.round(x.seg * (100 - x.pct) / x.pct))}</span>` : ""}<b class="num">${Math.round(x.pct || 0)}%</b></div>`;
   return {
     // un bloque por equipo: cabecera de una línea (nombre, hardware, huecos como puntitos) y debajo solo lo que convierte
     carriles: activos(true).map(n => { const h = huecosNodo(n), gl = h.g.filter(x => !x).length, cl = h.c.filter(x => !x).length;
@@ -219,7 +220,7 @@ function bloquesPanel(st) {
       const grupo = (et, arr, cpu, hay) => !hay ? "" : !arr.length ? `<span class="c-mot off" title="${esc(t("panel.mot_off", {m: et}))}"><em>${et}</em>${ico("x")}</span>`
         : `<span class="c-mot ${cpu ? "cpu" : ""}" title="${esc(t("panel.mot_uso", {m: et, o: arr.filter(Boolean).length, t: arr.length}))}"><em>${et}</em>${arr.map(x => `<i class="${x ? "on" : ""}"></i>`).join("")}</span>`;
       const pips = grupo("GPU", h.g, false, hwNodo(n) !== "CPU" || h.g.length) + grupo("CPU", h.c, true, true);
-      return `<div class="c-carril ${ocupado ? "" : "quieto"}"><div class="c-quien"><span class="punto on"></span><b>${esc(n.nombre)}</b><small>${esc(hwNodo(n))}</small>${estado ? `<span class="c-libres">${esc(estado)}</span>` : ""}<span class="c-pips" title="${esc(libres ? t("panel.libres", {libres}) : "")}">${pips}</span></div>${ocupado}</div>`; }).join("") || nada,
+      return `<div class="c-carril ${ocupado ? "" : "quieto"}"><div class="c-quien"><span class="punto on"></span><b>${esc(n.nombre)}</b><small>${esc(hwNodo(n))}</small>${ocupado ? `<span class="c-fps num">${Math.round([...h.g, ...h.c].reduce((a, x) => a + (x?.fps || 0), 0))} fps</span>` : ""}${estado ? `<span class="c-libres">${esc(estado)}</span>` : ""}<span class="c-pips" title="${esc(libres ? t("panel.libres", {libres}) : "")}">${pips}</span></div>${ocupado}</div>`; }).join("") || nada,
     act: (evs.some(v => !v.x) ? `<div class="eventos c-otros">${evs.filter(v => !v.x).slice(0, 8).map(v => linea(v.e)).join("")}</div>` : "") + `<div class="c-feed">${evs.filter(v => v.x).map(({e, x}) => x ? `<div class="c-ev"><div class="c-top"><span class="c-ini" style="--h:${[...x.n].reduce((h, c) => h * 31 + c.charCodeAt(0) & 1023, 7) % 360}">${esc(x.n[0] || "?")}</span><div class="lista-txt"><b title="${esc(x.n)}">${esc(x.n)}</b><small>${esc(e.fecha.slice(11, 16))}${x.m ? " · " + (MOT[x.m] || esc(x.m)) : ""}${x.dur ? " · " + esc(x.dur) : ""}</small></div><span class="chip ok">−${100 - x.p}%</span></div><div class="c-pesos"><span>${t("panel.antes")}</span><i></i><span>${t("panel.ahora")}</span><i class="v" style="width:${x.p}%"></i></div><small class="tenue num">${x.a.toFixed(2)} → ${x.d.toFixed(2)} GB${x.v ? " · VMAF " + esc(x.v) : ""}</small></div>` : `<div class="c-ev otro">${linea(e)}</div>`).join("")}</div>`};
 }
 const TIPO_EV = {hecho: "ok", saltado: "neutro", error: "mal", nodo: "info", escaneo: "info", info: "neutro", resumen: "neutro"};
@@ -241,7 +242,7 @@ async function pintarUltimas() {
   const nombre = id => (EST.nodos.find(n => n.id === id) || {}).nombre || id || "—";
   ULT.html = d.filas.length ? `<div class="scroll"><table class="ultimas"><thead><tr><th>${t("ult.titulo")}</th><th>${t("ult.equipo")}</th><th class="num">${t("panel.antes")}</th><th class="num">${t("ult.despues")}</th><th class="num">${t("col.ahorro")}</th><th class="num">${t("ult.calidad")}</th><th class="num">${t("ult.tiempo")}</th><th class="num">${t("ult.cuando")}</th></tr></thead><tbody>${d.filas.map(r => {
     const ok = r.estado === "hecho" && r.nuevo, fich = (r.original || r.ruta).split("/").pop();
-    return `<tr><td><b>${esc(tituloDe(r.original || r.ruta))}</b><small class="ult-f" title="${esc(fich)}">${esc(r.estado === "hecho" ? fich : (r.motivo || fich))}</small></td>
+    return `<tr class="clicable" onclick="ficha(${r.id})"><td><b>${esc(tituloDe(r.original || r.ruta))}</b><small class="ult-f" title="${esc(fich)}">${esc(r.estado === "hecho" ? fich : (r.motivo || fich))}</small></td>
       <td>${r.nodo ? `<span class="chip">${esc(nombre(r.nodo))} · ${t(r.motor === "cpu" ? "ult.procesador" : "ult.grafica")}</span>` : `<span class="chip ${r.estado === "error" ? "mal" : ""}">${t("estado." + r.estado)}</span>`}</td>
       <td class="num">${GB(r.size)}</td><td class="num">${ok ? GB(r.nuevo) : "—"}</td>
       <td class="num">${ok ? `<span class="ok-t">−${Math.round((1 - r.nuevo / r.size) * 100)} %</span>` : "—"}</td>
@@ -255,14 +256,15 @@ VISTAS.panel = function () {
   const T = EST.totales, pe = T.por_estado || {};
   const hechos = pe.hecho || 0, total = hechos + T.faltan + (pe.saltado || 0) + (pe.error || 0);
   const dias = EST.dias.slice(-14), maxDia = Math.max(1, ...dias.map(d => (d.antes || 0) - (d.despues || 0)));
-  const kpi = (icono, titulo, valor, sub, cls = "") => `<div class="tarjeta kpi"><span class="kpi-ico ${cls}">${ico(icono)}</span><div class="kpi-txt"><div class="kpi-cab">${esc(titulo)}</div><div class="v">${valor}</div><div class="s">${sub}</div></div></div>`;
+  const kpi = (icono, titulo, valor, sub, cls = "", sp = "") => `<div class="tarjeta kpi"><span class="kpi-ico ${cls}">${ico(icono)}</span><div class="kpi-txt"><div class="kpi-cab">${esc(titulo)}</div><div class="v">${valor}</div><div class="s">${sub}</div></div>${sp}</div>`;
+  const d14 = EST.dias.slice(-14), fin = T.dias ? new Date(Date.now() + T.dias * 864e5) : null;
   const B = bloquesPanel(ESTILO.equipos);
   const esc_ = Object.values(EST.escaneando || {}).map(v => `<div class="aviso-linea">${ico("refrescar", "gira")}${t("panel.escaneando", {n: num(v.vistos), nuevos: num(v.nuevos)})}</div>`).join("");
   $("#vista").innerHTML = `${esc_}
   <div class="rejilla kpis">
-    ${kpi("disco", t("panel.ahorrado"), `<span class="ascua">${GB(T.ahorro)}</span>`, T.antes ? t("panel.ahorrado_sub", {a: GB(T.antes), d: GB(T.despues)}) : t("panel.aun_nada"), "azul")}
-    ${kpi("hecho", t("panel.hechos"), num(hechos), total ? t("panel.hechos_sub", {total: num(total), p: pct(hechos, total)}) : "—", "verde")}
-    ${kpi("cola", t("panel.en_cola"), num(T.faltan), T.faltan ? GB(T.faltan_bytes) : t("panel.cola_vacia"), "ambar")}
+    ${kpi("disco", t("panel.ahorrado"), `<span class="ascua">${GB(T.ahorro)}</span>`, T.antes ? t("panel.ahorrado_sub", {a: GB(T.antes), d: GB(T.despues)}) : t("panel.aun_nada"), "azul", chispa(d14.map(d => (d.antes || 0) - (d.despues || 0)), "primario"))}
+    ${kpi("hecho", t("panel.hechos"), num(hechos), total ? t("panel.hechos_sub", {total: num(total), p: pct(hechos, total)}) : "—", "verde", chispa(d14.map(d => d.n), "ok"))}
+    ${kpi("cola", t("panel.en_cola"), num(T.faltan), T.faltan ? GB(T.faltan_bytes) + (fin ? " · " + t("panel.fin", {f: fin.toLocaleDateString(LANG, {day: "numeric", month: "short"})}) : "") : t("panel.cola_vacia"), "ambar")}
     ${kpi("reloj", t("panel.ritmo"), num(T.ritmo_24h), T.dias ? t("panel.dias", {d: Math.max(1, Math.round(T.dias))}) : t("panel.sin_ritmo"), "violeta")}
   </div>
   ${ESTILO.equipos === "c" ? `<div class="tarjeta"><div class="t-cab"><h3>${t("panel.equipos")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div><div class="c-equipos">${B.carriles}</div></div>`
@@ -275,8 +277,9 @@ VISTAS.panel = function () {
     <div class="tarjeta"><div class="t-cab"><h3>${t("panel.eventos")}</h3></div><div class="registro">${EST.eventos.map(e => `<div class="reg"><time>${esc(e.fecha.slice(8, 10) + "/" + e.fecha.slice(5, 7) + " " + e.fecha.slice(11, 16))}</time><span class="punto ${TIPO_EV[e.tipo] || "neutro"}"></span><span>${esc(e.texto.split("\n")[0])}</span></div>`).join("") || `<p class="tenue">—</p>`}</div></div>
   </div>
   <div class="tarjeta" id="ultimas"><div class="t-cab"><h3>${t("panel.ultimas")}</h3><div class="filtro-seg">${[["terminados", "ult.todas"], ["hecho", "ult.hechas"], ["saltado", "ult.saltadas"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ULT.f === k ? "on" : ""}" onclick="ULT.f='${k}';ULT.clave='';pintarUltimas()">${t(l)}</button>`).join("")}</div></div><div id="ultimas-tabla">${ULT.html || ""}</div></div>
+  <div class="rejilla dos"><div class="tarjeta"><div class="t-cab"><h3>${t("panel.mapa")}</h3><small class="tenue">${t("panel.cuatro_semanas")}</small></div>${mapaActividad(EST.mapa)}</div>
   <div class="tarjeta"><div class="t-cab"><h3>${t("panel.por_motor")}</h3></div>${EST.por_motor.length ? `<table><thead><tr><th>${t("col.motor")}</th><th class="num">${t("col.n")}</th><th class="num">${t("col.ahorro")}</th><th class="num">VMAF</th></tr></thead><tbody>
-      ${EST.por_motor.map(m => `<tr><td><span class="chip">${MOT[m.motor] || esc(m.motor)}</span></td><td class="num">${num(m.n)}</td><td class="num">${GB((m.antes || 0) - (m.despues || 0))} <small class="tenue">${pct(m.despues, m.antes)}</small></td><td class="num">${m.vmaf ? m.vmaf.toFixed(1) : "—"}</td></tr>`).join("")}</tbody></table>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div>
+      ${EST.por_motor.map(m => `<tr><td><span class="chip">${MOT[m.motor] || esc(m.motor)}</span></td><td class="num">${num(m.n)}</td><td class="num">${GB((m.antes || 0) - (m.despues || 0))} <small class="tenue">${pct(m.despues, m.antes)}</small></td><td class="num">${m.vmaf ? m.vmaf.toFixed(1) : "—"}</td></tr>`).join("")}</tbody></table>` : `<p class="tenue">${t("panel.sin_datos")}</p>`}</div></div>
 `;
   pintarUltimas();
 };
@@ -467,13 +470,15 @@ VISTAS.nodos = async function () {
     <div class="paso"><span>2</span><div><b>Windows</b><p class="ayuda">${t("nodos.windows")}</p>
       <div class="con-boton"><input readonly class="mono" id="linea-win" value="irm ${esc(location.origin)}/nodo.ps1 | iex"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-win')">${ico("copiar")}</button></div></div></div>
     <div class="paso"><span>3</span><div><b>${t("nodos.remoto")}</b><p class="ayuda">${t("nodos.remoto_ayuda")}</p>
-      <div id="invitacion"><button class="btn" onclick="invitarNodo()">${ico("nodos")}<span>${t("nodos.invitar")}</span></button></div></div></div>
+      <div id="invitacion" class="grupo-btn"><button class="btn" onclick="invitarNodo('tailscale')">${ico("nodos")}<span>${t("nodos.invitar_ts")}</span></button><button class="btn plano" onclick="invitarNodo('publica')">${t("nodos.invitar_web")}</button></div></div></div>
     <div class="paso"><span>4</span><div><b>${t("nodos.paso3")}</b><p class="ayuda">${t("nodos.paso3_txt")}</p></div></div></div></div>`;
 };
-async function invitarNodo() {
-  const r = await api("/api/nodos/invitar", {});
+async function invitarNodo(via) {
+  const r = await api("/api/nodos/invitar", {via});
   if (r.error) return toast(r.error, "mal");
-  $("#invitacion").innerHTML = `<div class="con-boton"><input readonly class="mono" id="linea-inv" value="${esc(r.linea)}"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-inv')">${ico("copiar")}</button></div><p class="ayuda">${t("nodos.invitacion_dura", {h: r.horas})}</p>`;
+  if (via === "tailscale" && r.via !== "tailscale") toast(t("nodos.sin_tailscale"), "aviso");
+  $("#invitacion").classList.remove("grupo-btn");
+  $("#invitacion").innerHTML = (r.via === "tailscale" ? `<p class="ayuda">${t("nodos.ts_pasos")}</p>` : "") + `<div class="con-boton"><input readonly class="mono" id="linea-inv" value="${esc(r.linea)}"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-inv')">${ico("copiar")}</button></div><p class="ayuda">${t("nodos.invitacion_dura", {h: r.horas})}</p>`;
 }
 function avisoVersion(n) {
   if (!n.auto) return `<p class="ayuda aviso-version">${ico("aviso")} ${t((n.caps.so || "").startsWith("Windows") ? "nodos.vieja_windows" : "nodos.vieja_docker")}</p>`;
@@ -665,8 +670,9 @@ async function accionSuelto(id, a) { if (a === "borrar" && !await dialogo(t("sue
   await api(`/api/sueltos/${id}/${a}`, {}); refrescarSueltos(); }
 let SUBIENDO = false;
 // Al soltar o elegir vídeos: ventana para decidir cómo se convierten (se recuerda la última elección)
+function pedirAvisos() { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); }
 async function subirArchivos(lista) {
-  lista = [...lista]; if (!lista.length) return;
+  pedirAvisos(); lista = [...lista]; if (!lista.length) return;
   const [prf, nodos] = await Promise.all([api("/api/perfiles"), api("/api/nodos")]);
   const o = JSON.parse(localStorage.forjarrOpc || "{}");
   const op = (v, txt, sel) => `<option value="${esc(v)}" ${String(sel ?? "") === String(v) ? "selected" : ""}>${esc(txt)}</option>`;
@@ -812,3 +818,46 @@ async function verEstadisticas(id, nombre) {
   addEventListener("scroll", e => { if (abierto && !abierto.lista.contains(e.target)) cerrarLista(); }, true);
   addEventListener("resize", cerrarLista);
 })();
+
+// ── gráfica diminuta bajo cada cifra (últimos 14 días)
+function chispa(v, color) {
+  if (v.length < 2) return "";
+  const max = Math.max(1, ...v), w = 96, h = 30, pts = v.map((x, i) => `${(i / (v.length - 1) * w).toFixed(1)},${(h - 2 - x / max * (h - 4)).toFixed(1)}`);
+  return `<svg class="chispa" viewBox="0 0 ${w} ${h}" style="--c:var(--${color})" aria-hidden="true"><polygon points="0,${h} ${pts.join(" ")} ${w},${h}"/><polyline points="${pts.join(" ")}"/></svg>`;
+}
+// ── mapa de actividad: 7 días × 24 horas, más intenso cuanto más se convirtió
+function mapaActividad(m) {
+  if (!m || !m.length) return `<p class="tenue">${t("panel.sin_datos")}</p>`;
+  const max = Math.max(1, ...m.flat()), dias = t("panel.dias_sem").split(",");
+  return `<div class="mapa">${m.map((fila, d) => `<span class="mapa-dia">${esc(dias[d] || "")}</span>${fila.map((v, h) => `<i title="${esc(dias[d])} ${h}:00 · ${v}" style="--a:${v ? .15 + v / max * .85 : 0}"></i>`).join("")}`).join("")}
+    <span></span>${[0, 6, 12, 18].map(h => `<small style="grid-column:${h + 2}/span 6">${h}h</small>`).join("")}</div>`;
+}
+// ── ficha de un archivo: antes y después, y comparador de fotogramas
+async function ficha(id) {
+  const r = await api(`/api/archivo?id=${id}`); if (!r.id) return;
+  const i = r.info || {}, ok = r.estado === "hecho" && r.nuevo, nodo = (EST.nodos.find(n => n.id === r.nodo) || {}).nombre || r.nodo || "—";
+  const fila = (k, a, d) => `<tr><td class="tenue">${k}</td><td class="num">${a}</td><td class="num">${d}</td></tr>`;
+  modal(`<div class="ficha"><div class="t-cab"><div class="lista-txt"><h3>${esc(tituloDe(r.original || r.ruta))}</h3><small class="tenue mono">${esc((r.ruta || "").split("/").pop())}</small></div><button class="btn btn-icono" onclick="cerrar()">${ico("x")}</button></div>
+    <div class="ficha-chips"><span class="chip ${ESTADO_CHIP[r.estado] || ""}">${t("estado1." + r.estado)}</span>${r.motor ? `<span class="chip">${esc(nodo)} · ${MOT[r.motor] || esc(r.motor)}</span>` : ""}${r.vmaf ? `<span class="chip ok">VMAF ${r.vmaf.toFixed(1)}</span>` : ""}${r.seg ? `<span class="chip">${durCorta(r.seg)}</span>` : ""}${i.hdr ? `<span class="chip">HDR</span>` : ""}${i.dv ? `<span class="chip">Dolby Vision</span>` : ""}</div>
+    ${ok ? `<div class="comparador" id="cmp" style="--x:50%"><img src="/api/foto/${r.id}/a" alt="" onerror="this.closest('.comparador').remove()"><img class="despues" src="/api/foto/${r.id}/d" alt=""><span class="et izq">${t("panel.antes")}</span><span class="et der">${t("panel.ahora")}</span><input type="range" min="0" max="100" value="50" aria-label="${t("ficha.comparar")}" oninput="this.parentNode.style.setProperty('--x', this.value + '%')"></div>` : ""}
+    <table class="ficha-tabla"><thead><tr><th></th><th class="num">${t("panel.antes")}</th><th class="num">${t("panel.ahora")}</th></tr></thead><tbody>
+      ${fila(t("ficha.tamano"), GB(r.size), ok ? `${GB(r.nuevo)} <small class="ok-t">−${Math.round((1 - r.nuevo / r.size) * 100)} %</small>` : "—")}
+      ${fila(t("ficha.codec"), esc((i.codec || "?").toUpperCase()), ok ? esc((r.codec || "").toUpperCase()) : "—")}
+      ${fila(t("ficha.resolucion"), i.width ? `${i.width}×${i.height}` : "—", ok ? (i.width ? `${i.width}×${i.height}` : "—") : "—")}
+      ${fila(t("ficha.bitrate"), i.kbps ? num(i.kbps) + " kbps" : "—", ok && i.dur ? num(Math.round(r.nuevo * 8 / i.dur / 1000)) + " kbps" : "—")}
+      ${fila(t("ficha.pistas"), `${i.audios || 0} · ${i.subs || 0}`, "")}
+    </tbody></table>${r.motivo ? `<p class="ayuda">${esc(r.motivo)}</p>` : ""}</div>`);
+}
+// ── aviso del sistema cuando termina un archivo arrastrado y la web no está a la vista
+let ULT_EV = null;
+function avisarSueltos() {
+  const ev = EST.eventos || [], top = ev[0] && ev[0].fecha + ev[0].texto;
+  if (ULT_EV !== null && "Notification" in window && Notification.permission === "granted" && document.hidden) {
+    const nombres = SUB.map(x => x.nombre.replace(/\.[^.]+$/, ""));
+    for (const e of ev) { if (e.fecha + e.texto === ULT_EV) break;
+      if (e.tipo === "hecho" && nombres.some(n => e.texto.includes(n))) new Notification("Forjarr", {body: e.texto.split("\n")[0], icon: "logo.png"}); }
+  }
+  ULT_EV = top || "";
+}
+// ── instalable como aplicación (solo funciona por HTTPS o en localhost)
+if ("serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});

@@ -647,3 +647,35 @@ div.aviso-version .btn{flex:none;height:28px;padding:0 10px;font-size:12.5px}
 .kpis .kpi-txt{flex:none}
 .kpis .kpi .v{font-size:20px}
 @media(max-width:900px){.kpis{grid-template-columns:1fr 1fr}.kpis .kpi:nth-child(3){border-left:0}.kpis .kpi:nth-child(n+3){border-top:1px solid var(--borde)}}
+
+/* ── tanda 2026-12-03: chispas, mapa, ficha, comparador, tablas que no se salen */
+.kpi{position:relative;overflow:hidden}
+.chispa{position:absolute;right:12px;bottom:10px;width:84px;height:28px;opacity:.9;pointer-events:none}
+.chispa polygon{fill:color-mix(in srgb,var(--c) 14%,transparent)}
+.chispa polyline{fill:none;stroke:var(--c);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+@media(max-width:1300px){.chispa{display:none}}
+.mapa{display:grid;grid-template-columns:34px repeat(24,1fr);gap:3px;align-items:center}
+.mapa i{aspect-ratio:1;border-radius:3px;background:color-mix(in srgb,var(--primario) calc(var(--a) * 100%),var(--panel2))}
+.mapa-dia{font-size:11px;color:var(--tenue)}
+.mapa small{font-size:10.5px;color:var(--tenue)}
+.c-fps{flex:none;font-size:11.5px;color:var(--suave)}
+.c-eta{font-size:11.5px}
+tr.clicable{cursor:pointer}
+tr.clicable:hover td{background:var(--hover)}
+#ultimas{container-type:inline-size;overflow:hidden}
+#ultimas .scroll{overflow-x:auto;max-width:100%}
+#ultimas .ult-f{max-width:min(420px,40cqi)}
+@container (max-width:900px){table.ultimas th:nth-child(2),table.ultimas td:nth-child(2),table.ultimas th:nth-child(7),table.ultimas td:nth-child(7){display:none}}
+@container (max-width:620px){table.ultimas th:nth-child(3),table.ultimas td:nth-child(3),table.ultimas th:nth-child(4),table.ultimas td:nth-child(4),table.ultimas th:nth-child(8),table.ultimas td:nth-child(8){display:none}}
+.ficha{display:grid;gap:14px;min-width:min(720px,86vw)}
+.ficha h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ficha .t-cab{margin:0;gap:12px}
+.ficha-chips{display:flex;gap:6px;flex-wrap:wrap}
+.comparador{position:relative;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:16/9;user-select:none}
+.comparador img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.comparador img.despues{clip-path:inset(0 0 0 var(--x))}
+.comparador::after{content:"";position:absolute;top:0;bottom:0;left:var(--x);width:2px;background:#fff;box-shadow:0 0 8px rgba(0,0,0,.6);pointer-events:none}
+.comparador input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}
+.comparador .et{position:absolute;top:10px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:rgba(0,0,0,.6);color:#fff;pointer-events:none}
+.comparador .et.izq{left:10px}.comparador .et.der{right:10px}
+.ficha-tabla td,.ficha-tabla th{padding:7px 10px}

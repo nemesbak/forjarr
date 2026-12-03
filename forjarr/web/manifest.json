@@ -1,0 +1,14 @@
+{
+  "name": "Forjarr",
+  "short_name": "Forjarr",
+  "description": "Convierte tu biblioteca a HEVC/AV1 comprobando la calidad",
+  "start_url": "./#panel",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#121212",
+  "theme_color": "#121212",
+  "icons": [
+    {"src": "logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "logo.svg", "sizes": "any", "type": "image/svg+xml"}
+  ]
+}

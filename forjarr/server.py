@@ -1,5 +1,8 @@
 """Servidor de Forjarr: bibliotecas, cola, nodos, plugins, interfaz web y API."""
 import hashlib
+import ipaddress
+import socket
+import subprocess
 import http.cookies
 import json
 import mimetypes
@@ -481,6 +484,20 @@ def resultado(n, d):
     return {"ok": True}
 
 
+def fotogramas(fid, viejo, parte, dur):
+    """Un fotograma del original y otro del convertido en el mismo instante, para compararlos en la ficha del archivo."""
+    try:
+        from .common import config_dir, ffmpeg_bin
+        dst = os.path.join(config_dir(), "fotos")
+        os.makedirs(dst, exist_ok=True)
+        ss = f"{max(1.0, (dur or 60) * 0.37):.2f}"
+        for k, src in (("a", viejo), ("d", parte)):
+            subprocess.run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-ss", ss, "-i", src, "-frames:v", "1",
+                            "-vf", "scale=1280:-2", "-q:v", "3", os.path.join(dst, f"{fid}-{k}.jpg")], timeout=60, capture_output=True)
+    except Exception as e:
+        log(f"fotogramas {fid}: {e}")
+
+
 def cambiar(fid, parte, n, d):
     """Pone el archivo nuevo en lugar del original: permisos del original, plugins antes/después, original a la papelera
     o borrado. Si algo falla antes de tocar el original, el original queda intacto y el archivo vuelve a la cola."""
@@ -501,6 +518,7 @@ def cambiar(fid, parte, n, d):
             raise RuntimeError("el original ya no está")
         for m, opts in activos("antes_de_cambiar"):
             plugins.llamar(m, "antes_de_cambiar", ctx, opts)
+        fotogramas(fid, viejo, parte, f["dur"])
         st = os.stat(viejo)
         os.chmod(parte, st.st_mode & 0o7777)
         try:
@@ -629,6 +647,24 @@ def nodos_lista():
     return out
 
 
+_mapa = {"t": 0, "v": []}
+
+
+def mapa_actividad():
+    """Conversiones terminadas por día de la semana y hora en las últimas 4 semanas (7×24)."""
+    if time.time() - _mapa["t"] > 300:
+        m = [[0] * 24 for _ in range(7)]
+        for r in db().execute("SELECT fecha FROM archivos WHERE estado='hecho' AND fecha >= ?",
+                              (time.strftime("%Y-%m-%d", time.localtime(time.time() - 28 * 86400)),)):
+            try:
+                tt = time.strptime(r["fecha"][:16], "%Y-%m-%d %H:%M")
+                m[tt.tm_wday][tt.tm_hour] += 1
+            except ValueError:
+                pass
+        _mapa.update(t=time.time(), v=m)
+    return _mapa["v"]
+
+
 def estado():
     c = db()
     dias = [dict(r) for r in c.execute("""SELECT substr(fecha,1,10) dia, COUNT(*) n, SUM(size) antes, SUM(nuevo) despues
@@ -640,7 +676,7 @@ def estado():
     with _lock:
         trab = [dict(v, seg=int(time.time() - v["desde"])) for v in sorted(vivos.values(), key=lambda x: x["desde"])]
     return {"ahora": ahora(), "version": VERSION, "totales": totales(), "trabajos": trab, "nodos": nodos_lista(), "dias": dias,
-            "por_motor": por_motor, "eventos": ev, "pausa": bool(ajuste("pausa")), "freno": estado_srv["freno"],
+            "por_motor": por_motor, "eventos": ev, "mapa": mapa_actividad(), "pausa": bool(ajuste("pausa")), "freno": estado_srv["freno"],
             "escaneando": {str(k): v for k, v in estado_srv["escaneando"].items()},
             "salud": {str(k): v for k, v in estado_srv["salud"].items()}}
 
@@ -662,6 +698,24 @@ def invitacion_valida(cod, gastar=False):
         inv.pop(str(cod), None)
         poner("invitaciones", inv)
     return ok
+
+
+def ip_tailscale():
+    """La IP de este equipo en Tailscale/Headscale (100.64.0.0/10), si la tiene: la ruta hacia 100.100.100.100 sale por ella."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as so:
+            so.connect(("100.100.100.100", 53))
+            ip = so.getsockname()[0]
+        return ip if ipaddress.ip_address(ip) in ipaddress.ip_network("100.64.0.0/10") else ""
+    except OSError:
+        return ""
+
+
+def de_tailscale(ip):
+    try:
+        return ipaddress.ip_address(ip) in ipaddress.ip_network("100.64.0.0/10")
+    except ValueError:
+        return False
 
 
 def hola(d, ip, externo=False):
@@ -860,6 +914,20 @@ class H(BaseHTTPRequestHandler):
                 return self._enviar(f["ruta"] if f else "", adjunto=True)
             if p == "/api/resumen":
                 return self._json({"lineas": resumen_txt()})
+            m = re.match(r"/api/foto/(\d+)/([ad])$", p)
+            if m:
+                from .common import config_dir
+                f = os.path.join(config_dir(), "fotos", f"{m.group(1)}-{m.group(2)}.jpg")
+                if not os.path.isfile(f):
+                    return self._json({"error": "no"}, 404)
+                b = open(f, "rb").read()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(b)))
+                self.send_header("Cache-Control", "max-age=86400")
+                self.end_headers()
+                self.wfile.write(b)
+                return
             if p == "/api/archivo":
                 r = db().execute("SELECT * FROM archivos WHERE id=?", (int(q["id"]),)).fetchone()
                 return self._json(dict(r) | {"info": json.loads(r["info"] or "{}")} if r else {})
@@ -1023,7 +1091,8 @@ class H(BaseHTTPRequestHandler):
         try:
             d = self._cuerpo()
             if p == "/api/nodo/hola":
-                return self._json(hola(d, self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self._ip(), self._externo()))
+                return self._json(hola(d, self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self._ip(),
+                                      self._externo() or de_tailscale(self._ip())))
             if p.startswith("/api/nodo/"):
                 n = self._nodo()
                 if not n:
@@ -1059,11 +1128,16 @@ class H(BaseHTTPRequestHandler):
     def _post_ui(self, p, d):
         c = db()
         if p == "/api/nodos/invitar":     # línea de instalación para un equipo de fuera de casa
-            url = (ajuste("url_publica") or "").rstrip("/")
+            url, via = (ajuste("url_publica") or "").rstrip("/"), "publica"
+            if d.get("via") == "tailscale" or not url:
+                ts = ip_tailscale()
+                if ts:
+                    url, via = f"http://{ts}:{HTTP_PORT}", "tailscale"
             if not url:
                 return {"error": t("nodos.sin_url", L())}
             cod = invitacion_nueva()
-            return {"linea": f"irm {url}/nodo.ps1?invita={cod} | iex", "horas": 24}
+            return {"linea": f"irm {url}/nodo.ps1?invita={cod} | iex", "horas": 24, "via": via,
+                    "tailscale": bool(ip_tailscale()), "publica": bool(ajuste("url_publica"))}
         m = re.match(r"/api/sueltos/(\d+)/(borrar|forzar)$", p)
         if m:
             if m.group(2) == "borrar":
