@@ -422,5 +422,6 @@
  "nodos.invitar_ts": "Invitar por Tailscale",
  "nodos.invitar_web": "Por internet",
  "nodos.sin_tailscale": "Este servidor no está en Tailscale: uso la dirección pública.",
- "nodos.ts_pasos": "Sin abrir puertos: el otro equipo instala Tailscale y tú le compartes este servidor desde tu panel de Tailscale («Share»). Después pega esta línea en PowerShell:"
+ "nodos.ts_pasos": "Sin abrir puertos: el otro equipo instala Tailscale y tú le compartes este servidor desde tu panel de Tailscale («Share»). Después pega esta línea en PowerShell:",
+ "panel.fin_largo": "Termina hacia el"
 }

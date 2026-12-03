@@ -264,8 +264,8 @@ VISTAS.panel = function () {
   <div class="rejilla kpis">
     ${kpi("disco", t("panel.ahorrado"), `<span class="ascua">${GB(T.ahorro)}</span>`, T.antes ? t("panel.ahorrado_sub", {a: GB(T.antes), d: GB(T.despues)}) : t("panel.aun_nada"), "azul", chispa(d14.map(d => (d.antes || 0) - (d.despues || 0)), "primario"))}
     ${kpi("hecho", t("panel.hechos"), num(hechos), total ? t("panel.hechos_sub", {total: num(total), p: pct(hechos, total)}) : "—", "verde", chispa(d14.map(d => d.n), "ok"))}
-    ${kpi("cola", t("panel.en_cola"), num(T.faltan), T.faltan ? GB(T.faltan_bytes) + (fin ? " · " + t("panel.fin", {f: fin.toLocaleDateString(LANG, {day: "numeric", month: "short"})}) : "") : t("panel.cola_vacia"), "ambar")}
-    ${kpi("reloj", t("panel.ritmo"), num(T.ritmo_24h), T.dias ? t("panel.dias", {d: Math.max(1, Math.round(T.dias))}) : t("panel.sin_ritmo"), "violeta")}
+    ${kpi("cola", t("panel.en_cola"), num(T.faltan), T.faltan ? GB(T.faltan_bytes) : t("panel.cola_vacia"), "ambar", fin ? `<div class="kpi-fin">${t("panel.fin_largo")}<b class="kpi-fecha">${fin.toLocaleDateString(LANG, {day: "numeric", month: "short"})}</b></div>` : "")}
+    ${kpi("reloj", t("panel.ritmo"), num(T.ritmo_24h), T.dias ? t("panel.dias", {d: Math.max(1, Math.round(T.dias))}) : t("panel.sin_ritmo"), "violeta", chispa(d14.map(d => d.n), "violeta"))}
   </div>
   ${ESTILO.equipos === "c" ? `<div class="tarjeta"><div class="t-cab"><h3>${t("panel.equipos")}</h3>${EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : ""}</div><div class="c-equipos">${B.carriles}</div></div>`
   : `<div class="rejilla dos">

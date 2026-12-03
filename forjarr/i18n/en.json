@@ -422,5 +422,6 @@
  "nodos.invitar_ts": "Invite via Tailscale",
  "nodos.invitar_web": "Over the internet",
  "nodos.sin_tailscale": "This server is not on Tailscale: using the public address.",
- "nodos.ts_pasos": "No open ports: the other computer installs Tailscale and you share this server with it from your Tailscale admin («Share»). Then paste this line in PowerShell:"
+ "nodos.ts_pasos": "No open ports: the other computer installs Tailscale and you share this server with it from your Tailscale admin («Share»). Then paste this line in PowerShell:",
+ "panel.fin_largo": "Done around"
 }

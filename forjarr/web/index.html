@@ -22,38 +22,40 @@
   </form>
 </div>
 <div id="app" class="oculto">
-  <a class="sello" href="#panel" aria-label="Forjarr">
-    <svg viewBox="0 0 200 200" aria-hidden="true">
-      <defs>
-        <filter id="tinta" x="-10%" y="-10%" width="120%" height="120%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="ruido"/>
-          <feDisplacementMap in="SourceGraphic" in2="ruido" scale="1.4" result="movido"/>
-          <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="1" seed="3" result="manchas"/>
-          <feColorMatrix in="manchas" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.1 1.55" result="mascara"/>
-          <feComposite in="movido" in2="mascara" operator="in"/>
-        </filter>
-        <path id="arco" d="M100,100 m-74,0 a74,74 0 1,1 148,0 a74,74 0 1,1 -148,0"/>
-      </defs>
-      <g filter="url(#tinta)" class="tinta">
-        <circle cx="100" cy="100" r="94" fill="none" stroke="currentColor" stroke-width="5"/>
-        <circle cx="100" cy="100" r="86" fill="none" stroke="currentColor" stroke-width="1.6"/>
-        <circle cx="100" cy="100" r="56" fill="none" stroke="currentColor" stroke-width="1.6"/>
-        <text font-size="16" font-weight="800" fill="currentColor"><textPath href="#arco" textLength="452" lengthAdjust="spacing">FORJARR · <tspan id="version">v0</tspan> · HEVC · AV1 ·</textPath></text>
-      </g>
-      <image href="logo.svg" x="58" y="58" width="84" height="84"/>
-    </svg>
-  </a>
-  <div class="acciones-cab flotante">
-    <span id="freno" class="chip aviso oculto"></span>
-    <button id="btn-pausa" class="btn" onclick="pausar()"></button>
-    <button id="btn-tema" class="btn btn-icono" onclick="tema()"></button>
-    <select id="idioma" onchange="cambiarIdioma(this.value)" aria-label="Idioma"><option value="es">ES</option><option value="en">EN</option></select>
-  </div>
   <main class="contenedor">
-    <div class="cab-pagina">
-      <h1 id="titulo"></h1>
-      <p id="subtitulo"></p>
+    <header class="cab-pagina">
+  <a class="sello" href="#panel" aria-label="Forjarr">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <defs>
+          <filter id="tinta" x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="ruido"/>
+            <feDisplacementMap in="SourceGraphic" in2="ruido" scale="1.4" result="movido"/>
+            <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="1" seed="3" result="manchas"/>
+            <feColorMatrix in="manchas" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.1 1.55" result="mascara"/>
+            <feComposite in="movido" in2="mascara" operator="in"/>
+          </filter>
+          <path id="arco" d="M100,100 m-74,0 a74,74 0 1,1 148,0 a74,74 0 1,1 -148,0"/>
+        </defs>
+        <g filter="url(#tinta)" class="tinta">
+          <circle cx="100" cy="100" r="94" fill="none" stroke="currentColor" stroke-width="5"/>
+          <circle cx="100" cy="100" r="86" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <circle cx="100" cy="100" r="56" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <text font-size="16" font-weight="800" fill="currentColor"><textPath href="#arco" textLength="452" lengthAdjust="spacing">FORJARR · <tspan id="version">v0</tspan> · HEVC · AV1 ·</textPath></text>
+        </g>
+        <image href="logo.svg" x="58" y="58" width="84" height="84"/>
+      </svg>
+    </a>
+      <div class="cab-txt">
+        <h1 id="titulo"></h1>
+        <p id="subtitulo"></p>
+      </div>
+  <div class="acciones-cab">
+      <span id="freno" class="chip aviso oculto"></span>
+      <button id="btn-pausa" class="btn" onclick="pausar()"></button>
+      <button id="btn-tema" class="btn btn-icono" onclick="tema()"></button>
+      <select id="idioma" onchange="cambiarIdioma(this.value)" aria-label="Idioma"><option value="es">ES</option><option value="en">EN</option></select>
     </div>
+    </header>
     <section id="vista"></section>
   </main>
   <nav id="menu"></nav>
