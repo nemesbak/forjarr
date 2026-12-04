@@ -5,6 +5,7 @@ funciones gancho. La interfaz pinta sus opciones sola. Ver docs/plugins.md.
 
     PLUGIN = {
         "id": "mi_plugin", "tipo": "filtro",            # filtro | integracion | aviso | freno
+        "solo_recodificar": True,                     # (filtros) no se aplica a perfiles «sin recodificar»
         "nombre": {"es": "...", "en": "..."}, "desc": {"es": "...", "en": "..."},
         "opciones": [{"k": "minimo", "tipo": "numero", "def": 2500, "label": {"es": "...", "en": "..."}}],
     }

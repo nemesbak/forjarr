@@ -1,5 +1,5 @@
 PLUGIN = {
-    "id": "filtro_hdr", "tipo": "filtro",
+    "id": "filtro_hdr", "tipo": "filtro", "solo_recodificar": True,
     "nombre": {"es": "HDR y Dolby Vision", "en": "HDR and Dolby Vision"},
     "desc": {"es": "Dolby Vision se pierde al recodificar: por defecto esos archivos no se tocan. El HDR10 sí se conserva.",
              "en": "Dolby Vision is lost when re-encoding: by default those files are left alone. HDR10 is preserved."},

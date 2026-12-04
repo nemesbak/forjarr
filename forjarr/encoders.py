@@ -588,13 +588,23 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
     if not (mp4 or webm):
         cmd += ["-map", f"{e}:t?"]
     cmd += ["-map_chapters", e, "-map_metadata", e, "-fps_mode", "passthrough", "-max_muxing_queue_size", "4096"]
+    # MP4: la carátula es una pista con «attached_pic». En MKV es un adjunto que ffmpeg no sabe recolocar (saldría como 2.ª
+    # pista de vídeo y confunde a los reproductores), así que ahí no se copia.
+    portadas = [] if not mp4 else [x for x in p.get("streams", []) if x.get("codec_type") == "video"
+                                and (x.get("disposition") or {}).get("attached_pic") and x.get("index") != vind]
+    if portadas:                         # se copia tal cual y sigue siendo carátula
+        cmd += [y for x in portadas for y in ("-map", f"{e}:{x['index']}")]
+        vf = ["-filter:v:0" if y == "-vf" else y for y in vf]
+        va = [f"{y}:0" if y in ("-c:v", "-profile:v") else y for y in va]
+        for k in range(len(portadas)):
+            va += [f"-c:v:{k + 1}", "copy", f"-disposition:v:{k + 1}", "attached_pic"]
     cmd += vf + va + aa + (["-c:s", "copy"] if not (mp4 or webm) else []) + sargs
     if not (mp4 or webm):
         cmd += ["-c:t", "copy"]
     elif mp4:
         cmd += ["-movflags", "+faststart"]
         if codec == "hevc" or (copia and vs.get("codec_name") == "hevc"):
-            cmd += ["-tag:v", "hvc1"]
+            cmd += ["-tag:v:0" if portadas else "-tag:v", "hvc1"]
     n_aud = len(audios)
     for x, fn in pasos.activos(perfil, "anadir"):      # pistas nuevas sacadas de otras (AC3 5.1 del TrueHD, estéreo…)
         for nueva in fn(x, ctx):

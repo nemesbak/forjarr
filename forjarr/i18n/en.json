@@ -709,5 +709,6 @@
  "mod.n_subtitulos": "Subtitles",
  "motivo.ya_como_pide": "already as the profile asks",
  "prb.igual": "video copied as is (the test took {s} s)",
- "prf.no_aplica": "not needed"
+ "prf.no_aplica": "not needed",
+ "prf.un_paso": "1 step"
 }

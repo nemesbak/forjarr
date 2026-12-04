@@ -92,3 +92,40 @@ class TestSubtitulos(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Caratula(unittest.TestCase):
+    def test_caratula_se_copia_y_sigue_siendo_caratula(self):
+        from forjarr import encoders
+        p = {"format": {"duration": "60", "size": "1000", "bit_rate": "1000"}, "streams": [
+            {"index": 0, "codec_type": "video", "codec_name": "h264", "width": 1920, "height": 1080},
+            {"index": 1, "codec_type": "audio", "codec_name": "eac3", "channels": 6, "tags": {"language": "spa"}},
+            {"index": 2, "codec_type": "video", "codec_name": "png", "disposition": {"attached_pic": 1}}]}
+        mkv = encoders.comando("a.mkv", "b.mkv", p, "hevc", "cpu", {"contenedor": "mkv"}, "-")[0]
+        self.assertNotIn("0:2", mkv)          # en MKV sería una 2.ª pista de vídeo
+        cmd, _, _ = encoders.comando("a.mkv", "b.mp4", p, "hevc", "cpu", {"contenedor": "mp4"}, "-")
+        self.assertIn("0:2", cmd)
+        self.assertNotIn("-vf", cmd)
+        i = cmd.index("-c:v:1")
+        self.assertEqual(cmd[i + 1], "copy")
+        self.assertIn("attached_pic", cmd)
+        self.assertEqual(cmd[cmd.index("-c:v:0") + 1], "libx265")
+        self.assertNotIn("-tag:v", cmd)              # hvc1 solo para el vídeo: en la carátula rompe el MP4
+        self.assertIn("-tag:v:0", cmd)
+
+
+class Registro(unittest.TestCase):
+    def test_conexion_cortada_no_ensucia_el_registro(self):
+        import io
+        import sys
+        from forjarr import server
+        s = server.Servidor.__new__(server.Servidor)
+        err, sys.stderr = sys.stderr, io.StringIO()
+        try:
+            try:
+                raise ConnectionResetError(104, "reset")
+            except ConnectionResetError:
+                s.handle_error(None, ("1.2.3.4", 1))
+            self.assertEqual(sys.stderr.getvalue(), "")
+        finally:
+            sys.stderr = err

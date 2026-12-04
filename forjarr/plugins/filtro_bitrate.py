@@ -1,5 +1,5 @@
 PLUGIN = {
-    "id": "filtro_bitrate", "tipo": "filtro",
+    "id": "filtro_bitrate", "tipo": "filtro", "solo_recodificar": True,
     "nombre": {"es": "Bitrate mínimo", "en": "Minimum bitrate"},
     "desc": {"es": "No toca archivos que ya van muy comprimidos: recodificarlos apenas ahorra y pierde calidad.",
              "en": "Skips files that are already heavily compressed: re-encoding them saves little and loses quality."},

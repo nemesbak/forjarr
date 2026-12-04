@@ -11,6 +11,7 @@ import re
 import secrets
 import shutil
 import tempfile
+import sys
 import threading
 import time
 import traceback
@@ -145,6 +146,8 @@ def decidir(bib, ruta, inf, prf, p=None):
         m = mods.get(pid)
         if not m or "filtro" not in m.PLUGIN["ganchos"]:
             continue
+        if prf.get("codec") == "copiar" and m.PLUGIN.get("solo_recodificar"):
+            continue                   # Dolby Vision, bitrate…: solo importan si se recodifica el vídeo
         _, opts = plugin_cfg(pid, mods)
         motivo = plugins.llamar(m, "filtro", ruta, inf, opts)
         if motivo:
@@ -451,8 +454,10 @@ def coger(n, libres):
         if aj:
             prf = perfil_archivo(prf, aj)
         copia = prf["codec"] == "copiar"
-        if copia:               # sin recodificar: lo hace cualquier equipo, sin pruebas ni VMAF ni «no compensa»
-            prf = dict(prf, motores=["cpu"], prueba=False, vmaf=False, calidad_auto=False, max_ratio=9.99)
+        if copia:               # sin recodificar: casi no gasta; vale cualquier hueco libre (GPU o CPU) de cualquier equipo
+            gpus = [m for m in encoders.ENGINES if m != "cpu" and m in permitidos and any(m in v for v in caps.values())]
+            prf = dict(prf, motores=(["cpu"] if "cpu" in permitidos else []) + gpus[:1], prueba=False, vmaf=False,
+                       calidad_auto=False, max_ratio=9.99)
         for motor in prf["motores"]:
             if motor not in permitidos or (not copia and motor not in caps.get(prf["codec"], [])):
                 continue
@@ -1531,6 +1536,13 @@ class H(BaseHTTPRequestHandler):
         return {"error": "no existe"}
 
 
+
+class Servidor(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError, ConnectionAbortedError)):
+            return                       # el navegador cerró la conexión (recarga, pestaña cerrada): no es un fallo
+        super().handle_error(request, client_address)
+
 def main():
     preparar()
     os.environ["FORJARR_LANG"] = L()
@@ -1540,7 +1552,7 @@ def main():
     for f in (bucle_escaneo, vigilar):
         threading.Thread(target=f, daemon=True, name=f.__name__).start()
     threading.Thread(target=modulos.bucle, args=(lambda x: evento("info", x),), daemon=True, name="modulos").start()
-    srv = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), H)
+    srv = Servidor(("0.0.0.0", HTTP_PORT), H)
     srv.daemon_threads = True
     if ajuste("nodo_interno"):
         threading.Timer(2, nodo_interno).start()

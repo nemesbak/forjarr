@@ -709,5 +709,6 @@
  "mod.n_subtitulos": "Subtítulos",
  "motivo.ya_como_pide": "ya está como pide el perfil",
  "prb.igual": "vídeo copiado tal cual (la prueba tardó {s} s)",
- "prf.no_aplica": "no hace falta"
+ "prf.no_aplica": "no hace falta",
+ "prf.un_paso": "1 paso"
 }

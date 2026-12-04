@@ -646,11 +646,11 @@ function resumenEtapas() {
   pon("basico", [cod, (v("contenedor") || "").toUpperCase(), v("codec") !== "copiar" && Number(v("max_alto")) ? v("max_alto") + "p" : "", v("codec") !== "copiar" && b("bits10") ? "10 bits" : ""].filter(Boolean).join(" · "));
   if (v("codec") === "copiar") pon("calidad", t("prf.no_aplica")); else pon("calidad", [PRF_MOT.filter(m => m.on).map(m => m.m.toUpperCase()).join(" › "), b("vmaf") ? "VMAF " + (v("vmaf_gpu") || "") : t("prf.sin_vmaf")].filter(Boolean).join(" · "));
   const na = (temp.extras || []).filter(x => x.on !== false && grupoPaso(x.id) === "audio").length;
-  pon("audio", [v("idiomas_audio") || t("prf.todos_idiomas"), na ? t("prf.n_pasos", {n: na}) : ""].filter(Boolean).join(" · "));
+  pon("audio", [v("idiomas_audio") || t("prf.todos_idiomas"), na ? t(na === 1 ? "prf.un_paso" : "prf.n_pasos", {n: na}) : ""].filter(Boolean).join(" · "));
   const cs = [Number(v("c_min_alto")) ? "≥ " + v("c_min_alto") + "p" : "", Number(v("c_min_gb")) ? "> " + v("c_min_gb") + " GB" : "", v("c_solo_codecs"), v("c_excluir") ? "− " + v("c_excluir") : ""].filter(Boolean);
   pon("archivos", cs.length ? cs.join(" · ") : t("prf.todos_archivos"));
   const nv = (temp.extras || []).filter(x => x.on !== false && grupoPaso(x.id) !== "audio").length;
-  pon("extras", [b("conservar_nombre") ? t("prf.mismo_nombre") : "", nv ? t("prf.n_pasos", {n: nv}) : ""].filter(Boolean).join(" · ") || "—");
+  pon("extras", [b("conservar_nombre") ? t("prf.mismo_nombre") : "", nv ? t(nv === 1 ? "prf.un_paso" : "prf.n_pasos", {n: nv}) : ""].filter(Boolean).join(" · ") || "—");
 }
 // ── pasos extra: se añaden con un clic, cada uno con su nombre, una frase y sus opciones a la vista.
 // Los de audio dicen en una frase lo que van a hacer («Añade AC3 5.1 sacada de la mejor pista en castellano, si no hay ya una»).
