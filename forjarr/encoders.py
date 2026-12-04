@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import tempfile
 
-from .common import ES_WINDOWS, ffmpeg_bin
+from .common import ES_WINDOWS, FFMPEG_ANTIGUO, ffmpeg_bin, usar_ffmpeg
 
 CODECS = ("hevc", "av1", "h264")
 ENGINES = ("nvenc", "amf", "qsv", "vaapi", "cpu")
@@ -86,7 +86,37 @@ def gpus():
     return out
 
 
+def elegir_ffmpeg(nuevo, antiguo):
+    """Con los dos ffmpeg probados: el nuevo, salvo que pierda alguna gráfica que el antiguo sí puede usar."""
+    def graficas(c):
+        return {m for ms in (c.get("codecs") or {}).values() for m in ms if m in GPU_ENGINES}
+    pierde = graficas(antiguo) - graficas(nuevo)
+    return ("antiguo", sorted(pierde)) if pierde else ("nuevo", [])
+
+
 def detectar():
+    """Prueba los codificadores. Si hay dos ffmpeg (imagen Docker), elige el nuevo o el antiguo según lo que funcione aquí.
+    FORJARR_FFMPEG=nuevo|antiguo lo fuerza."""
+    viejo = FFMPEG_ANTIGUO if os.path.isfile(os.path.join(FFMPEG_ANTIGUO, "ffmpeg")) and not os.environ.get("FFMPEG") else None
+    modo = (os.environ.get("FORJARR_FFMPEG") or "auto").lower()
+    if not viejo or modo == "nuevo":
+        usar_ffmpeg(None)
+        return dict(_detectar(), ffmpeg_uso="nuevo" if viejo else "")
+    if modo == "antiguo":
+        usar_ffmpeg(viejo)
+        return dict(_detectar(), ffmpeg_uso="antiguo (forzado)")
+    usar_ffmpeg(None)
+    c_nuevo = _detectar()
+    usar_ffmpeg(viejo)
+    c_viejo = _detectar()
+    uso, pierde = elegir_ffmpeg(c_nuevo, c_viejo)
+    if uso == "nuevo":
+        usar_ffmpeg(None)
+        return dict(c_nuevo, ffmpeg_uso="nuevo")
+    return dict(c_viejo, ffmpeg_uso="antiguo: el nuevo no puede usar " + ", ".join(pierde))
+
+
+def _detectar():
     """Prueba de verdad cada codificador (medio segundo de vídeo sintético) y devuelve lo que funciona."""
     caps = {}
     try:

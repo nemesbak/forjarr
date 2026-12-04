@@ -130,9 +130,8 @@ def probar(video, caps, d):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    r = subprocess.run([ffmpeg_bin(), "-version"], capture_output=True, text=True)
-    print(r.stdout.splitlines()[0])
     caps = e.detectar()
+    print(f"{caps.get('ffmpeg')} · {caps.get('ffmpeg_uso') or 'único'}")
     ok(bool(caps.get("codecs", {}).get("hevc")), f"codificadores: {caps.get('codecs')} · VMAF: {caps.get('vmaf')}")
     for v in sys.argv[1:]:
         d = tempfile.mkdtemp(prefix="forjarr-int-")

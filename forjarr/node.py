@@ -205,6 +205,8 @@ class Nodo:
             log("probando codificadores…")
             self.caps = encoders.detectar()
             log("codificadores: " + json.dumps(self.caps.get("codecs"), ensure_ascii=False))
+            if self.caps.get("ffmpeg_uso"):
+                log(f"ffmpeg: {self.caps.get('ffmpeg')} → {self.caps['ffmpeg_uso']}")
             if not self.interno or not self.token:
                 self.presentarse()
             threading.Thread(target=self.bucle_latido, daemon=True, name="latido").start()

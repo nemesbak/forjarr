@@ -117,6 +117,16 @@ def config_dir():
     return d
 
 
+# La imagen Docker lleva dos ffmpeg: el nuevo (en el PATH) y uno antiguo en FFMPEG_ANTIGUO para gráficas con drivers que
+# el nuevo ya no admite. encoders.detectar() prueba los dos al arrancar y elige con usar_ffmpeg().
+FFMPEG_ANTIGUO = "/opt/ff8"
+_ff = {"dir": None}
+
+
+def usar_ffmpeg(carpeta):
+    _ff["dir"] = carpeta
+
+
 def ffmpeg_bin(nombre="ffmpeg"):
-    """FFMPEG / FFPROBE en el entorno, o el del PATH."""
-    return os.environ.get(nombre.upper()) or nombre
+    """FFMPEG / FFPROBE en el entorno; si no, el elegido al arrancar; si no, el del PATH."""
+    return os.environ.get(nombre.upper()) or (os.path.join(_ff["dir"], nombre) if _ff["dir"] else nombre)

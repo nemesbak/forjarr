@@ -51,3 +51,15 @@ class TestAudio(unittest.TestCase):
     def test_nombre(self):
         self.assertEqual(e.nombre_audio({"a": "aac", "canales": 2}, EAC3), "AAC 2.0")
         self.assertEqual(e.nombre_audio({"a": "ac3"}, DTSHD), "AC3 5.1")
+
+
+class TestElegirFfmpeg(unittest.TestCase):
+    def test_nuevo_si_no_pierde_nada(self):
+        n = {"codecs": {"hevc": ["nvenc", "cpu"]}}
+        self.assertEqual(e.elegir_ffmpeg(n, {"codecs": {"hevc": ["nvenc", "cpu"]}}), ("nuevo", []))
+
+    def test_antiguo_si_el_nuevo_pierde_la_grafica(self):
+        self.assertEqual(e.elegir_ffmpeg({"codecs": {"hevc": ["cpu"]}}, {"codecs": {"hevc": ["nvenc", "cpu"]}}), ("antiguo", ["nvenc"]))
+
+    def test_cpu_no_cuenta(self):
+        self.assertEqual(e.elegir_ffmpeg({"codecs": {"av1": []}}, {"codecs": {"av1": ["cpu"]}})[0], "nuevo")
