@@ -304,20 +304,17 @@ function cajaElastica(el) {
   el.addEventListener("mousemove", esperar);
   el.addEventListener("mouseleave", () => clearTimeout(tm));
   window.addEventListener("wheel", () => clearTimeout(tm), {passive: true});          // bajando la página no salta
+  let toques = 0, tq;
+  el.addEventListener("wheel", e => {                 // un toque mueve la página; dos o más seguidos encima la abren
+    toques++; clearTimeout(tq); tq = setTimeout(() => { toques = 0; }, 450);
+    if (toques >= 2) { e.preventDefault(); toques = 0; abrirUltimas(); }
+  }, {passive: false});
   el.addEventListener("click", e => { clearTimeout(tm); e.stopPropagation(); e.preventDefault(); abrirUltimas(); }, true);
 }
 // crece desde donde está la caja en la página hasta el centro (y vuelve a su sitio al cerrar)
 function desdeCaja(caja) {
   const o = document.getElementById("ultimas").getBoundingClientRect(), d = caja.getBoundingClientRect();
   return `translate(${o.left - d.left}px, ${o.top - d.top}px) scale(${o.width / d.width}, ${Math.min(o.height, d.height * 1.2) / d.height})`;
-}
-function verPorMotor() {
-  const m = EST.por_motor || [];
-  modal(cabModal(t("panel.por_motor"), t("panel.por_motor_sub")) + (m.length ? `<div class="motores-lista">${m.map(x => {
-    const ah = (x.antes || 0) - (x.despues || 0), p = x.antes ? Math.round(ah / x.antes * 100) : 0;
-    return `<div class="motor-fila"><span class="kpi-ico ${x.motor === "cpu" ? "violeta" : "azul"}">${ico(x.motor === "cpu" ? "cpu" : "llama")}</span>
-      <div class="motor-txt"><b>${esc(MOT[x.motor] || x.motor)}</b><small>${t("panel.motor_linea", {n: num(x.n), a: GB(ah)})}${x.vmaf ? " · VMAF " + x.vmaf.toFixed(1) : ""}</small>
-      <div class="barra fina"><i style="width:${p}%"></i></div></div><b class="num ascua">−${p} %</b></div>`; }).join("")}</div>` : `<p class="tenue">${t("panel.sin_datos")}</p>`));
 }
 function abrirUltimas() {
   if (document.getElementById("ult-frente") || !ULT.html) return;
@@ -353,13 +350,11 @@ VISTAS.panel = function () {
     v._estilo = ESTILO.equipos;
     v.innerHTML = `<div id="p-esc"></div><div class="rejilla kpis" id="p-kpis"></div><div id="p-equipos"></div>
   <div class="rejilla ahorro-act">
-    <div class="col-izq">
       <div class="tarjeta"><div class="t-cab"><h3>${t("panel.ahorro_dia")}</h3><small class="tenue">${t("panel.dos_semanas")}</small></div><div id="p-dias"></div></div>
       <div class="tarjeta"><div class="t-cab"><h3>${t("panel.mapa")}</h3><small class="tenue">${t("panel.cuatro_semanas")}</small></div><div id="p-mapa"></div></div>
-    </div>
     <div class="tarjeta"><div class="t-cab"><h3>${t("panel.eventos")}</h3><div class="filtro-seg">${[["", "ult.todas"], ["hecho", "ult.hechas"], ["aviso", "act.avisos"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ACT.f === k ? "on" : ""}" onclick="ACT.f='${k}';pintarActividad()">${t(l)}</button>`).join("")}</div></div><div class="registro" id="registro"></div></div>
   </div>
-  <div class="tarjeta" id="ultimas"><div class="t-cab"><h3>${t("panel.ultimas")}</h3><button class="btn-motor" onclick="verPorMotor()">${ico("grafico")}<span>${t("panel.por_motor")}</span></button><div class="filtro-seg">${[["terminados", "ult.todas"], ["hecho", "ult.hechas"], ["saltado", "ult.saltadas"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ULT.f === k ? "on" : ""}" onclick="ULT.f='${k}';ULT.clave='';pintarUltimas()">${t(l)}</button>`).join("")}</div></div><div id="ultimas-tabla">${ULT.html || ""}</div></div>`;
+  <div class="tarjeta" id="ultimas"><div class="t-cab"><h3>${t("panel.ultimas")}</h3><div class="motores-mini" id="p-motores"></div><div class="filtro-seg">${[["terminados", "ult.todas"], ["hecho", "ult.hechas"], ["saltado", "ult.saltadas"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ULT.f === k ? "on" : ""}" onclick="ULT.f='${k}';ULT.clave='';pintarUltimas()">${t(l)}</button>`).join("")}</div></div><div id="ultimas-tabla">${ULT.html || ""}</div><p class="ult-pista">${ico("arriba")}${t("panel.ult_pista")}</p></div>`;
     cajaElastica(document.getElementById("ultimas-tabla"));
   }
   const T = EST.totales, pe = T.por_estado || {};
@@ -380,6 +375,8 @@ VISTAS.panel = function () {
   bloque("p-dias", graficoDias(dias));
   bloque("registro", actividad());
   bloque("p-mapa", mapaActividad(EST.mapa));
+  bloque("p-motores", (EST.por_motor || []).map(x => { const ah = (x.antes || 0) - (x.despues || 0);
+    return `<span class="m-mini" title="${esc(t("panel.motor_linea", {n: num(x.n), a: GB(ah)}) + (x.vmaf ? " · VMAF " + x.vmaf.toFixed(1) : ""))}"><i class="${x.motor === "cpu" ? "cpu" : ""}"></i>${esc(MOT[x.motor] || x.motor)}<b>−${x.antes ? Math.round(ah / x.antes * 100) : 0} %</b></span>`; }).join(""));
   pintarUltimas();
 };
 

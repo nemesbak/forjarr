@@ -547,5 +547,6 @@
  "comun.listo": "Listo",
  "panel.trozo": "trozo {k}/{n}",
  "panel.por_motor_sub": "Cuánto ha convertido y ahorrado cada motor",
- "panel.motor_linea": "{n} archivos · {a} ahorrados"
+ "panel.motor_linea": "{n} archivos · {a} ahorrados",
+ "panel.ult_pista": "Gira la rueda aquí o deja el ratón quieto para verlo entero"
 }
