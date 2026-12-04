@@ -47,6 +47,10 @@ def convertir(src, out, codec, motor, perfil, d, **kw):
     return p, n_subs, n_aud, time.time() - t
 
 
+def perfiles_dts(f):
+    return [(s.get("profile") or "") for s in e.probe(f)["streams"] if s.get("codec_type") == "audio" and s.get("codec_name") == "dts"]
+
+
 def codecs_audio(f):
     return [s.get("codec_name") for s in e.probe(f)["streams"] if s.get("codec_type") == "audio"]
 
@@ -94,6 +98,9 @@ def probar(video, caps, d):
         sal = codecs_audio(out)
         ok("eac3" not in sal or "eac3" not in auds, f"EAC3 → AC3: {auds} → {sal}")
         ok("aac" in sal and len(sal) == len(auds) + 1, "añadida pista AAC 2.0")
+        antes, despues = perfiles_dts(clip), perfiles_dts(out)
+        if any("MA" in x or "HRA" in x for x in antes):
+            ok(despues and not any("MA" in x or "HRA" in x for x in despues), f"núcleo DTS sin pérdida: {antes} → {despues}")
     except Exception as x:
         ok(False, f"audio: {x}")
     if any(a in ("dts", "eac3", "truehd") for a in auds):
