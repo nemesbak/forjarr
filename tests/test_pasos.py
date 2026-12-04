@@ -10,7 +10,7 @@ from forjarr import pasos
 
 AQUI = os.path.dirname(__file__)
 FIJOS = os.path.join(AQUI, "datos", "comandos.json")
-TIPOS = {"sel", "num", "txt", "idi", "fmt", "bool"}
+TIPOS = {"sel", "num", "txt", "idi", "fmt", "sfmt", "bool"}
 
 
 def generar():
@@ -56,7 +56,7 @@ class TestPasos(unittest.TestCase):
         es = json.load(open(os.path.join(AQUI, "..", "forjarr", "i18n", "es.json"), encoding="utf-8"))
         c = pasos.catalogo()
         for f in c["pasos"]:
-            self.assertIn(f["grupo"], ("audio", "video", "otros"))
+            self.assertIn(f["grupo"], ("audio", "subs", "video", "otros"))
             self.assertIn("paso." + f["id"], es)
             self.assertIn("paso." + f["id"] + "_ayuda", es)
             for k, tp, _ in f["opciones"]:

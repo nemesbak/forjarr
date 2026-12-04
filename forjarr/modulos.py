@@ -62,16 +62,16 @@ def probar(ruta, mid):
     p = {"streams": [{"index": 0, "codec_type": "video", "codec_name": "h264", "width": 1920, "height": 1080, "pix_fmt": "yuv420p"},
                      a(1, "truehd", 8, "spa"), a(2, "ac3", 6, "eng"), a(3, "aac", 2, "jpn")], "format": {"duration": "60", "size": "1", "bit_rate": "1"}}
     for f in fichas:
-        if not isinstance(f, dict) or not f.get("id") or f.get("grupo") not in ("audio", "video", "otros"):
+        if not isinstance(f, dict) or not f.get("id") or f.get("grupo") not in ("audio", "subs", "video", "otros"):
             return f"ficha mal formada: {f!r:.80}"
         x = {"id": f["id"], "on": True}
         for k, tp, d in f.get("opciones") or []:
             x[k] = d[0] if tp == "sel" else d
         etapas = {k: f[k] for k in pasos.ETAPAS if callable(f.get(k))}
-        ctx = {"perfil": {"extras": [x]}, "todos": [s for s in p["streams"][1:]], "audios": p["streams"][1:], "salen": []}
+        ctx = {"perfil": {"extras": [x]}, "todos": [s for s in p["streams"][1:]], "audios": p["streams"][1:], "salen": [], "subs": []}
         try:
             for k, fn in etapas.items():
-                r = (fn(x, ctx) if k in ("video", "anadir", "final") else fn(list(ctx["audios"]), x, ctx) if k == "pistas"
+                r = (fn(x, ctx) if k in ("video", "anadir", "final") else fn(list(ctx["audios"]), x, ctx) if k in ("pistas", "subs")
                      else fn(x, ctx["audios"][0], ctx))
                 if k in ("video", "final") and not all(isinstance(y, str) for y in r):
                     return f"{f['id']}.{k} no devuelve una lista de textos"
@@ -211,7 +211,7 @@ def desde_url(url, avisar=print):
     if not url.split("?")[0].endswith(".py"):
         return "la dirección debe acabar en .py"
     mid = re.sub(r"[^a-z0-9_]", "_", os.path.basename(url.split("?")[0]).lower().removesuffix(".py"))
-    if not mid or mid in ("audio", "video", "otros") or mid.startswith("_"):
+    if not mid or mid in ("audio", "subtitulos", "video", "otros") or mid.startswith("_"):
         return "nombre de archivo no válido (no puede llamarse como uno de serie)"
     q = urllib.request.Request(url, headers={"User-Agent": "Forjarr"})
     with urllib.request.urlopen(q, timeout=60) as r:

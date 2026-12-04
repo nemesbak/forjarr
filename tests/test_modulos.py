@@ -52,7 +52,7 @@ class TestModulos(unittest.TestCase):
 
     def test_serie_pasa_la_prueba(self):
         raiz = pathlib.Path(self.p.__file__).parent
-        for f in ("audio.py", "video.py", "otros.py"):
+        for f in ("audio.py", "subtitulos.py", "video.py", "otros.py"):
             self.assertIsNone(self.m.probar(str(raiz / f), f[:-3]), f)
 
     def test_instalar_cargar_y_volver_tras_fallos(self):

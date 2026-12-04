@@ -9,21 +9,22 @@ Un archivo de esta carpeta declara PASOS (lista de fichas) y, opcionalmente, REC
 Etapas, en este orden y, dentro de cada una, en el orden de los pasos del perfil:
     video(x, ctx)          -> [filtros de vídeo]
     pistas(audios, x, ctx) -> audios (quitar, quedarse con una por idioma, ordenar…)
+    subs(subs, x, ctx)     -> subtítulos (quitar por formato, ordenar…)
     regla(x, s, ctx)       -> regla de conversión para la pista s, o None (gana la primera que responde)
     anadir(x, ctx)         -> [{"de": pista, "regla": {...}, "titulo": "..."}] pistas nuevas
     final(x, ctx)          -> [opciones de ffmpeg] al final del comando
-ctx: {"perfil", "todos" (pistas de audio del original), "audios" (las que quedan), "salen" [(formato, idioma, canales)]}
+ctx: {"perfil", "subs" (los que quedan), "todos" (pistas de audio del original), "audios" (las que quedan), "salen" [(formato, idioma, canales)]}
 
 Los textos van en i18n (paso.<id>, paso.<id>_ayuda, paso.o_<opción>, paso.v_<valor>).
 """
 import importlib.util
 import os
 
-from . import audio, otros, video
+from . import audio, otros, subtitulos, video
 
 API = 1                     # versión de esta interfaz: un módulo que pida más no se carga
-SERIE = (audio, video, otros)
-ETAPAS = ("video", "pistas", "regla", "anadir", "final")
+SERIE = (audio, subtitulos, video, otros)
+ETAPAS = ("video", "pistas", "subs", "regla", "anadir", "final")
 _cache = {}
 
 

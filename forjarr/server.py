@@ -126,13 +126,19 @@ def condiciones(ruta, inf, prf):
     return None
 
 
-def decidir(bib, ruta, inf, prf):
+def decidir(bib, ruta, inf, prf, p=None):
     if not inf.get("codec"):
         return "error", "sin vídeo"
     cond = condiciones(ruta, inf, prf)
     if cond:
         return "ignorado", cond
-    if inf["codec"] in MODERNOS.get(prf["codec"], {prf["codec"]}) and not gordo(inf, prf):
+    if prf.get("codec") == "copiar":          # sin recodificar: solo si el perfil cambiaría algo (pistas, contenedor…)
+        try:
+            if not encoders.remux_cambia(p or encoders.probe(ruta), prf, ruta):
+                return "ignorado", t("motivo.ya_como_pide", L())
+        except Exception as e:
+            return "error", str(e)[:300]
+    elif inf["codec"] in MODERNOS.get(prf["codec"], {prf["codec"]}) and not gordo(inf, prf):
         return "ignorado", t("motivo.ya_esta", L(), codec=inf["codec"].upper())
     for pid in json.loads(bib["filtros"] or "[]"):
         mods = plugins.cargar()
@@ -209,7 +215,7 @@ def perfil_archivo(prf, aj):
     if aj.get("codec") in encoders.CALIDAD:
         p["codec"] = aj["codec"]
     paso = CALIDAD_PASO.get(aj.get("calidad"), 0)
-    if aj.get("codec") in encoders.CALIDAD or paso:
+    if (aj.get("codec") in encoders.CALIDAD or paso) and p["codec"] in encoders.CALIDAD:
         base = encoders.CALIDAD[p["codec"]]
         propia = (p.get("calidad") or {}) if p["codec"] == prf.get("codec") else {}
         p["calidad"] = {m: max(1, int(propia.get(m, base[m])) + paso) for m in base}
@@ -232,7 +238,7 @@ def alta(c, bib, ruta, prf, st=None, prioridad=None, ajustes=None):
         p = encoders.probe(ruta)
         inf = encoders.resumen(p, st.st_size)
         inf["size"] = st.st_size
-        est, motivo = decidir(bib, ruta, inf, perfil_archivo(prf, ajustes))
+        est, motivo = decidir(bib, ruta, inf, perfil_archivo(prf, ajustes), p)
         if est == "ignorado" and (ajustes or {}).get("siempre"):
             est, motivo = "pendiente", None
     except Exception as e:
@@ -444,8 +450,11 @@ def coger(n, libres):
             prf = perfil(int(aj["perfil"])) or prf
         if aj:
             prf = perfil_archivo(prf, aj)
+        copia = prf["codec"] == "copiar"
+        if copia:               # sin recodificar: lo hace cualquier equipo, sin pruebas ni VMAF ni «no compensa»
+            prf = dict(prf, motores=["cpu"], prueba=False, vmaf=False, calidad_auto=False, max_ratio=9.99)
         for motor in prf["motores"]:
-            if motor not in permitidos or motor not in caps.get(prf["codec"], []):
+            if motor not in permitidos or (not copia and motor not in caps.get(prf["codec"], [])):
                 continue
             if f["solo_cpu"] and motor != "cpu":
                 continue
@@ -455,7 +464,7 @@ def coger(n, libres):
                 break
             return {"fid": f["id"], "ruta": f["ruta"], "size": f["size"], "dur": f["dur"], "motor": motor, "codec": prf["codec"],
                     "perfil": prf, "parte": cola.Trabajo(f["id"]).salida(f["ruta"]),
-                    "equipo": vale_equipo(n, f, aj, prf["codec"], motor)}
+                    "equipo": not copia and vale_equipo(n, f, aj, prf["codec"], motor)}
     return None
 
 
@@ -653,7 +662,7 @@ def cambiar(fid, parte, n, d):
     except OSError as e:
         log(f"subtítulos de {os.path.basename(viejo)}: {e}")
     tam = os.path.getsize(nuevo)
-    cola.hecho(fid, ruta=nuevo, original=viejo, nuevo=tam, vmaf=d.get("vmaf"), seg=d.get("seg"), codec=prf["codec"],
+    cola.hecho(fid, ruta=nuevo, original=viejo, nuevo=tam, vmaf=d.get("vmaf"), seg=d.get("seg"), codec=f["codec"] if prf["codec"] == "copiar" else prf["codec"],
                mtime=os.path.getmtime(nuevo))
     q = f" · VMAF {d['vmaf']:.1f}" if d.get("vmaf") else ""
     evento("hecho", t("ev.hecho", L(), nombre=os.path.basename(nuevo), a=gb(f["size"]), d=gb(tam), p=f"{tam / max(f['size'], 1):.0%}") +
@@ -963,7 +972,7 @@ def probar_perfil(prf, q=""):
         if r.returncode or not os.path.exists(out):
             return {"ok": False, "motivo": (r.stderr or "ffmpeg")[-600:], "archivo": os.path.basename(f["ruta"]), "motor": motor, "cmd": cmd}
         sale = encoders.probe(out)
-        est = os.path.getsize(out) / largo * dur if dur else 0
+        est = os.path.getsize(out) / largo * dur if dur and codec != "copiar" else 0     # sin recodificar: casi igual
         return {"ok": True, "archivo": os.path.basename(f["ruta"]), "motor": motor, "seg": round(time.time() - t0, 1), "antes": pistas(p), "despues": pistas(sale),
                 "size": f["size"], "estimado": est, "cmd": cmd}
     finally:

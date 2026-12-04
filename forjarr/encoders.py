@@ -472,6 +472,48 @@ def args_audio(i, s, regla):
     return r
 
 
+# qué audio cabe en cada contenedor; lo que no, se convierte solo a lo más parecido
+CABE = {"mp4": {"aac", "ac3", "eac3", "opus", "flac", "mp3", "alac"}, "webm": {"opus", "vorbis"}}
+
+
+def cabe(regla, s, cont):
+    """La regla de una pista, corregida si su resultado no cabe en el contenedor (TrueHD/DTS en MP4 → E-AC3; WebM → Opus)."""
+    ok = CABE.get(cont)
+    if not ok:
+        return regla
+    a = (regla or {}).get("a") or "copiar"
+    sale = formato_audio(s) if a in ("copiar", "nucleo") or (a in _codec_audio(s) and not (regla or {}).get("canales")) else a
+    if sale in ok:
+        return regla
+    return dict(regla or {}, a="opus" if cont == "webm" else "eac3")
+
+
+def remux_cambia(p, perfil, ruta):
+    """Con «sin recodificar»: ¿el perfil cambiaría algo en este archivo? (si no, ya está como se pide y no se toca)."""
+    if os.path.splitext(ruta)[1].lower().lstrip(".") != (perfil.get("contenedor") or "mkv"):
+        return True
+    cmd = comando(ruta, "x", p, "copiar", "cpu", perfil, "x")[0]
+    au = [s for s in p.get("streams", []) if s.get("codec_type") == "audio"]
+    su = [s for s in p.get("streams", []) if s.get("codec_type") == "subtitle"]
+    maps = [cmd[i + 1] for i, x in enumerate(cmd) if x == "-map"]
+    idx = [int(m.split(":")[1]) for m in maps if m.split(":")[1].isdigit()]
+    if [i for i in idx if i in {s["index"] for s in au}] != [s["index"] for s in au]:
+        return True                     # quita, añade u ordena pistas de audio
+    if [i for i in idx if i in {s["index"] for s in su}] != [s["index"] for s in su if s.get("codec_name") not in (None, "", "unknown", "none")]:
+        return True
+    for i, x in enumerate(cmd):
+        if x.startswith("-c:a:") and cmd[i + 1] != "copy" or x.startswith(("-bsf:a", "-filter:a")):
+            return True
+        if x.startswith("-disposition:"):
+            k = int(x.rsplit(":", 1)[1])
+            lista = au if ":a:" in x else su
+            if k < len(lista) and bool((lista[k].get("disposition") or {}).get("default")) != cmd[i + 1].startswith("default"):
+                return True
+    if "title=" in cmd and ((p.get("format") or {}).get("tags") or {}).get("title"):
+        return True                     # «quitar el título interno» y lo tiene
+    return any(x.startswith("-metadata:s:") for x in cmd) or any(x in cmd for x in ("-vf", "-filter:v"))
+
+
 def quitar_audio(audios, perfil):
     """Etapa «pistas» de los pasos (quitar, una por idioma, ordenar…), en el orden del perfil."""
     from . import pasos
@@ -488,36 +530,45 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
     info = resumen(p)
     vs = next((s for s in p["streams"] if s.get("codec_type") == "video"), {})
     info["trc"] = vs.get("color_transfer")
-    vf, va = ([], ["-c:v", "copy"]) if unir else video_args(codec, engine, perfil, info)
+    copia = codec == "copiar"                # «sin recodificar»: solo audio, subtítulos y contenedor
+    vf, va = ([], ["-c:v", "copy"]) if unir or copia else video_args(codec, engine, perfil, info)
     if solo_video:
         cmd = [ffmpeg_bin(), "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-nostats", "-progress", progreso]
         cmd += _hw_in(engine) + ["-i", src, "-map", f"0:{vs.get('index', 0)}", "-an", "-sn", "-dn", "-map_chapters", "-1",
                                  "-fps_mode", "passthrough"] + vf + va + [out]
         return cmd, 0, 0
-    mp4 = (perfil.get("contenedor") or "mkv") == "mp4"
+    cont = perfil.get("contenedor") or "mkv"
+    mp4, webm = cont == "mp4", cont == "webm"
+    from . import pasos
     audios, subs = pistas(p, perfil)
-    smap, sargs, n = [], [], 0
+    ctx0 = {"perfil": perfil}
+    for x, fn in pasos.activos(perfil, "subs"):          # pasos de subtítulos: quitar por formato, ordenar…
+        subs = fn(subs, x, ctx0)
+    smap, sargs, n, subs_ok = [], [], 0, []
     for s in subs:
         c = s.get("codec_name")
         if c in (None, "", "unknown", "none"):
             continue                      # una pista «unknown» rompe la conversión entera
-        if mp4 and c not in ("mov_text", "subrip", "ass", "ssa", "webvtt"):
-            continue                      # PGS/VobSub no caben en MP4
+        if (mp4 or webm) and c not in ("mov_text", "subrip", "ass", "ssa", "webvtt"):
+            continue                      # PGS/VobSub no caben en MP4 ni WebM
         smap += ["-map", f"0:{s['index']}"]
+        subs_ok.append(s)
         if mp4:
             sargs += [f"-c:s:{n}", "mov_text"]
+        elif webm:
+            sargs += [f"-c:s:{n}", "webvtt"]
         elif c == "mov_text":
             sargs += [f"-c:s:{n}", "srt"]
         n += 1
-    from . import pasos
     audios = quitar_audio(audios, perfil)
     todos = [s for s in p.get("streams", []) if s.get("codec_type") == "audio"]
-    ctx = {"perfil": perfil, "todos": todos, "audios": audios, "salen": []}
+    ctx = {"perfil": perfil, "todos": todos, "audios": audios, "salen": [], "subs": subs_ok}
     base = {"aac": {"a": "aac", "kbps": 192}, "opus": {"a": "opus", "kbps": 160}}.get(perfil.get("audio") or "copiar")
     aa, salen = [], ctx["salen"]
     reglas = pasos.activos(perfil, "regla")
     for i, s in enumerate(audios):           # cada pista con su regla: la primera que le toque, o la general
         regla = next((r for r in (fn(x, s, ctx) for x, fn in reglas) if r), base)
+        regla = cabe(regla, s, cont)
         r = args_audio(i, s, regla)
         aa += r
         if r[1] != "copy":                   # convertida: el nombre viejo («TrueHD Atmos 7.1») ya no vale
@@ -533,21 +584,22 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
     if unir:
         cmd += ["-f", "concat", "-safe", "0", "-i", unir, "-i", src, "-map", "0:v:0"] + amap + smap
     else:
-        cmd += _hw_in(engine) + ["-i", src, "-map", f"0:{vind}"] + amap + smap
-    if not mp4:
+        cmd += ([] if copia else _hw_in(engine)) + ["-i", src, "-map", f"0:{vind}"] + amap + smap
+    if not (mp4 or webm):
         cmd += ["-map", f"{e}:t?"]
     cmd += ["-map_chapters", e, "-map_metadata", e, "-fps_mode", "passthrough", "-max_muxing_queue_size", "4096"]
-    cmd += vf + va + aa + (["-c:s", "copy"] if not mp4 else []) + sargs
-    if not mp4:
+    cmd += vf + va + aa + (["-c:s", "copy"] if not (mp4 or webm) else []) + sargs
+    if not (mp4 or webm):
         cmd += ["-c:t", "copy"]
-    else:
+    elif mp4:
         cmd += ["-movflags", "+faststart"]
-        if codec == "hevc":
+        if codec == "hevc" or (copia and vs.get("codec_name") == "hevc"):
             cmd += ["-tag:v", "hvc1"]
     n_aud = len(audios)
     for x, fn in pasos.activos(perfil, "anadir"):      # pistas nuevas sacadas de otras (AC3 5.1 del TrueHD, estéreo…)
         for nueva in fn(x, ctx):
             src_a, regla = nueva["de"], nueva["regla"]
+            regla = cabe(regla, src_a, cont)
             cmd += ["-map", f"{e}:{src_a['index']}"] + args_audio(n_aud, src_a, regla)
             lang = (src_a.get("tags") or {}).get("language")
             if lang:
@@ -702,6 +754,8 @@ def prueba(src, p, size, codec, engine, perfil, carpeta, medir=True, prefijo=Non
 def nombre_nuevo(nombre, codec, contenedor="mkv", etiqueta=False):
     """«Serie S01E01 x264-GRP.mkv» -> «Serie S01E01 h265-GRP.mkv»."""
     base = os.path.splitext(nombre)[0]
+    if codec == "copiar":                      # sin recodificar: el nombre no cambia (solo el contenedor)
+        return f"{base}.{contenedor}"
     tok = {"hevc": "h265", "av1": "AV1", "h264": "h264"}[codec]
     nuevo = re.sub(r"(?i)(?<![a-z0-9])(x\.?264|h\.?264|avc|x\.?265|h\.?265|hevc|xvid|divx|av1|vc-?1|mpeg-?2)(?![a-z0-9])",
                    tok, base, count=1)

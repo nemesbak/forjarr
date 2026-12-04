@@ -14,6 +14,13 @@
   "url": "https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/pasos/otros.py"
  },
  {
+  "id": "subtitulos",
+  "version": "1.0.0",
+  "api": 1,
+  "sha256": "fd6f9b0f3f20e5c27230ce68b56eb300b78a1b1d2671038b6994a515478a2cdd",
+  "url": "https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/pasos/subtitulos.py"
+ },
+ {
   "id": "video",
   "version": "1.0.0",
   "api": 1,
