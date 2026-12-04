@@ -859,3 +859,10 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 #ult-frente .ult-cuerpo{overflow:auto;min-height:0;overscroll-behavior:contain}
 #ult-frente .scroll{max-height:none;overflow:visible}
 #ult-frente .ult-f{max-width:min(520px,45cqi)}
+
+/* salida al frente suave: crece desde su sitio */
+#ult-frente{transition:background .4s ease,backdrop-filter .4s ease}
+#ult-frente .ult-caja{transform-origin:top left;opacity:1;transition:transform .45s cubic-bezier(.22,.9,.25,1)}
+#ult-frente .ult-cuerpo,#ult-frente .t-cab{opacity:0;transition:opacity .25s ease}
+#ult-frente.abierto .ult-cuerpo,#ult-frente.abierto .t-cab{opacity:1;transition-delay:.15s}
+#ult-frente.abierto .ult-caja{transform:none}

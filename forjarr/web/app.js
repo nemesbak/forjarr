@@ -299,25 +299,38 @@ function pintarActividad() {
 function cajaElastica(el) {
   if (!el || el.dataset.elastica) return; el.dataset.elastica = 1;
   let tm;
-  el.addEventListener("mouseenter", () => { clearTimeout(tm); tm = setTimeout(abrirUltimas, 1500); });
+  const esperar = () => { clearTimeout(tm); tm = setTimeout(abrirUltimas, 1200); };   // ratón quieto 1,2 s encima
+  el.addEventListener("mouseenter", esperar);
+  el.addEventListener("mousemove", esperar);
   el.addEventListener("mouseleave", () => clearTimeout(tm));
+  window.addEventListener("wheel", () => clearTimeout(tm), {passive: true});          // bajando la página no salta
   el.addEventListener("click", e => { clearTimeout(tm); e.stopPropagation(); e.preventDefault(); abrirUltimas(); }, true);
+}
+// crece desde donde está la caja en la página hasta el centro (y vuelve a su sitio al cerrar)
+function desdeCaja(caja) {
+  const o = document.getElementById("ultimas").getBoundingClientRect(), d = caja.getBoundingClientRect();
+  return `translate(${o.left - d.left}px, ${o.top - d.top}px) scale(${o.width / d.width}, ${Math.min(o.height, d.height * 1.2) / d.height})`;
 }
 function abrirUltimas() {
   if (document.getElementById("ult-frente") || !ULT.html) return;
   const f = document.createElement("div"); f.id = "ult-frente";
   f.innerHTML = `<div class="ult-caja"><div class="t-cab"><h3>${t("panel.ultimas")}</h3><button class="btn btn-icono plano" onclick="cerrarUltimas()">${ico("x")}</button></div><div class="ult-cuerpo">${ULT.html}</div></div>`;
   document.body.appendChild(f);
-  requestAnimationFrame(() => f.classList.add("abierto"));
-  let tm;
   const caja = f.querySelector(".ult-caja");
+  caja.style.transition = "none"; caja.style.transform = desdeCaja(caja);
+  caja.getBoundingClientRect();
+  requestAnimationFrame(() => { caja.style.transition = ""; caja.style.transform = ""; f.classList.add("abierto"); });
+  let tm;
   f.addEventListener("mousedown", e => { if (e.target === f) cerrarUltimas(); });
   caja.addEventListener("mouseleave", () => { tm = setTimeout(cerrarUltimas, 700); });
   caja.addEventListener("mouseenter", () => clearTimeout(tm));
 }
 function cerrarUltimas() {
-  const f = document.getElementById("ult-frente"); if (!f) return;
-  f.classList.remove("abierto"); setTimeout(() => f.remove(), 220);
+  const f = document.getElementById("ult-frente"); if (!f || f.dataset.cerrando) return;
+  f.dataset.cerrando = 1;
+  const caja = f.querySelector(".ult-caja");
+  caja.style.transform = desdeCaja(caja); f.classList.remove("abierto");
+  setTimeout(() => f.remove(), 420);
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape") cerrarUltimas(); });
 // el panel se arma una vez; cada bloque se repinta solo si su contenido cambió (el scroll y lo desplegado no se tocan)
