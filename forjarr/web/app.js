@@ -268,7 +268,8 @@ async function pintarUltimas() {
       <td class="num">${ok ? `<span class="ok-t">−${Math.round((1 - r.nuevo / r.size) * 100)} %</span>` : "—"}</td>
       <td class="num">${r.vmaf ? r.vmaf.toFixed(1) : "—"}</td><td class="num">${durCorta(r.seg)}</td>
       <td class="num tenue">${esc((r.fecha || "").slice(8, 10) + "/" + (r.fecha || "").slice(5, 7) + " " + (r.fecha || "").slice(11, 16))}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="tenue">${t("panel.sin_datos")}</p>`;
-  const el = document.getElementById("ultimas-tabla"); if (el) { el.innerHTML = ULT.html; cajaElastica(el.querySelector(".scroll")); }
+  const el = document.getElementById("ultimas-tabla"); if (el) { el.innerHTML = ULT.html; cajaElastica(el); }
+  const fr = document.querySelector("#ult-frente .ult-cuerpo"); if (fr) fr.innerHTML = ULT.html;
   document.querySelectorAll("#ultimas .filtro-seg button").forEach((b, i) => b.classList.toggle("on", ["terminados", "hecho", "saltado", "error"][i] === ULT.f));
 }
 const limpiaNombre = f => f.replace(/\.\w{2,4}$/, "").split(/\s*\[/)[0].replace(/\s*-\s*$/, "").replace(/-[A-Za-z0-9]+$/, m => /\(\d{4}\)/.test(f) ? "" : m).trim() || f;
@@ -293,15 +294,32 @@ function pintarActividad() {
   bloque("registro", actividad());
   r.closest(".tarjeta").querySelectorAll(".filtro-seg button").forEach((b, i) => b.classList.toggle("on", ["", "hecho", "aviso", "error"][i] === ACT.f));
 }
-// «Últimas conversiones»: caja corta con scroll propio; al usarla crece y luego vuelve a su tamaño
+// «Últimas conversiones»: caja corta sin scroll propio (la rueda siempre mueve la página); al quedarse encima ~1,5 s,
+// pinchar o tocar, sale al frente en grande con su scroll. Se cierra al pinchar fuera, con Esc o al sacar el ratón.
 function cajaElastica(el) {
   if (!el || el.dataset.elastica) return; el.dataset.elastica = 1;
   let tm;
-  const crecer = () => { el.classList.add("grande"); clearTimeout(tm); tm = setTimeout(() => { if (!el.matches(":hover")) el.classList.remove("grande"); }, 2500); };
-  el.addEventListener("wheel", e => { if (el.scrollHeight > el.clientHeight + 4 && (e.deltaY > 0 || el.scrollTop > 0)) crecer(); }, {passive: true});
-  el.addEventListener("touchmove", crecer, {passive: true});
-  el.addEventListener("mouseleave", () => { clearTimeout(tm); tm = setTimeout(() => el.classList.remove("grande"), 900); });
+  el.addEventListener("mouseenter", () => { clearTimeout(tm); tm = setTimeout(abrirUltimas, 1500); });
+  el.addEventListener("mouseleave", () => clearTimeout(tm));
+  el.addEventListener("click", e => { clearTimeout(tm); e.stopPropagation(); e.preventDefault(); abrirUltimas(); }, true);
 }
+function abrirUltimas() {
+  if (document.getElementById("ult-frente") || !ULT.html) return;
+  const f = document.createElement("div"); f.id = "ult-frente";
+  f.innerHTML = `<div class="ult-caja"><div class="t-cab"><h3>${t("panel.ultimas")}</h3><button class="btn btn-icono plano" onclick="cerrarUltimas()">${ico("x")}</button></div><div class="ult-cuerpo">${ULT.html}</div></div>`;
+  document.body.appendChild(f);
+  requestAnimationFrame(() => f.classList.add("abierto"));
+  let tm;
+  const caja = f.querySelector(".ult-caja");
+  f.addEventListener("mousedown", e => { if (e.target === f) cerrarUltimas(); });
+  caja.addEventListener("mouseleave", () => { tm = setTimeout(cerrarUltimas, 700); });
+  caja.addEventListener("mouseenter", () => clearTimeout(tm));
+}
+function cerrarUltimas() {
+  const f = document.getElementById("ult-frente"); if (!f) return;
+  f.classList.remove("abierto"); setTimeout(() => f.remove(), 220);
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") cerrarUltimas(); });
 // el panel se arma una vez; cada bloque se repinta solo si su contenido cambió (el scroll y lo desplegado no se tocan)
 function bloque(id, html) {
   const el = document.getElementById(id);
@@ -320,7 +338,7 @@ VISTAS.panel = function () {
   <div class="tarjeta" id="ultimas"><div class="t-cab"><h3>${t("panel.ultimas")}</h3><div class="filtro-seg">${[["terminados", "ult.todas"], ["hecho", "ult.hechas"], ["saltado", "ult.saltadas"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ULT.f === k ? "on" : ""}" onclick="ULT.f='${k}';ULT.clave='';pintarUltimas()">${t(l)}</button>`).join("")}</div></div><div id="ultimas-tabla">${ULT.html || ""}</div></div>
   <div class="rejilla dos"><div class="tarjeta"><div class="t-cab"><h3>${t("panel.mapa")}</h3><small class="tenue">${t("panel.cuatro_semanas")}</small></div><div id="p-mapa"></div></div>
   <div class="tarjeta"><div class="t-cab"><h3>${t("panel.por_motor")}</h3></div><div id="p-motor"></div></div></div>`;
-    cajaElastica(document.querySelector("#ultimas .scroll"));
+    cajaElastica(document.getElementById("ultimas-tabla"));
   }
   const T = EST.totales, pe = T.por_estado || {};
   const hechos = pe.hecho || 0, total = hechos + T.faltan + (pe.saltado || 0) + (pe.error || 0);

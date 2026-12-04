@@ -842,3 +842,20 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 /* el gráfico va dentro de #p-dias (panel por bloques): que ocupe el alto de la tarjeta */
 #p-dias{flex:1;min-height:0;display:flex;flex-direction:column}
 #p-dias>.dias{flex:1}
+
+/* últimas conversiones: caja corta sin scroll (no atrapa la rueda) que sale al frente en grande */
+#ultimas .scroll{max-height:300px;overflow:hidden;position:relative}
+#ultimas .scroll.grande{max-height:300px}
+#ultimas-tabla{cursor:zoom-in;position:relative}
+#ultimas-tabla::after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;pointer-events:none;
+  background:linear-gradient(transparent,var(--panel))}
+#ult-frente{position:fixed;inset:0;z-index:45;display:grid;place-items:center;padding:4vh 16px;background:rgba(0,0,0,0);
+  backdrop-filter:blur(0);transition:background .2s,backdrop-filter .2s}
+#ult-frente.abierto{background:rgba(0,0,0,.5);backdrop-filter:blur(3px)}
+#ult-frente .ult-caja{width:min(1200px,96vw);max-height:84vh;display:flex;flex-direction:column;background:var(--panel);
+  border:1px solid var(--borde);border-radius:18px;padding:16px 18px;box-shadow:0 30px 80px rgba(0,0,0,.5);container-type:inline-size;
+  transform:scale(.96) translateY(10px);opacity:0;transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .2s}
+#ult-frente.abierto .ult-caja{transform:none;opacity:1}
+#ult-frente .ult-cuerpo{overflow:auto;min-height:0;overscroll-behavior:contain}
+#ult-frente .scroll{max-height:none;overflow:visible}
+#ult-frente .ult-f{max-width:min(520px,45cqi)}
