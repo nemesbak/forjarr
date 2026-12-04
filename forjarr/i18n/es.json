@@ -545,5 +545,7 @@
  "nodos.via_web": "Por tu dirección pública",
  "nodos.web_pasos": "Usa la dirección pública de Ajustes (detrás de tu proxy con HTTPS). Pega esta línea en PowerShell en el otro equipo:",
  "comun.listo": "Listo",
- "panel.trozo": "trozo {k}/{n}"
+ "panel.trozo": "trozo {k}/{n}",
+ "panel.por_motor_sub": "Cuánto ha convertido y ahorrado cada motor",
+ "panel.motor_linea": "{n} archivos · {a} ahorrados"
 }

@@ -866,3 +866,27 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 #ult-frente .ult-cuerpo,#ult-frente .t-cab{opacity:0;transition:opacity .25s ease}
 #ult-frente.abierto .ult-cuerpo,#ult-frente.abierto .t-cab{opacity:1;transition-delay:.15s}
 #ult-frente.abierto .ult-caja{transform:none}
+
+/* ahorro diario + cuándo se convierte apilados a la izquierda, actividad a la derecha */
+.rejilla.ahorro-act>.col-izq{display:flex;flex-direction:column;gap:inherit;gap:18px;min-width:0;height:460px}
+.rejilla.ahorro-act>.col-izq>.tarjeta{flex:1;min-height:0;display:flex;flex-direction:column}
+.rejilla.ahorro-act>.tarjeta{height:460px}
+.col-izq #p-dias{flex:1;min-height:0}
+.col-izq .dias{min-height:0;padding-top:4px}
+.col-izq .dia b{font-size:11px}
+.col-izq #p-mapa{flex:1;min-height:0;display:flex;align-items:center}
+.col-izq .mapa{width:100%;gap:2px}
+.col-izq .mapa i{aspect-ratio:auto;height:clamp(8px,1.05vw,15px)}
+@media(max-width:1000px){.rejilla.ahorro-act>.col-izq,.rejilla.ahorro-act>.tarjeta{height:auto}.col-izq .dias{min-height:200px}.rejilla.ahorro-act>.tarjeta{height:380px}}
+/* botón «Por motor» */
+#ultimas .t-cab{gap:10px}
+.btn-motor{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid color-mix(in srgb,var(--primario) 45%,var(--borde));
+  background:color-mix(in srgb,var(--primario) 12%,transparent);color:var(--texto);font:inherit;font-size:12.5px;cursor:pointer;margin-right:auto;
+  transition:background .2s,transform .2s,box-shadow .2s}
+.btn-motor:hover{background:color-mix(in srgb,var(--primario) 22%,transparent);transform:translateY(-1px);box-shadow:0 6px 18px color-mix(in srgb,var(--primario) 25%,transparent)}
+.btn-motor .ico{width:15px;height:15px;color:var(--primario)}
+.motores-lista{display:flex;flex-direction:column;gap:10px;padding:4px 0 8px}
+.motor-fila{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--borde);border-radius:14px;background:var(--panel2)}
+.motor-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.motor-txt small{color:var(--tenue)}
+.motor-fila>.num{font-size:18px}

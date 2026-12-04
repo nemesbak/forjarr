@@ -545,5 +545,7 @@
  "nodos.via_web": "Through your public address",
  "nodos.web_pasos": "Uses the public address from Settings (behind your HTTPS proxy). Paste this line into PowerShell on the other machine:",
  "comun.listo": "Done",
- "panel.trozo": "part {k}/{n}"
+ "panel.trozo": "part {k}/{n}",
+ "panel.por_motor_sub": "How much each engine has converted and saved",
+ "panel.motor_linea": "{n} files · {a} saved"
 }
