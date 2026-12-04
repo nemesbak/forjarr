@@ -1,6 +1,6 @@
 # Forjarr — una sola imagen para servidor y nodos (FORJARR_MODE=server|node)
 # ffmpeg 8.0.1 de linuxserver: NVENC, AMF no (Linux), QSV, VAAPI, x265, SVT-AV1, libvmaf.
-# Fijado a 8.0.1 a propósito: versiones posteriores piden NVENC API 13.1 (drivers NVIDIA muy recientes).
+# Fijado a la rama 8 a propósito: versiones posteriores piden NVENC API 13.1 (drivers NVIDIA muy recientes).
 FROM linuxserver/ffmpeg:8.1.2
 RUN apt-get update && apt-get install -y --no-install-recommends python3 procps && rm -rf /var/lib/apt/lists/*
 COPY forjarr /app/forjarr
