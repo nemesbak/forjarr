@@ -576,5 +576,6 @@
  "av.hecho": "Conversión terminada",
  "av.error": "Error en una conversión",
  "av.nodo": "Equipo desconectado",
- "panel.mostrando": "Mostrando {n} de {total} · busca para afinar"
+ "panel.mostrando": "Mostrando {n} de {total} · busca para afinar",
+ "av.https": "Los navegadores solo permiten avisos por HTTPS: abre Forjarr con tu dirección segura (o como app instalada desde ella)"
 }

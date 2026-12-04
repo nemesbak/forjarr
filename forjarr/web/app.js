@@ -152,6 +152,7 @@ const AV = {visto: null};
 function avisosOn() { return localStorage.getItem("fj_avisos") === "1" && window.Notification && Notification.permission === "granted"; }
 async function alternarAvisos() {
   if (avisosOn()) { localStorage.setItem("fj_avisos", "0"); toast(t("av.off")); return pintarCampana(); }
+  if (!isSecureContext) return toast(t("av.https"), "mal");
   if (!window.Notification) return toast(t("av.no_soporta"), "mal");
   const p = await Notification.requestPermission();
   if (p !== "granted") return toast(t("av.denegado"), "mal");
@@ -173,8 +174,7 @@ function revisarAvisos(evs) {
     let ok = e.tipo === "error" || (e.tipo === "nodo" && !conecta.test(e.texto.split("\n")[0]));
     if (e.tipo === "hecho") { const m = e.texto.match(/([\d.,]+)\s*(GB|TB)/); ok = m && parseFloat(m[1].replace(",", ".")) * (m[2] === "TB" ? 1000 : 1) >= 10; }
     if (!ok) continue;
-    const [cab, ...resto] = e.texto.split("\n"), cuerpo = (resto.length ? resto.join("\n") : cab).slice(0, 180);
-    const o = {body: resto.length ? cuerpo : cab, icon: "logo.png", tag: "fj-" + e.id};
+    const o = {body: e.texto.slice(0, 220), icon: "logo.png", tag: "fj-" + e.id};
     const titulo = e.tipo === "hecho" ? t("av.hecho") : e.tipo === "error" ? t("av.error") : t("av.nodo");
     const directo = () => { try { new Notification(titulo, o); } catch (x) {} };
     if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r => r ? r.showNotification(titulo, o) : directo()).catch(directo);

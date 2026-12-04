@@ -576,5 +576,6 @@
  "av.hecho": "Conversion finished",
  "av.error": "Conversion error",
  "av.nodo": "Machine disconnected",
- "panel.mostrando": "Showing {n} of {total} · search to narrow down"
+ "panel.mostrando": "Showing {n} of {total} · search to narrow down",
+ "av.https": "Browsers only allow notifications over HTTPS: open Forjarr from your secure address (or as an app installed from it)"
 }
