@@ -7,3 +7,8 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: {interval: monthly}
+    ignore:
+      # ffmpeg 9 exige NVENC API 13.1 (driver NVIDIA ≥ 610): con drivers anteriores la gráfica deja de convertir.
+      # Probar con «python -m tests.integracion» en una máquina con NVIDIA antes de subir de versión mayor.
+      - dependency-name: linuxserver/ffmpeg
+        versions: [">=9"]
