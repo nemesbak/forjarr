@@ -352,7 +352,7 @@ def pistas(p, perfil):
 
 # ── audio: reglas por pista, como en Tdarr pero con nombres claros
 AUDIO_ENC = {"ac3": "ac3", "eac3": "eac3", "aac": "aac", "opus": "libopus", "flac": "flac", "mp3": "libmp3lame"}
-AUDIO_MAX_CANALES = {"ac3": 6, "eac3": 8, "aac": 8, "opus": 8, "flac": 8, "mp3": 2}
+AUDIO_MAX_CANALES = {"ac3": 6, "eac3": 6, "aac": 8, "opus": 8, "flac": 8, "mp3": 2}
 
 
 def _codec_audio(s):
@@ -455,7 +455,7 @@ def ordenar_audio(audios, idioma):
 def nombre_audio(x, s):
     a = x.get("a") or "aac"
     ch = int(x.get("canales") or 0) or min(s.get("channels") or 2, AUDIO_MAX_CANALES.get(a, 8))
-    return f"{a.upper()} {'2.0' if ch == 2 else '5.1' if ch == 6 else '7.1' if ch == 8 else ch}"
+    return f"{a.upper().replace('EAC3', 'E-AC3')} {'2.0' if ch == 2 else '5.1' if ch == 6 else '7.1' if ch == 8 else ch}"
 
 
 def args_audio(i, s, regla):
@@ -534,7 +534,12 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
     aa, salen = [], []
     for i, s in enumerate(audios):           # cada pista con su regla: la primera «convertir audio» que le toque, o la general
         regla = next((x for x in extras(perfil, "audio_convertir") if coincide(x, s)), base)
-        aa += args_audio(i, s, regla)
+        r = args_audio(i, s, regla)
+        aa += r
+        if r[1] != "copy":                   # convertida: el nombre viejo («TrueHD Atmos 7.1») ya no vale
+            aa += [f"-metadata:s:a:{i}", f"title={nombre_audio(regla, s)}"]
+        elif "dca_core" in r:
+            aa += [f"-metadata:s:a:{i}", "title=DTS"]
         salen.append((sale_como(s, regla), _lang(s), s.get("channels") or 0))
     vind = vs.get("index", 0)
     e = "1" if unir else "0"           # índice de entrada del original

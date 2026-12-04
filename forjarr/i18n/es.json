@@ -612,7 +612,7 @@
  "receta.nucleo": "DTS-HD → DTS",
  "receta.nucleo_ayuda": "Deja el núcleo DTS del DTS-HD MA sin recodificar (sin pérdida de lo que oye casi todo el mundo).",
  "receta.ligero": "Sin pérdida → E-AC3",
- "receta.ligero_ayuda": "TrueHD, DTS-HD, FLAC y PCM a E-AC3: ahorra mucho y se sigue oyendo en 5.1/7.1.",
+ "receta.ligero_ayuda": "TrueHD, DTS-HD, FLAC y PCM a E-AC3 5.1: ahorra muchísimo y lo lee casi todo (el 7.1 baja a 5.1).",
  "receta.limpio": "Una por idioma",
  "receta.limpio_ayuda": "De cada idioma solo la mejor pista."
 }

@@ -612,7 +612,7 @@
  "receta.nucleo": "DTS-HD → DTS",
  "receta.nucleo_ayuda": "Keeps the DTS core of DTS-HD MA without re-encoding.",
  "receta.ligero": "Lossless → E-AC3",
- "receta.ligero_ayuda": "TrueHD, DTS-HD, FLAC and PCM to E-AC3: big savings, still 5.1/7.1.",
+ "receta.ligero_ayuda": "TrueHD, DTS-HD, FLAC and PCM to E-AC3 5.1: huge savings, plays almost everywhere (7.1 goes down to 5.1).",
  "receta.limpio": "One per language",
  "receta.limpio_ayuda": "Only the best track of each language."
 }
