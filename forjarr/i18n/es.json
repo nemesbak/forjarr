@@ -708,5 +708,6 @@
  "receta.subs_texto_ayuda": "Quita PGS y VobSub: los subtítulos de imagen obligan a transcodificar en muchos aparatos.",
  "mod.n_subtitulos": "Subtítulos",
  "motivo.ya_como_pide": "ya está como pide el perfil",
- "prb.igual": "vídeo copiado tal cual (la prueba tardó {s} s)"
+ "prb.igual": "vídeo copiado tal cual (la prueba tardó {s} s)",
+ "prf.no_aplica": "no hace falta"
 }

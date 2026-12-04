@@ -643,8 +643,8 @@ function irEtapa(n) {
 function resumenEtapas() {
   const v = k => leer(k), b = k => leer(k, "bool"), pon = (k, x) => { const e = document.getElementById("res-" + k); if (e) e.textContent = x; };
   const cod = {hevc: "HEVC", av1: "AV1", h264: "H.264", copiar: t("prf.codec_copiar")}[v("codec")] || "";
-  pon("basico", [cod, (v("contenedor") || "").toUpperCase(), Number(v("max_alto")) ? v("max_alto") + "p" : "", b("bits10") ? "10 bits" : ""].filter(Boolean).join(" · "));
-  pon("calidad", [PRF_MOT.filter(m => m.on).map(m => m.m.toUpperCase()).join(" › "), b("vmaf") ? "VMAF " + (v("vmaf_gpu") || "") : t("prf.sin_vmaf")].filter(Boolean).join(" · "));
+  pon("basico", [cod, (v("contenedor") || "").toUpperCase(), v("codec") !== "copiar" && Number(v("max_alto")) ? v("max_alto") + "p" : "", v("codec") !== "copiar" && b("bits10") ? "10 bits" : ""].filter(Boolean).join(" · "));
+  if (v("codec") === "copiar") pon("calidad", t("prf.no_aplica")); else pon("calidad", [PRF_MOT.filter(m => m.on).map(m => m.m.toUpperCase()).join(" › "), b("vmaf") ? "VMAF " + (v("vmaf_gpu") || "") : t("prf.sin_vmaf")].filter(Boolean).join(" · "));
   const na = (temp.extras || []).filter(x => x.on !== false && grupoPaso(x.id) === "audio").length;
   pon("audio", [v("idiomas_audio") || t("prf.todos_idiomas"), na ? t("prf.n_pasos", {n: na}) : ""].filter(Boolean).join(" · "));
   const cs = [Number(v("c_min_alto")) ? "≥ " + v("c_min_alto") + "p" : "", Number(v("c_min_gb")) ? "> " + v("c_min_gb") + " GB" : "", v("c_solo_codecs"), v("c_excluir") ? "− " + v("c_excluir") : ""].filter(Boolean);
@@ -758,6 +758,7 @@ function usarPlantilla(k) {
 const DEF_Q = {hevc: {nvenc: 28, amf: 23, qsv: 24, vaapi: 24, cpu: 21}, av1: {nvenc: 32, amf: 30, qsv: 28, vaapi: 30, cpu: 30}, h264: {nvenc: 23, amf: 20, qsv: 22, vaapi: 22, cpu: 20}};
 function pintarMotores() {
   const cod = document.getElementById("f_codec")?.value || temp.codec;
+  if (cod === "copiar") { $("#motores").innerHTML = ""; return; }      // sin recodificar no hay motores ni calidad
   $("#motores").innerHTML = PRF_MOT.map((x, i) => `<div class="motor ${x.on ? "" : "apagado"}">
     <span class="orden">${i + 1}</span>
     <label class="interruptor"><input type="checkbox" class="sw" ${x.on ? "checked" : ""} onchange="PRF_MOT[${i}].on=this.checked;this.closest('.motor').classList.toggle('apagado',!this.checked)"><span><b>${x.m}</b> <small>${t("motor." + x.m)}</small></span></label>

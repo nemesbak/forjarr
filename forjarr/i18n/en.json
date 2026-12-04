@@ -708,5 +708,6 @@
  "receta.subs_texto_ayuda": "Removes PGS and VobSub: image subtitles force transcoding on many devices.",
  "mod.n_subtitulos": "Subtitles",
  "motivo.ya_como_pide": "already as the profile asks",
- "prb.igual": "video copied as is (the test took {s} s)"
+ "prb.igual": "video copied as is (the test took {s} s)",
+ "prf.no_aplica": "not needed"
 }
