@@ -711,10 +711,22 @@ def totales():
     h24 = c.execute("SELECT COUNT(*) n, SUM(size) b FROM archivos WHERE estado IN ('hecho','saltado') AND fecha >= ?",
                     (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 86400)),)).fetchone()
     faltan = sum(g(e, "b") for e in cola.FALTAN)
+    # fin estimado con los equipos que están conectados ahora: lo que cada uno ha hecho al día en la última semana
+    cad = int(ajuste("caduca_nodo") or 180)
+    vivos_ = [r["id"] for r in c.execute("SELECT id, visto FROM nodos WHERE estado='aceptado'") if time.time() - (r["visto"] or 0) < cad]
+    al_dia = 0
+    if vivos_:
+        # por equipo: lo mayor entre su último día y su media de la semana (si estuvo apagado unos días no le penaliza)
+        hace = lambda seg: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - seg))
+        for r in c.execute(f"""SELECT nodo, SUM(CASE WHEN fecha >= ? THEN size ELSE 0 END) d1, SUM(size) d7 FROM archivos
+                               WHERE estado IN ('hecho','saltado') AND fecha >= ? AND nodo IN ({','.join('?' * len(vivos_))})
+                               GROUP BY nodo""", (hace(86400), hace(7 * 86400), *vivos_)):
+            al_dia += max(r["d1"] or 0, (r["d7"] or 0) / 7)
+    ritmo = al_dia or h24["b"] or 0
     return {"por_estado": {k: v["n"] for k, v in por.items()}, "ahorro": g("hecho", "b") - g("hecho", "nb"),
             "antes": g("hecho", "b"), "despues": g("hecho", "nb"), "faltan_bytes": faltan,
             "faltan": sum(g(e) for e in cola.FALTAN), "ritmo_24h": h24["n"] or 0,
-            "dias": round(faltan / h24["b"], 1) if h24["b"] else None}
+            "dias": round(faltan / ritmo, 1) if ritmo and faltan else None, "equipos_fin": len(vivos_)}
 
 
 def resumen_txt():
@@ -766,7 +778,7 @@ def estado():
                                          (time.strftime("%Y-%m-%d", time.localtime(time.time() - 13 * 86400)),))]
     por_motor = [dict(r) for r in c.execute("""SELECT motor, COUNT(*) n, SUM(size) antes, SUM(nuevo) despues, AVG(vmaf) vmaf
         FROM archivos WHERE estado='hecho' GROUP BY motor""")]
-    ev = [dict(r) for r in c.execute("SELECT fecha, nodo, tipo, texto FROM eventos ORDER BY id DESC LIMIT 50")]
+    ev = [dict(r) for r in c.execute("SELECT id, fecha, nodo, tipo, texto FROM eventos ORDER BY id DESC LIMIT 50")]
     trab = cola.en_directo()
     return {"ahora": ahora(), "version": VERSION, "totales": totales(), "trabajos": trab, "nodos": nodos_lista(), "dias": dias,
             "por_motor": por_motor, "eventos": ev, "mapa": mapa_actividad(), "pausa": bool(ajuste("pausa")), "freno": estado_srv["freno"],
@@ -1101,6 +1113,9 @@ class H(BaseHTTPRequestHandler):
         if txt:
             w.append("a.ruta LIKE ?")
             args.append(f"%{txt}%")
+        if q.get("dia"):                   # las conversiones de un día (barra del ahorro diario)
+            w.append("substr(a.fecha,1,10)=?")
+            args.append(q["dia"][:10])
         if q.get("biblioteca"):
             w.append("a.biblioteca=?")
             args.append(int(q["biblioteca"]))

@@ -43,6 +43,8 @@ const P = {
   actividad: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   carpeta: '<path d="M6 14l1.5-2.9A2 2 0 0 1 9.2 10H20a2 2 0 0 1 1.9 2.5l-1.5 6a2 2 0 0 1-1.9 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.7.9l.8 1.2a2 2 0 0 0 1.7.9H18a2 2 0 0 1 2 2v2"/>',
   arriba: '<path d="m18 15-6-6-6 6"/>', abajo: '<path d="m6 9 6 6 6-6"/>', izq: '<path d="m15 18-6-6 6-6"/>', der: '<path d="m9 18 6-6-6-6"/>',
+  campana: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  campana_off: '<path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/>',
   buscar: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   terminal: '<path d="m4 17 6-6-6-6M12 19h8"/>',
   sueltos: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
@@ -145,13 +147,49 @@ function enDirecto() {
 async function refrescar() {
   try { aplicarEstado(await api("/api/estado")); } catch (e) {}
 }
+// avisos del navegador: terminado algo grande (≥ 10 GB), un error o un equipo que se desconecta
+const AV = {visto: null};
+function avisosOn() { return localStorage.getItem("fj_avisos") === "1" && window.Notification && Notification.permission === "granted"; }
+async function alternarAvisos() {
+  if (avisosOn()) { localStorage.setItem("fj_avisos", "0"); toast(t("av.off")); return pintarCampana(); }
+  if (!window.Notification) return toast(t("av.no_soporta"), "mal");
+  const p = await Notification.requestPermission();
+  if (p !== "granted") return toast(t("av.denegado"), "mal");
+  localStorage.setItem("fj_avisos", "1"); toast(t("av.on")); pintarCampana();
+}
+function pintarCampana() {
+  const b = $("#btn-avisos"); if (!b) return;
+  b.innerHTML = ico(avisosOn() ? "campana" : "campana_off"); b.title = t(avisosOn() ? "av.titulo_on" : "av.titulo_off");
+  b.classList.toggle("ascua-t", avisosOn());
+}
+function revisarAvisos(evs) {
+  const ids = (evs || []).map(e => e.id);
+  if (AV.visto === null) { AV.visto = Math.max(0, ...ids); return; }
+  const nuevos = (evs || []).filter(e => e.id > AV.visto).reverse();
+  AV.visto = Math.max(AV.visto, ...ids);
+  if (!avisosOn()) return;
+  const conecta = new RegExp("^" + t("ev.conectado", {nombre: "\u0000"}).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("\u0000", ".*") + "$");
+  for (const e of nuevos) {
+    let ok = e.tipo === "error" || (e.tipo === "nodo" && !conecta.test(e.texto.split("\n")[0]));
+    if (e.tipo === "hecho") { const m = e.texto.match(/([\d.,]+)\s*(GB|TB)/); ok = m && parseFloat(m[1].replace(",", ".")) * (m[2] === "TB" ? 1000 : 1) >= 10; }
+    if (!ok) continue;
+    const [cab, ...resto] = e.texto.split("\n"), cuerpo = (resto.length ? resto.join("\n") : cab).slice(0, 180);
+    const o = {body: resto.length ? cuerpo : cab, icon: "logo.png", tag: "fj-" + e.id};
+    const titulo = e.tipo === "hecho" ? t("av.hecho") : e.tipo === "error" ? t("av.error") : t("av.nodo");
+    const directo = () => { try { new Notification(titulo, o); } catch (x) {} };
+    if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r => r ? r.showNotification(titulo, o) : directo()).catch(directo);
+    else directo();
+  }
+}
 function aplicarEstado(d) {
   EST = d;
+  revisarAvisos(d.eventos);
   const b = $("#btn-pausa");
   b.innerHTML = ico(EST.pausa ? "play" : "pausa") + `<span>${t(EST.pausa ? "cab.reanudar" : "cab.pausar")}</span>`;
   b.className = "btn" + (EST.pausa ? " ascua" : "");
   const f = $("#freno"); f.classList.toggle("oculto", !EST.freno); f.innerHTML = ico("pausa") + esc(EST.freno || "");
   pintarMenu();
+  pintarCampana();
   avisarSueltos();
   if (VISTA === "panel") VISTAS.panel();
   if (VISTA === "sueltos") refrescarSueltos();
@@ -248,28 +286,32 @@ const TIPO_EV = {hecho: "ok", saltado: "neutro", error: "mal", nodo: "info", esc
 function graficoDias(dias) {
   if (!dias.length) return `<p class="tenue">${t("panel.sin_datos")}</p>`;
   const v = dias.map(d => (d.antes || 0) - (d.despues || 0)), max = Math.max(1, ...v);
-  return `<div class="dias">${dias.map((d, i) => `<div class="dia" title="${esc(d.dia)} · ${num(d.n)} · ${GB(v[i])}"><b>${num(Math.round(v[i] / 1e9))}</b><i style="height:${Math.max(2, v[i] / max * 100)}%"></i><small>${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}</small></div>`).join("")}</div>`;
+  return `<div class="dias">${dias.map((d, i) => `<div class="dia clicable" onclick="abrirUltimas({dia:'${d.dia}'})" title="${esc(t("panel.ver_dia", {n: num(d.n), a: GB(v[i])}))}"><b>${num(Math.round(v[i] / 1e9))}</b><i style="height:${Math.max(2, v[i] / max * 100)}%"></i><small>${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}</small></div>`).join("")}</div>`;
 }
 // «Últimas conversiones»: tabla como la del conversor, con filtro
 const ULT = {f: "terminados", clave: "", html: ""};
 const tituloDe = r => { const p = r.split("/"), f = p.pop(), c = p.pop() || "";
   return (/^(season|temporada|specials)/i.test(c) ? p.pop() : c).replace(/\s*\[[^\]]*\]/g, "").replace(/\s*\(\d{4}\)\s*$/, m => /^(season|temporada)/i.test(c) ? "" : m).trim() || f; };
 const durCorta = s => !s ? "—" : s < 60 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : Math.floor(s / 3600) + " h " + Math.round(s % 3600 / 60) + " min";
-async function pintarUltimas() {
-  let d; try { d = await api(`/api/cola?estado=${ULT.f}&n=25`); } catch (e) { return; }
-  const clave = ULT.f + JSON.stringify(d.filas.map(r => [r.id, r.fecha]));
-  if (clave === ULT.clave) return; ULT.clave = clave;
+function tablaUltimas(filas) {
   const nombre = id => (EST.nodos.find(n => n.id === id) || {}).nombre || id || "—";
-  ULT.html = d.filas.length ? `<div class="scroll"><table class="ultimas"><thead><tr><th>${t("ult.titulo")}</th><th>${t("ult.equipo")}</th><th class="num">${t("panel.antes")}</th><th class="num">${t("ult.despues")}</th><th class="num">${t("col.ahorro")}</th><th class="num">${t("ult.calidad")}</th><th class="num">${t("ult.tiempo")}</th><th class="num">${t("ult.cuando")}</th></tr></thead><tbody>${d.filas.map(r => {
+  return filas.length ? `<div class="scroll"><table class="ultimas"><thead><tr><th>${t("ult.titulo")}</th><th>${t("ult.equipo")}</th><th class="num">${t("panel.antes")}</th><th class="num">${t("ult.despues")}</th><th class="num">${t("col.ahorro")}</th><th class="num">${t("ult.calidad")}</th><th class="num">${t("ult.tiempo")}</th><th class="num">${t("ult.cuando")}</th></tr></thead><tbody>${filas.map(r => {
     const ok = r.estado === "hecho" && r.nuevo, fich = (r.original || r.ruta).split("/").pop();
     return `<tr class="clicable" onclick="ficha(${r.id})"><td><b>${esc(tituloDe(r.original || r.ruta))}</b><small class="ult-f" title="${esc(fich)}">${esc(r.estado === "hecho" ? fich : (r.motivo || fich))}</small></td>
       <td>${r.nodo ? `<span class="chip">${esc(nombre(r.nodo))} · ${t(r.motor === "cpu" ? "ult.procesador" : "ult.grafica")}</span>` : `<span class="chip ${r.estado === "error" ? "mal" : ""}">${t("estado." + r.estado)}</span>`}</td>
       <td class="num">${GB(r.size)}</td><td class="num">${ok ? GB(r.nuevo) : "—"}</td>
       <td class="num">${ok ? `<span class="ok-t">−${Math.round((1 - r.nuevo / r.size) * 100)} %</span>` : "—"}</td>
       <td class="num">${r.vmaf ? r.vmaf.toFixed(1) : "—"}</td><td class="num">${durCorta(r.seg)}</td>
-      <td class="num tenue">${esc((r.fecha || "").slice(8, 10) + "/" + (r.fecha || "").slice(5, 7) + " " + (r.fecha || "").slice(11, 16))}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="tenue">${t("panel.sin_datos")}</p>`;
+      <td class="num tenue">${esc((r.fecha || "").slice(8, 10) + "/" + (r.fecha || "").slice(5, 7) + " " + (r.fecha || "").slice(11, 16))}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="tenue vacio-busca">${t("panel.sin_resultados")}</p>`;
+}
+async function pintarUltimas() {
+  let d; try { d = await api(`/api/cola?estado=${ULT.f}&n=25`); } catch (e) { return; }
+  const clave = ULT.f + JSON.stringify(d.filas.map(r => [r.id, r.fecha]));
+  if (clave === ULT.clave) return; ULT.clave = clave;
+  const nombre = id => (EST.nodos.find(n => n.id === id) || {}).nombre || id || "—";
+  ULT.html = tablaUltimas(d.filas);
   const el = document.getElementById("ultimas-tabla"); if (el) { el.innerHTML = ULT.html; cajaElastica(el); }
-  const fr = document.querySelector("#ult-frente .ult-cuerpo"); if (fr) fr.innerHTML = ULT.html;
+  const fr = document.querySelector("#ult-frente .ult-cuerpo"); if (fr && !FR.q && !FR.dia) fr.innerHTML = ULT.html;
   document.querySelectorAll("#ultimas .filtro-seg button").forEach((b, i) => b.classList.toggle("on", ["terminados", "hecho", "saltado", "error"][i] === ULT.f));
 }
 const limpiaNombre = f => f.replace(/\.\w{2,4}$/, "").split(/\s*\[/)[0].replace(/\s*-\s*$/, "").replace(/-[A-Za-z0-9]+$/, m => /\(\d{4}\)/.test(f) ? "" : m).trim() || f;
@@ -316,10 +358,30 @@ function desdeCaja(caja) {
   const o = document.getElementById("ultimas").getBoundingClientRect(), d = caja.getBoundingClientRect();
   return `translate(${o.left - d.left}px, ${o.top - d.top}px) scale(${o.width / d.width}, ${Math.min(o.height, d.height * 1.2) / d.height})`;
 }
-function abrirUltimas() {
-  if (document.getElementById("ult-frente") || !ULT.html) return;
+// la ventana grande: con buscador; abierta desde una barra del ahorro diario muestra solo ese día
+const FR = {q: "", dia: ""};
+async function horarioDesde(h) {
+  const ns = (await api("/api/nodos")).filter(n => n.estado === "aceptado");
+  const hh = x => String((x + 24) % 24).padStart(2, "0") + ":00";
+  modal(cabModal(t("hor.titulo"), t("hor.sub")) + `<div class="seccion"><div class="hor-rango">
+      <label>${t("hor.desde")}<input id="hor-de" type="time" value="${hh(h)}"></label><span>→</span>
+      <label>${t("hor.hasta")}<input id="hor-a" type="time" value="${hh(h + 8)}"></label></div>
+    <div class="lista-check">${ns.map(n => `<label class="check-fila"><input type="checkbox" class="hor-n" value="${n.id}" ${n.interno ? "" : "checked"}><span><b>${esc(n.nombre)}</b><small>${esc(n.cfg.horario ? t("hor.ahora", {h: n.cfg.horario}) : t("hor.siempre"))}</small></span></label>`).join("")}</div></div>
+    <div class="pie-modal"><button class="btn plano" onclick="guardarHorario(true)">${t("hor.quitar")}</button><button class="btn ascua" onclick="guardarHorario()">${ico("ok")}<span>${t("hor.poner")}</span></button></div>`);
+}
+async function guardarHorario(quitar) {
+  const ids = [...document.querySelectorAll(".hor-n:checked")].map(c => c.value);
+  if (!ids.length) return toast(t("hor.elige"), "mal");
+  const h = quitar ? "" : `${$("#hor-de").value}-${$("#hor-a").value}`;
+  for (const id of ids) await api(`/api/nodos/${id}`, {cfg: {horario: h}});
+  cerrar(); toast(quitar ? t("hor.quitado") : t("hor.puesto", {h}));
+}
+function abrirUltimas(opc = {}) {
+  if (document.getElementById("ult-frente") || (!ULT.html && !opc.dia)) return;
+  FR.q = ""; FR.dia = opc.dia || "";
+  const tit = FR.dia ? t("panel.dia_titulo", {d: FR.dia.slice(8, 10) + "/" + FR.dia.slice(5, 7)}) : t("panel.ultimas");
   const f = document.createElement("div"); f.id = "ult-frente";
-  f.innerHTML = `<div class="ult-caja"><div class="t-cab"><h3>${t("panel.ultimas")}</h3><button class="btn btn-icono plano" onclick="cerrarUltimas()">${ico("x")}</button></div><div class="ult-cuerpo">${ULT.html}</div></div>`;
+  f.innerHTML = `<div class="ult-caja"><div class="t-cab"><h3>${esc(tit)}</h3><label class="buscador fr-busca">${ico("buscar")}<input type="search" placeholder="${t("panel.buscar_conv")}" oninput="buscarFrente(this.value)"></label><button class="btn btn-icono plano" onclick="cerrarUltimas()">${ico("x")}</button></div><div class="ult-cuerpo">${FR.dia ? `<p class="tenue">…</p>` : ULT.html}</div></div>`;
   document.body.appendChild(f);
   const caja = f.querySelector(".ult-caja");
   caja.style.transition = "none"; caja.style.transform = desdeCaja(caja);
@@ -327,8 +389,17 @@ function abrirUltimas() {
   requestAnimationFrame(() => { caja.style.transition = ""; caja.style.transform = ""; f.classList.add("abierto"); });
   let tm;
   f.addEventListener("mousedown", e => { if (e.target === f) cerrarUltimas(); });
-  caja.addEventListener("mouseleave", () => { tm = setTimeout(cerrarUltimas, 700); });
+  caja.addEventListener("mouseleave", () => { if (!FR.q && !FR.dia && document.activeElement?.tagName !== "INPUT") tm = setTimeout(cerrarUltimas, 700); });
   caja.addEventListener("mouseenter", () => clearTimeout(tm));
+  cargarFrente();
+}
+let _tmBusca;
+function buscarFrente(q) { FR.q = q.trim(); clearTimeout(_tmBusca); _tmBusca = setTimeout(cargarFrente, 250); }
+async function cargarFrente() {
+  const est = FR.dia ? "terminados" : ULT.f;
+  let d; try { d = await api(`/api/cola?estado=${est}&n=100&q=${encodeURIComponent(FR.q)}${FR.dia ? "&dia=" + FR.dia : ""}`); } catch (e) { return; }
+  const c = document.querySelector("#ult-frente .ult-cuerpo");
+  if (c) c.innerHTML = tablaUltimas(d.filas) + (d.total > d.filas.length ? `<p class="tenue fr-mas">${t("panel.mostrando", {n: num(d.filas.length), total: num(d.total)})}</p>` : "");
 }
 function cerrarUltimas() {
   const f = document.getElementById("ult-frente"); if (!f || f.dataset.cerrando) return;
@@ -367,7 +438,7 @@ VISTAS.panel = function () {
   bloque("p-kpis", `${kpi("disco", t("panel.ahorrado"), `<span class="ascua">${GB(T.ahorro)}</span>`, T.antes ? t("panel.ahorrado_sub", {a: GB(T.antes), d: GB(T.despues)}) : t("panel.aun_nada"), "azul", chispa(dias.map(d => (d.antes || 0) - (d.despues || 0)), "primario"))}
     ${kpi("hecho", t("panel.hechos"), num(hechos), total ? t("panel.hechos_sub", {total: num(total), p: pct(hechos, total)}) : "—", "verde", chispa(dias.map(d => d.n), "ok"))}
     ${kpi("cola", t("panel.en_cola"), num(T.faltan), T.faltan ? GB(T.faltan_bytes) : t("panel.cola_vacia"), "ambar", fin ? `<div class="kpi-fin">${t("panel.fin_largo")}<b class="kpi-fecha">${fin.toLocaleDateString(LANG, {day: "numeric", month: "short"})}</b></div>` : "")}
-    ${kpi("reloj", t("panel.ritmo"), num(T.ritmo_24h), T.dias ? t("panel.dias", {d: Math.max(1, Math.round(T.dias))}) : t("panel.sin_ritmo"), "violeta", chispa(dias.map(d => d.n), "violeta"))}`);
+    ${kpi("reloj", t("panel.ritmo"), num(T.ritmo_24h), T.dias ? t("panel.dias_equipos", {d: Math.max(1, Math.round(T.dias)), n: T.equipos_fin || 0}) : t("panel.sin_ritmo"), "violeta", chispa(dias.map(d => d.n), "violeta"))}`);
   const cuenta = EST.trabajos.length ? `<span class="chip ascua">${EST.trabajos.length}</span>` : "";
   bloque("p-equipos", ESTILO.equipos === "c" ? `<div class="tarjeta"><div class="t-cab"><h3>${t("panel.equipos")}</h3>${cuenta}</div><div class="c-equipos">${B.carriles}</div></div>`
     : `<div class="rejilla dos"><div class="tarjeta"><div class="t-cab"><h3>${t("panel.forjando")}</h3>${cuenta}</div>${B.curso}</div>
@@ -1022,7 +1093,7 @@ function chispa(v, color) {
 function mapaActividad(m) {
   if (!m || !m.length) return `<p class="tenue">${t("panel.sin_datos")}</p>`;
   const max = Math.max(1, ...m.flat()), dias = t("panel.dias_sem").split(",");
-  return `<div class="mapa">${m.map((fila, d) => `<span class="mapa-dia">${esc(dias[d] || "")}</span>${fila.map((v, h) => `<i title="${esc(dias[d])} ${h}:00 · ${v}" style="--a:${v ? .15 + v / max * .85 : 0}"></i>`).join("")}`).join("")}
+  return `<div class="mapa">${m.map((fila, d) => `<span class="mapa-dia">${esc(dias[d] || "")}</span>${fila.map((v, h) => `<i class="clicable" onclick="horarioDesde(${h})" title="${esc(dias[d])} ${h}:00 · ${v} · ${esc(t("panel.mapa_clic"))}" style="--a:${v ? .15 + v / max * .85 : 0}"></i>`).join("")}`).join("")}
     <span></span>${[0, 6, 12, 18].map(h => `<small style="grid-column:${h + 2}/span 6">${h}h</small>`).join("")}</div>`;
 }
 // ── ficha de un archivo: antes y después, y comparador de fotogramas
