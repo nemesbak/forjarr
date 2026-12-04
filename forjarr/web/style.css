@@ -838,3 +838,7 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 @media (max-width:560px){.vias{grid-template-columns:1fr}}
 
 .chip.trozo{font-size:10.5px;padding:1px 7px;margin-left:6px;vertical-align:1px}
+
+/* el gráfico va dentro de #p-dias (panel por bloques): que ocupe el alto de la tarjeta */
+#p-dias{flex:1;min-height:0;display:flex;flex-direction:column}
+#p-dias>.dias{flex:1}
