@@ -354,7 +354,7 @@ VISTAS.panel = function () {
       <div class="tarjeta"><div class="t-cab"><h3>${t("panel.mapa")}</h3><small class="tenue">${t("panel.cuatro_semanas")}</small></div><div id="p-mapa"></div></div>
     <div class="tarjeta"><div class="t-cab"><h3>${t("panel.eventos")}</h3><div class="filtro-seg">${[["", "ult.todas"], ["hecho", "ult.hechas"], ["aviso", "act.avisos"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ACT.f === k ? "on" : ""}" onclick="ACT.f='${k}';pintarActividad()">${t(l)}</button>`).join("")}</div></div><div class="registro" id="registro"></div></div>
   </div>
-  <div class="tarjeta" id="ultimas"><div class="t-cab"><h3>${t("panel.ultimas")}</h3><div class="motores-mini" id="p-motores"></div><div class="filtro-seg">${[["terminados", "ult.todas"], ["hecho", "ult.hechas"], ["saltado", "ult.saltadas"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ULT.f === k ? "on" : ""}" onclick="ULT.f='${k}';ULT.clave='';pintarUltimas()">${t(l)}</button>`).join("")}</div></div><div id="ultimas-tabla">${ULT.html || ""}</div><p class="ult-pista">${ico("arriba")}${t("panel.ult_pista")}</p></div>`;
+  <div class="tarjeta" id="ultimas"><div class="t-cab"><h3>${t("panel.ultimas")}</h3><div class="cab-der"><div class="filtro-seg motores-seg" id="p-motores"></div><div class="filtro-seg">${[["terminados", "ult.todas"], ["hecho", "ult.hechas"], ["saltado", "ult.saltadas"], ["error", "ult.errores"]].map(([k, l]) => `<button class="${ULT.f === k ? "on" : ""}" onclick="ULT.f='${k}';ULT.clave='';pintarUltimas()">${t(l)}</button>`).join("")}</div></div></div><p class="ult-pista">${ico("info")}${t("panel.ult_pista")}</p><div id="ultimas-tabla">${ULT.html || ""}</div></div>`;
     cajaElastica(document.getElementById("ultimas-tabla"));
   }
   const T = EST.totales, pe = T.por_estado || {};
@@ -376,7 +376,7 @@ VISTAS.panel = function () {
   bloque("registro", actividad());
   bloque("p-mapa", mapaActividad(EST.mapa));
   bloque("p-motores", (EST.por_motor || []).map(x => { const ah = (x.antes || 0) - (x.despues || 0);
-    return `<span class="m-mini" title="${esc(t("panel.motor_linea", {n: num(x.n), a: GB(ah)}) + (x.vmaf ? " · VMAF " + x.vmaf.toFixed(1) : ""))}"><i class="${x.motor === "cpu" ? "cpu" : ""}"></i>${esc(MOT[x.motor] || x.motor)}<b>−${x.antes ? Math.round(ah / x.antes * 100) : 0} %</b></span>`; }).join(""));
+    return `<span class="m-seg" title="${esc(t("panel.motor_linea", {n: num(x.n), a: GB(ah)}) + (x.vmaf ? " · VMAF " + x.vmaf.toFixed(1) : ""))}"><i class="${x.motor === "cpu" ? "cpu" : ""}"></i>${esc(MOT[x.motor] || x.motor)}<b>−${x.antes ? Math.round(ah / x.antes * 100) : 0} %</b></span>`; }).join(""));
   pintarUltimas();
 };
 
