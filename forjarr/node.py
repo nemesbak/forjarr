@@ -7,6 +7,7 @@ import http.client
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -217,14 +218,16 @@ class Nodo:
             threading.Thread(target=todo, daemon=True, name="nodo").start()
 
     def bucle_latido(self):
-        primero = True
+        enviadas = None
         while True:
             try:
                 with self._lock:
                     tr = [t.vivo() for t in self.trabajos.values()]
-                r = self.api("/api/nodo/latido", {"trabajos": tr, "caps": self.caps if primero else None, "version": self.version(),
+                caps = self.caps if self.caps != enviadas else None
+                r = self.api("/api/nodo/latido", {"trabajos": tr, "caps": caps, "version": self.version(),
                                                     "drenando": self.drenando, "auto_actualizar": self.puede_actualizarse()})
-                primero = False
+                if caps:
+                    enviadas = caps
                 self.cfg.update(r.get("cfg") or {})
                 self.cfg_recibida = True
                 self.pausa = bool(r.get("pausa"))
@@ -306,6 +309,38 @@ class Nodo:
         time.sleep(2)
         os._exit(0)
 
+    # ── ffmpeg al día (Windows): una vez por semana, sin nada convirtiéndose, se baja la última estable de BtbN a la carpeta
+    # del nodo; se vuelven a probar todos los ffmpeg y se usa el mejor (el nuevo, salvo que pierda alguna gráfica)
+    def revisar_ffmpeg(self, forzar=False):
+        if not ES_WINDOWS or self.interno or self.cfg.get("ffmpeg_al_dia") is False:
+            return
+        est = _leer_estado()
+        if not forzar and time.time() - (est.get("ffmpeg_revisado") or 0) < 7 * 86400:
+            return
+        with self._lock:
+            if self.trabajos:
+                return
+        est["ffmpeg_revisado"] = time.time()
+        _guardar_estado(est)
+        try:
+            nueva = ultima_ffmpeg_windows()
+            if not nueva:
+                return
+            ver, url = nueva
+            tengo = [encoders.version_ffmpeg(x) for x in self.caps.get("ffmpegs") or [self.caps.get("ffmpeg", "")]]
+            if any(t[:2] >= ver[:2] for t in tengo):
+                return
+            log(f"ffmpeg {'.'.join(map(str, ver))} disponible: lo descargo y lo pruebo")
+            bajar_ffmpeg_windows(url, os.path.join(encoders.carpeta_ffmpegs(), "n" + ".".join(map(str, ver))))
+            with self._lock:
+                if self.trabajos:            # ha llegado trabajo mientras: se estrena en la próxima vuelta
+                    return
+                self.caps = encoders.detectar()
+            log(f"ffmpeg: {self.caps.get('ffmpeg_uso')}")
+            limpiar_ffmpegs(self.caps.get("ffmpeg_dir"))
+        except Exception as e:
+            log(f"ffmpeg al día: {e}")
+
     def motivo_pausa(self, motor=None):
         if self.cfg.get("ceder", True) and self.freno:
             return self.freno
@@ -345,6 +380,7 @@ class Nodo:
                             espera = 2
                         else:
                             espera = 60
+                            self.revisar_ffmpeg()
                 time.sleep(espera)
                 if caps_nodo != self.caps:
                     caps_nodo = dict(self.caps)
@@ -361,6 +397,60 @@ class Nodo:
                 r = par[1].rstrip("/\\") + ruta_srv[len(par[0].rstrip("/")):]
                 return r.replace("/", os.sep) if ES_WINDOWS else r
         return ruta_srv
+
+
+def ultima_ffmpeg_windows():
+    """(versión, url) de la última compilación estable de BtbN para Windows (GPL, estática), o None."""
+    import urllib.request
+    q = urllib.request.Request("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest",
+                               headers={"User-Agent": "Forjarr", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(q, timeout=30) as r:
+        assets = json.load(r).get("assets") or []
+    mejores = []
+    for a in assets:
+        m = re.match(r"ffmpeg-n(\d+(?:\.\d+)+)-latest-win64-gpl-[\d.]+\.zip$", a.get("name") or "")
+        if m:
+            v = tuple(int(x) for x in m.group(1).split("."))
+            mejores.append(((v + (0, 0))[:3], a.get("browser_download_url")))
+    return max(mejores) if mejores else None
+
+
+def bajar_ffmpeg_windows(url, destino):
+    """Descarga el zip y deja ffmpeg.exe y ffprobe.exe en destino (se escribe aparte y se mueve al final: nunca a medias)."""
+    import tempfile
+    import urllib.request
+    import zipfile
+    tmp = tempfile.mkdtemp(prefix="forjarr-ff-")
+    try:
+        z = os.path.join(tmp, "ff.zip")
+        urllib.request.urlretrieve(url, z)
+        parcial = destino + ".bajando"
+        shutil.rmtree(parcial, ignore_errors=True)
+        os.makedirs(parcial)
+        with zipfile.ZipFile(z) as zf:
+            for n in zf.namelist():
+                if n.endswith(("/bin/ffmpeg.exe", "/bin/ffprobe.exe")):
+                    with zf.open(n) as a, open(os.path.join(parcial, os.path.basename(n)), "wb") as b:
+                        shutil.copyfileobj(a, b)
+        if not os.path.isfile(os.path.join(parcial, "ffmpeg.exe")):
+            raise RuntimeError("el zip no trae ffmpeg.exe")
+        shutil.rmtree(destino, ignore_errors=True)
+        os.replace(parcial, destino)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def limpiar_ffmpegs(en_uso):
+    """Guarda como mucho dos ffmpeg descargados: el que se usa y el más nuevo. El del sistema no se toca."""
+    d = encoders.carpeta_ffmpegs()
+    if not os.path.isdir(d):
+        return
+    dirs = sorted((os.path.join(d, x) for x in os.listdir(d) if not x.endswith(".bajando")),
+                  key=lambda x: encoders.version_ffmpeg("version " + os.path.basename(x)), reverse=True)
+    quedan = {os.path.normcase(x) for x in dirs[:1]} | ({os.path.normcase(en_uso)} if en_uso else set())
+    for x in dirs:
+        if os.path.normcase(x) not in quedan:
+            shutil.rmtree(x, ignore_errors=True)
 
 
 def escribible(carpeta):

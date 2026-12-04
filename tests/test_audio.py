@@ -54,12 +54,22 @@ class TestAudio(unittest.TestCase):
 
 
 class TestElegirFfmpeg(unittest.TestCase):
+    N = "ffmpeg version 9.0.2 Copyright"
+    V = "ffmpeg version n8.1.2-50-g1a748fe2cd-20260905 Copyright"
+
+    def test_version(self):
+        self.assertEqual(e.version_ffmpeg(self.V), (8, 1, 2))
+        self.assertEqual(e.version_ffmpeg(self.N), (9, 0, 2))
+        self.assertEqual(e.version_ffmpeg("ffmpeg version N-12345-gabc"), (999,))
+
     def test_nuevo_si_no_pierde_nada(self):
-        n = {"codecs": {"hevc": ["nvenc", "cpu"]}}
-        self.assertEqual(e.elegir_ffmpeg(n, {"codecs": {"hevc": ["nvenc", "cpu"]}}), ("nuevo", []))
+        p = [("viejo", {"ffmpeg": self.V, "codecs": {"hevc": ["nvenc", "cpu"]}}), ("nuevo", {"ffmpeg": self.N, "codecs": {"hevc": ["nvenc", "cpu"]}})]
+        self.assertEqual(e.elegir_ffmpeg(p), (1, []))
 
     def test_antiguo_si_el_nuevo_pierde_la_grafica(self):
-        self.assertEqual(e.elegir_ffmpeg({"codecs": {"hevc": ["cpu"]}}, {"codecs": {"hevc": ["nvenc", "cpu"]}}), ("antiguo", ["nvenc"]))
+        p = [(None, {"ffmpeg": self.N, "codecs": {"hevc": ["cpu"]}}), ("/opt/ff8", {"ffmpeg": self.V, "codecs": {"hevc": ["nvenc", "cpu"]}})]
+        self.assertEqual(e.elegir_ffmpeg(p), (1, ["nvenc"]))
 
     def test_cpu_no_cuenta(self):
-        self.assertEqual(e.elegir_ffmpeg({"codecs": {"av1": []}}, {"codecs": {"av1": ["cpu"]}})[0], "nuevo")
+        p = [(None, {"ffmpeg": self.V, "codecs": {"av1": ["cpu"]}}), ("x", {"ffmpeg": self.N, "codecs": {"av1": []}})]
+        self.assertEqual(e.elegir_ffmpeg(p)[0], 1)

@@ -86,34 +86,76 @@ def gpus():
     return out
 
 
-def elegir_ffmpeg(nuevo, antiguo):
-    """Con los dos ffmpeg probados: el nuevo, salvo que pierda alguna gráfica que el antiguo sí puede usar."""
+def version_ffmpeg(linea):
+    """«ffmpeg version n8.1.2-50-g…» → (8, 1, 2). Compilaciones de desarrollo («N-12345-g…») cuentan como las más nuevas."""
+    m = re.search(r"version n?(\d+)\.(\d+)(?:\.(\d+))?", linea or "")
+    if m:
+        return tuple(int(x or 0) for x in m.groups())
+    return (999,) if re.search(r"version N-", linea or "") else (0,)
+
+
+def carpeta_ffmpegs():
+    from .common import config_dir
+    return os.path.join(config_dir(), "ffmpeg")
+
+
+def candidatos_ffmpeg():
+    """Los ffmpeg de este equipo: el del sistema (None), el antiguo de la imagen Docker y los que guarda el nodo."""
+    if os.environ.get("FFMPEG"):
+        return [None]
+    exe = "ffmpeg.exe" if ES_WINDOWS else "ffmpeg"
+    c = [None]
+    if os.path.isfile(os.path.join(FFMPEG_ANTIGUO, "ffmpeg")):
+        c.append(FFMPEG_ANTIGUO)
+    d = carpeta_ffmpegs()
+    if os.path.isdir(d):
+        c += [os.path.join(d, x) for x in sorted(os.listdir(d)) if os.path.isfile(os.path.join(d, x, exe))]
+    return c
+
+
+def elegir_ffmpeg(probados):
+    """probados: [(carpeta, caps)] de los ffmpeg que arrancan. Gana el más nuevo, salvo que otro pueda usar más gráficas.
+    Devuelve (índice elegido, gráficas que el más nuevo no puede usar)."""
     def graficas(c):
         return {m for ms in (c.get("codecs") or {}).values() for m in ms if m in GPU_ENGINES}
-    pierde = graficas(antiguo) - graficas(nuevo)
-    return ("antiguo", sorted(pierde)) if pierde else ("nuevo", [])
+    if not probados:
+        return None, []
+    orden = sorted(range(len(probados)), key=lambda k: version_ffmpeg(probados[k][1].get("ffmpeg")), reverse=True)
+    nuevo = orden[0]
+    mejor = max(orden, key=lambda k: (len(graficas(probados[k][1])), -orden.index(k)))
+    return mejor, sorted(graficas(probados[mejor][1]) - graficas(probados[nuevo][1]))
 
 
 def detectar():
-    """Prueba los codificadores. Si hay dos ffmpeg (imagen Docker), elige el nuevo o el antiguo según lo que funcione aquí.
-    FORJARR_FFMPEG=nuevo|antiguo lo fuerza."""
-    viejo = FFMPEG_ANTIGUO if os.path.isfile(os.path.join(FFMPEG_ANTIGUO, "ffmpeg")) and not os.environ.get("FFMPEG") else None
+    """Prueba los codificadores con cada ffmpeg del equipo y se queda con el mejor (ver elegir_ffmpeg).
+    FORJARR_FFMPEG=nuevo|antiguo lo fuerza (nuevo = el de versión más alta; antiguo = el de la imagen Docker)."""
+    cands = candidatos_ffmpeg()
     modo = (os.environ.get("FORJARR_FFMPEG") or "auto").lower()
-    if not viejo or modo == "nuevo":
+    if len(cands) == 1:
         usar_ffmpeg(None)
-        return dict(_detectar(), ffmpeg_uso="nuevo" if viejo else "")
-    if modo == "antiguo":
-        usar_ffmpeg(viejo)
+        return _detectar()
+    if modo == "antiguo" and FFMPEG_ANTIGUO in cands:
+        usar_ffmpeg(FFMPEG_ANTIGUO)
         return dict(_detectar(), ffmpeg_uso="antiguo (forzado)")
-    usar_ffmpeg(None)
-    c_nuevo = _detectar()
-    usar_ffmpeg(viejo)
-    c_viejo = _detectar()
-    uso, pierde = elegir_ffmpeg(c_nuevo, c_viejo)
-    if uso == "nuevo":
+    probados = []
+    for d in cands:
+        usar_ffmpeg(d)
+        c = _detectar()
+        if not c.get("error"):
+            probados.append((d, c))
+    if not probados:
         usar_ffmpeg(None)
-        return dict(c_nuevo, ffmpeg_uso="nuevo")
-    return dict(c_viejo, ffmpeg_uso="antiguo: el nuevo no puede usar " + ", ".join(pierde))
+        return _detectar()
+    k, pierde = elegir_ffmpeg(probados)
+    if modo == "nuevo":
+        k, pierde = max(range(len(probados)), key=lambda x: version_ffmpeg(probados[x][1].get("ffmpeg"))), []
+    d, c = probados[k]
+    usar_ffmpeg(d)
+    ver = ".".join(map(str, version_ffmpeg(c.get("ffmpeg"))))
+    uso = f"{ver} ({'del sistema' if d is None else os.path.basename(d) if d != FFMPEG_ANTIGUO else 'antiguo de la imagen'})"
+    if pierde:
+        uso += ": el más nuevo no puede usar " + ", ".join(pierde)
+    return dict(c, ffmpeg_uso=uso, ffmpeg_dir=d or "", ffmpegs=[x[1].get("ffmpeg", "")[:60] for x in probados])
 
 
 def _detectar():
