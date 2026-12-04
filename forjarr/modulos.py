@@ -192,6 +192,34 @@ def resultado(ids, ok, avisar=print):
         _guardar(est)
 
 
+def listar():
+    """Para la web: cada módulo con su versión, de dónde viene, cuántos pasos trae y si se puede volver atrás."""
+    d, est = carpeta(), _estado()
+    out = []
+    for k, m in pasos.modulos().items():
+        out.append({"id": k, "version": ".".join(map(str, pasos.version(m))) or "0", "origen": "serie" if m in pasos.SERIE else "instalado",
+                    "pasos": [f["id"] for f in m.PASOS], "anterior": os.path.exists(os.path.join(d, ".anterior", k + ".py")),
+                    "desc": (m.__doc__ or "").strip().split("\n")[0], "vetados": (est.get("vetados") or {}).get(k, [])})
+    return out
+
+
+def desde_url(url, avisar=print):
+    """Instala un módulo de otra persona desde una dirección (https). Se prueba igual que los oficiales."""
+    import re
+    if not re.match(r"https://", url or ""):
+        return "la dirección debe empezar por https://"
+    if not url.split("?")[0].endswith(".py"):
+        return "la dirección debe acabar en .py"
+    mid = re.sub(r"[^a-z0-9_]", "_", os.path.basename(url.split("?")[0]).lower().removesuffix(".py"))
+    if not mid or mid in ("audio", "video", "otros") or mid.startswith("_"):
+        return "nombre de archivo no válido (no puede llamarse como uno de serie)"
+    q = urllib.request.Request(url, headers={"User-Agent": "Forjarr"})
+    with urllib.request.urlopen(q, timeout=60) as r:
+        datos = r.read(512 * 1024)
+    v = re.search(rb'^VERSION = "([\d.]+)"', datos, re.M)
+    return instalar(mid, datos, v.group(1).decode() if v else "0", avisar)
+
+
 def bucle(avisar):
     """Una vez al día. FORJARR_MODULOS=no lo apaga."""
     if (os.environ.get("FORJARR_MODULOS") or "").lower() == "no":

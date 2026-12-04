@@ -1059,6 +1059,8 @@ class H(BaseHTTPRequestHandler):
                 return self._json([perfil(r["id"]) for r in db().execute("SELECT id FROM perfiles ORDER BY id")])
             if p == "/api/nodos":
                 return self._json(nodos_lista())
+            if p == "/api/modulos":
+                return self._json(modulos.listar())
             if p == "/api/pasos":
                 from . import pasos
                 return self._json(pasos.catalogo())
@@ -1418,6 +1420,12 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/modulos/revisar":          # buscar módulos nuevos ya (y probarlos); «indice» solo para pruebas
             r = modulos.revisar(lambda x: evento("info", x), d.get("indice") if isinstance(d.get("indice"), list) else None)
             return self._json({"hecho": [{"id": a, "version": b, "resultado": c} for a, b, c in r]})
+        if p == "/api/modulos/instalar":
+            try:
+                r = modulos.desde_url(str(d.get("url") or ""), lambda x: evento("info", x))
+            except Exception as e:
+                r = f"no se pudo descargar: {e}"
+            return self._json({"ok": r is None, "motivo": r})
         m = re.match(r"/api/modulos/([a-z0-9_]+)/volver", p)
         if m:
             modulos.volver(m.group(1), "a petición", lambda x: evento("info", x))

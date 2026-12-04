@@ -874,8 +874,14 @@ async function guardarNodo(id) {
 /* ───────────── PLUGINS ───────────── */
 const ICO_TIPO = {filtro: "buscar", integracion: "plugins", aviso: "actividad"};
 VISTAS.plugins = async function () {
-  PLUGINS = await api("/api/plugins");
-  $("#vista").innerHTML = ["filtro", "integracion", "aviso"].map(g => `<div class="grupo"><div class="grupo-cab"><h3>${t("plg.tipo_" + g)}</h3><p>${t("plg.tipo_" + g + "_ayuda")}</p></div>
+  let MODS;
+  [PLUGINS, MODS] = await Promise.all([api("/api/plugins"), api("/api/modulos")]);
+  $("#vista").innerHTML = `<div class="grupo"><div class="grupo-cab cab-con-botones"><div><h3>${t("mod.titulo")}</h3><p>${t("mod.ayuda")}</p></div>
+      <div class="botones"><button class="btn plano peq" onclick="buscarModulos(this)">${ico("refrescar")}<span>${t("mod.buscar")}</span></button><button class="btn plano peq" onclick="instalarModulo()">${ico("mas")}<span>${t("mod.instalar")}</span></button></div></div>
+    <div class="tarjetas">${MODS.map(m => `<div class="tarjeta plugin"><div class="cab-tarjeta"><div class="titulo-ico"><span class="kpi-ico ${m.origen === "serie" ? "azul" : "violeta"}">${ico(m.id === "audio" ? "actividad" : m.id === "video" ? "grafico" : "plugins")}</span>
+        <div><b>${esc(t("mod.n_" + m.id) === "mod.n_" + m.id ? m.id : t("mod.n_" + m.id))} <span class="chip">v${esc(m.version)}</span></b><small>${esc(m.pasos.map(i => t("paso." + i)).join(" · "))}</small></div></div></div>
+      <div class="pie-tarjeta"><small class="tenue">${t(m.origen === "serie" ? "mod.de_serie" : "mod.instalado")}${m.vetados.length ? " · " + t("mod.vetados", {v: m.vetados.join(", ")}) : ""}</small>
+        ${m.anterior || m.origen !== "serie" ? `<button class="btn plano peq" onclick="volverModulo('${m.id}')">${t("mod.volver")}</button>` : ""}</div></div>`).join("")}</div></div>` + ["filtro", "integracion", "aviso"].map(g => `<div class="grupo"><div class="grupo-cab"><h3>${t("plg.tipo_" + g)}</h3><p>${t("plg.tipo_" + g + "_ayuda")}</p></div>
     <div class="tarjetas">${PLUGINS.filter(p => p.tipo === g).map(p => `<div class="tarjeta plugin">
       <div class="cab-tarjeta"><div class="titulo-ico"><span class="kpi-ico ${p.activo ? "azul" : ""}">${ico(ICO_TIPO[g])}</span><div><b>${esc(tn(p.nombre))}</b><small>${esc(tn(p.desc))}</small></div></div>
         ${g === "filtro" ? "" : `<label class="interruptor solo" title="${t("plg.activo")}"><input type="checkbox" class="sw" id="f_${p.id}__on" ${p.activo ? "checked" : ""} onchange="guardarPlugin('${p.id}')"></label>`}</div>
@@ -893,6 +899,28 @@ def filtro(ruta, info, opts):
     if info["dur"] < opts["min"] * 60:
         return "dura menos de lo indicado"`)}</pre></div>`;
 };
+async function buscarModulos(b) {
+  b.disabled = true;
+  try { const r = await api("/api/modulos/revisar", {});
+    toast(r.hecho.length ? r.hecho.map(x => `${x.id} ${x.version}: ${x.resultado === "ok" ? t("mod.ok") : x.resultado}`).join(" · ") : t("mod.al_dia"), r.hecho.some(x => x.resultado !== "ok") ? "mal" : "");
+  } catch (e) { toast(t("mod.sin_red"), "mal"); }
+  ir("plugins", true);
+}
+function instalarModulo() {
+  modal(cabModal(t("mod.instalar"), t("mod.instalar_sub")) + `<div class="seccion"><div class="aviso-caja">${ico("aviso")}<span>${t("mod.aviso_ajeno")}</span></div>
+    <div class="form">${campo("texto", "mod_url", "", t("mod.url"), {ph: "https://raw.githubusercontent.com/…/mi_paso.py", ancho: 1, ayuda: t("mod.url_ayuda")})}</div></div>
+    <div class="modal-pie"><button class="btn plano" onclick="cerrar()">${t("comun.cancelar")}</button><button class="btn ascua" onclick="instalarModuloYa(this)">${ico("ok")}<span>${t("mod.probar_instalar")}</span></button></div>`);
+}
+async function instalarModuloYa(b) {
+  b.disabled = true;
+  const r = await api("/api/modulos/instalar", {url: leer("mod_url").trim()});
+  b.disabled = false;
+  if (!r.ok) return toast(t("mod.rechazado", {m: r.motivo}), "mal");
+  cerrar(); CAT = null; toast(t("mod.instalado_ok")); ir("plugins", true);
+}
+async function volverModulo(id) {
+  await api(`/api/modulos/${id}/volver`, {}); CAT = null; toast(t("mod.vuelto")); ir("plugins", true);
+}
 async function guardarPlugin(id, aviso) {
   const p = PLUGINS.find(x => x.id === id), opts = {};
   (p.opciones || []).forEach(o => { const v = leer(id + "__" + o.k, o.tipo === "bool" ? "bool" : o.tipo === "numero" ? "numero" : "texto"); opts[o.k] = v === undefined ? p.opts[o.k] : v; });

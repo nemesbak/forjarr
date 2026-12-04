@@ -85,6 +85,11 @@ class TestModulos(unittest.TestCase):
         self.assertEqual([(a, c) for a, _, c in r], [("prueba", "ok"), ("otro", "la descarga no coincide con su firma")])
         self.assertEqual(self.m.revisar(self.avisos.append, [{"id": "prueba", "version": "9.0.0", "sha256": sha, "url": url}]), [])
 
+    def test_url_no_valida(self):
+        self.assertIn("https", self.m.desde_url("http://x/a.py"))
+        self.assertIn(".py", self.m.desde_url("https://x/README.md"))
+        self.assertIn("de serie", self.m.desde_url("https://x/audio.py"))
+
     def test_catalogo_dice_versiones(self):
         c = self.p.catalogo()
         self.assertTrue(all(m["version"] for m in c["modulos"]))
