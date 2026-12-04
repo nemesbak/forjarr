@@ -14,7 +14,10 @@ Un arreglo de un fallo lleva su prueba en `tests/` que fallaba antes del arreglo
 
 - **Estado de un archivo o trozo** (pendiente, en_curso, equipo…): solo en `cola.py`. Nada de `UPDATE archivos SET estado` fuera.
 - **Reglas de calidad y ahorro** (VMAF mínimo, «no compensa», repetir con CPU): solo en `veredicto.py`, sin E/S.
-- **Opciones de ffmpeg** (vídeo, audio, extras del perfil): `encoders.py`.
+- **Opciones de ffmpeg** (vídeo, audio): `encoders.py`.
+- **Pasos del perfil** (añadir AC3, desentrelazar…): un módulo en `forjarr/pasos/` con su ficha y sus etapas (ver su `__init__.py`).
+  La web los pinta sola desde `/api/pasos`. `tests/datos/comandos.json` congela los comandos: si cambias uno a propósito,
+  `python -m tests.test_pasos --guardar`.
 - **Textos visibles**: siempre `t("clave")` y la clave en `i18n/es.json` **y** `i18n/en.json` (una prueba lo exige).
 - **Panel**: cada bloque se pinta con `bloque(id, html)`; no repintar `#vista` entero en cada actualización en directo.
 - **Un archivo nuevo que necesitan los nodos** va también en `NODO_PY` (`common.py`), o los nodos no lo reciben.

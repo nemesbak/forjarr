@@ -15,6 +15,7 @@ ES_WINDOWS = sys.platform.startswith("win")
 _huella = None
 
 
+# + todos los .py de forjarr/pasos (los pasos del perfil también se ejecutan en los nodos)
 NODO_PY = ("__init__.py", "__main__.py", "common.py", "discovery.py", "encoders.py", "node.py", "veredicto.py")
 
 
@@ -28,7 +29,7 @@ def huella():
         for raiz, dirs, fichs in sorted(os.walk(AQUI)):
             dirs.sort()
             for f in sorted(fichs):
-                if f in NODO_PY and raiz == AQUI:
+                if (f in NODO_PY and raiz == AQUI) or (os.path.basename(raiz) == "pasos" and f.endswith(".py")):
                     rel = os.path.relpath(os.path.join(raiz, f), AQUI).replace(os.sep, "/")
                     h.update(rel.encode() + b"\0" + open(os.path.join(raiz, f), "rb").read().replace(b"\r\n", b"\n"))
         _huella = h.hexdigest()[:10]

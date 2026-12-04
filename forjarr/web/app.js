@@ -201,7 +201,7 @@ function aplicarEstado(d) {
   window._firmaNodos = firma;
 }
 async function pausar() { await api("/api/pausa", {pausa: !EST.pausa}); refrescar(); }
-function modal(html) { $("#modal-cuerpo").innerHTML = html; $("#modal").classList.remove("oculto"); document.body.style.overflow = "hidden"; }
+function modal(html) { $("#modal .modal-caja").classList.remove("ancha"); $("#modal-cuerpo").innerHTML = html; $("#modal").classList.remove("oculto"); document.body.style.overflow = "hidden"; }
 function cerrar() { $("#modal").classList.add("oculto"); document.body.style.overflow = ""; }
 $("#modal")?.addEventListener("mousedown", e => { if (e.target.id === "modal") cerrar(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") cerrar(); });
@@ -558,68 +558,99 @@ VISTAS.perfiles = async function () {
       <button class="btn btn-icono plano peligro" title="${t("comun.borrar")}" onclick="borrarPerfil(${p.id})">${ico("borrar")}</button></div></div></div>`).join("")}</div>`;
 };
 let PRF_MOT = [];
+// ── editor de perfiles: cinco etapas a la izquierda, una a la vista; todo sigue en el formulario (se guarda de una vez)
+const ETAPAS_PRF = [["basico", "editar"], ["calidad", "estrella"], ["audio", "actividad"], ["archivos", "carpeta"], ["extras", "ajustes"]];
+let ETAPA_PRF = 0;
 function editarPerfil(p) {
   p = p || Object.assign(JSON.parse(JSON.stringify(PERFILES[0] || {codec: "hevc", motores: [...MOTORES], calidad: {}, bits10: true})), {id: 0, nombre: ""});
   PRF_MOT = MOTORES.map(m => ({m, on: p.motores.includes(m)})).sort((a, b) => (p.motores.indexOf(a.m) + 1 || 99) - (p.motores.indexOf(b.m) + 1 || 99));
-  temp = p;
-  modal(cabModal(p.id ? p.nombre : t("prf.nuevo"), t("prf.modal_sub")) +
-    seccion(t("prf.sec_salida"), `${campo("texto", "nombre", p.nombre, t("prf.nombre"), {ph: t("prf.nombre_ph")})}
-      ${campo("seleccion", "codec", p.codec, t("prf.codec"), {valores: [["hevc", "HEVC (H.265)"], ["av1", "AV1"], ["h264", "H.264"]]})}
-      ${campo("seleccion", "contenedor", p.contenedor || "mkv", t("prf.contenedor"), {valores: [["mkv", "MKV"], ["mp4", "MP4"]]})}
-      ${campo("seleccion", "audio", p.audio || "copiar", t("prf.audio"), {valores: [["copiar", t("prf.audio_copiar")], ["aac", t("prf.audio_aac")], ["opus", t("prf.audio_opus")]]})}
-      ${campo("numero", "max_alto", p.max_alto || 0, t("prf.max_alto"), {ayuda: t("prf.max_alto_ayuda")})}
-      ${campo("bool", "bits10", p.bits10, t("prf.bits10"), {ayuda: t("prf.bits10_ayuda")})}`) +
-    `<div class="seccion"><div class="seccion-t">${t("prf.motores")}</div><p class="ayuda">${t("prf.motores_ayuda")}</p><div class="motores" id="motores"></div></div>` +
-    seccion(t("prf.sec_calidad"), `${campo("bool", "vmaf", p.vmaf, t("prf.vmaf"), {ayuda: t("prf.vmaf_ayuda"), ancho: 1})}
+  temp = p; ETAPA_PRF = 0;
+  const c = p.condiciones || {}, alto = Number(p.max_alto || 0);
+  const altos = [[0, t("prf.max_alto_igual")], [2160, "4K (2160p)"], [1440, "1440p"], [1080, "1080p"], [720, "720p"], [480, "480p"]];
+  if (!altos.some(a => a[0] === alto)) altos.push([alto, alto + "p"]);
+  const panel = (k, html) => `<div class="prf-panel" data-p="${k}"><div class="prf-panel-t"><h4>${t("prf.e_" + k)}</h4><p>${t("prf.e_" + k + "_sub")}</p></div>${html}</div>`;
+  const mas = (html) => `<details class="prf-mas"><summary>${ico("chevron")}<span>${t("prf.mas_opciones")}</span></summary><div class="form">${html}</div></details>`;
+  const cuerpo =
+    panel("basico", `<div class="form">${campo("texto", "nombre", p.nombre, t("prf.nombre"), {ph: t("prf.nombre_ph"), ancho: 1})}
+      ${campo("seleccion", "codec", p.codec, t("prf.codec"), {valores: [["hevc", "HEVC (H.265)"], ["av1", "AV1"], ["h264", "H.264"]], ayuda: t("prf.codec_ayuda")})}
+      ${campo("seleccion", "contenedor", p.contenedor || "mkv", t("prf.contenedor"), {valores: [["mkv", "MKV"], ["mp4", "MP4"]], ayuda: t("prf.contenedor_ayuda")})}
+      ${campo("seleccion", "max_alto", alto, t("prf.max_alto_sel"), {valores: altos, ayuda: t("prf.max_alto_ayuda2")})}
+      ${campo("bool", "bits10", p.bits10, t("prf.bits10"), {ayuda: t("prf.bits10_ayuda")})}</div>`) +
+    panel("calidad", `<div class="seccion-t">${t("prf.motores")}</div><p class="ayuda">${t("prf.motores_ayuda")}</p><div class="motores" id="motores"></div>
+      <div class="form prf-sep">${campo("bool", "vmaf", p.vmaf, t("prf.vmaf"), {ayuda: t("prf.vmaf_ayuda"), ancho: 1})}
       ${campo("numero", "vmaf_gpu", p.vmaf_gpu, t("prf.vmaf_gpu"), {step: "0.5"})}
       ${campo("numero", "vmaf_cpu", p.vmaf_cpu, t("prf.vmaf_cpu"), {step: "0.5"})}
-      ${campo("numero", "vmaf_trozos", p.vmaf_trozos || 3, t("prf.vmaf_trozos"))}
-      ${campo("numero", "max_ratio", Math.round((p.max_ratio || .85) * 100), t("prf.max_ratio_pct"), {ayuda: t("prf.max_ratio_ayuda")})}
+      ${campo("numero", "max_ratio", Math.round((p.max_ratio || .85) * 100), t("prf.max_ratio_pct"), {ayuda: t("prf.max_ratio_ayuda"), ancho: 1})}</div>
+      ${mas(`${campo("bool", "prueba", p.prueba !== false, t("prf.prueba"), {ayuda: t("prf.prueba_ayuda"), ancho: 1})}
       ${campo("bool", "a_cpu_si_falla", p.a_cpu_si_falla, t("prf.a_cpu"), {ayuda: t("prf.a_cpu_ayuda"), ancho: 1})}
-      ${campo("bool", "prueba", p.prueba !== false, t("prf.prueba"), {ayuda: t("prf.prueba_ayuda"), ancho: 1})}
       ${campo("bool", "calidad_auto", p.calidad_auto !== false, t("prf.calidad_auto"), {ayuda: t("prf.calidad_auto_ayuda"), ancho: 1})}
-      ${campo("bool", "recomprimir", p.recomprimir !== false, t("prf.recomprimir"), {ayuda: t("prf.recomprimir_ayuda"), ancho: 1})}`) +
-    seccion(t("prf.sec_pistas"), `${campo("texto", "idiomas_audio", p.idiomas_audio || "", t("prf.idiomas_audio"), {ayuda: t("prf.idiomas_audio_ayuda"), ph: "es, en, ja"})}
-      ${campo("texto", "idiomas_subs", p.idiomas_subs || "", t("prf.idiomas_subs"), {ayuda: t("prf.idiomas_subs_ayuda"), ph: "es, en"})}
-      ${campo("bool", "quitar_comentarios", p.quitar_comentarios, t("prf.quitar_comentarios"), {ayuda: t("prf.quitar_comentarios_ayuda")})}
-      ${campo("bool", "quitar_subs", p.quitar_subs, t("prf.quitar_subs"), {ayuda: t("prf.quitar_subs_ayuda")})}`) +
-    `<div class="seccion"><div class="seccion-t">${t("prf.sec_pasos")}</div><p class="ayuda">${t("prf.pasos_ayuda")}</p><div id="pasos"></div></div>` +
-    seccion(t("prf.sec_cuando"), `${campo("numero", "c_min_gb", (p.condiciones || {}).min_gb || "", t("cond.min_gb"), {step: "0.1", ph: "0"})}
-      ${campo("numero", "c_min_kbps", (p.condiciones || {}).min_kbps || "", t("cond.min_kbps"), {ph: "0"})}
-      ${campo("seleccion", "c_min_alto", (p.condiciones || {}).min_alto || 0, t("cond.min_alto"), {valores: [[0, t("cond.cualquiera")], [480, "480p"], [720, "720p"], [1080, "1080p"], [2160, "4K"]]})}
-      ${campo("seleccion", "c_max_alto_src", (p.condiciones || {}).max_alto_src || 0, t("cond.max_alto"), {valores: [[0, t("cond.cualquiera")], [576, "SD"], [720, "720p"], [1080, "1080p"], [2160, "4K"]]})}
-      ${campo("texto", "c_solo_codecs", (p.condiciones || {}).solo_codecs || "", t("cond.solo_codecs"), {ph: "h264, mpeg2video, vc1", ayuda: t("cond.solo_codecs_ayuda")})}
-      ${campo("texto", "c_excluir", (p.condiciones || {}).excluir || "", t("cond.excluir"), {ph: "/anime/, remux", ayuda: t("cond.excluir_ayuda")})}`) +
-    seccion(t("prf.sec_mas"), `${campo("texto", "preset_cpu", (p.preset_cpu || {})[p.codec] || "", t("prf.preset_cpu"), {ayuda: t("prf.preset_cpu_ayuda"), ph: "medium"})}
-      ${campo("bool", "conservar_nombre", p.conservar_nombre, t("prf.conservar_nombre"), {ayuda: t("prf.conservar_nombre_ayuda")})}
-      ${campo("bool", "etiqueta", p.etiqueta, t("prf.etiqueta"), {ayuda: t("prf.etiqueta_ayuda")})}`) +
-    pieModal("guardarPerfil()"));
-  document.getElementById("f_codec").onchange = () => { guardarQ(); temp.calidad = {}; pintarMotores(); };
+      ${campo("bool", "recomprimir", p.recomprimir !== false, t("prf.recomprimir"), {ayuda: t("prf.recomprimir_ayuda"), ancho: 1})}
+      ${campo("numero", "vmaf_trozos", p.vmaf_trozos || 3, t("prf.vmaf_trozos"))}`)}`) +
+    panel("audio", `<div class="form">${campo("texto", "idiomas_audio", p.idiomas_audio || "", t("prf.idiomas_audio"), {ayuda: t("prf.idiomas_audio_ayuda"), ph: "es, en, ja"})}
+      ${campo("seleccion", "audio", p.audio || "copiar", t("prf.audio_resto"), {valores: [["copiar", t("prf.audio_copiar")], ["aac", t("prf.audio_aac")], ["opus", t("prf.audio_opus")]], ayuda: t("prf.audio_resto_ayuda")})}
+      ${campo("bool", "quitar_comentarios", p.quitar_comentarios, t("prf.quitar_comentarios"), {ayuda: t("prf.quitar_comentarios_ayuda"), ancho: 1})}</div>
+      <div class="seccion-t prf-sep">${t("prf.pasos_audio")}</div><p class="ayuda">${t("prf.pasos_audio_ayuda")}</p><div class="pasos-zona" data-grupos="audio" data-recetas="1"></div>
+      <div class="seccion-t prf-sep">${t("prf.sec_subs")}</div><div class="form">${campo("texto", "idiomas_subs", p.idiomas_subs || "", t("prf.idiomas_subs"), {ayuda: t("prf.idiomas_subs_ayuda"), ph: "es, en"})}
+      ${campo("bool", "quitar_subs", p.quitar_subs, t("prf.quitar_subs"), {ayuda: t("prf.quitar_subs_ayuda")})}</div>`) +
+    panel("archivos", `<div class="form">${campo("seleccion", "c_min_alto", c.min_alto || 0, t("cond.min_alto"), {valores: [[0, t("cond.cualquiera")], [480, "480p"], [720, "720p"], [1080, "1080p"], [2160, "4K"]]})}
+      ${campo("seleccion", "c_max_alto_src", c.max_alto_src || 0, t("cond.max_alto"), {valores: [[0, t("cond.cualquiera")], [576, "SD"], [720, "720p"], [1080, "1080p"], [2160, "4K"]]})}
+      ${campo("numero", "c_min_gb", c.min_gb || "", t("cond.min_gb"), {step: "0.1", ph: "0"})}
+      ${campo("numero", "c_min_kbps", c.min_kbps || "", t("cond.min_kbps"), {ph: "0"})}
+      ${campo("texto", "c_solo_codecs", c.solo_codecs || "", t("cond.solo_codecs"), {ph: "h264, mpeg2video, vc1", ayuda: t("cond.solo_codecs_ayuda")})}
+      ${campo("texto", "c_excluir", c.excluir || "", t("cond.excluir"), {ph: "/anime/, remux", ayuda: t("cond.excluir_ayuda")})}</div>`) +
+    panel("extras", `<div class="form">${campo("bool", "conservar_nombre", p.conservar_nombre, t("prf.conservar_nombre"), {ayuda: t("prf.conservar_nombre_ayuda"), ancho: 1})}
+      ${campo("bool", "etiqueta", p.etiqueta, t("prf.etiqueta"), {ayuda: t("prf.etiqueta_ayuda"), ancho: 1})}</div>
+      <div class="seccion-t prf-sep">${t("prf.pasos_video")}</div><p class="ayuda">${t("prf.pasos_video_ayuda")}</p><div class="pasos-zona" data-grupos="video,otros"></div>
+      ${mas(campo("texto", "preset_cpu", (p.preset_cpu || {})[p.codec] || "", t("prf.preset_cpu"), {ayuda: t("prf.preset_cpu_ayuda"), ph: "medium"}))}`);
+  modal(`<div class="prf-ed">${cabModal(p.id ? p.nombre : t("prf.nuevo"), t("prf.modal_sub2"))}
+    <div class="prf-cuerpo"><nav class="prf-rail">${ETAPAS_PRF.map(([k, ic], n) => `<button class="prf-et" data-n="${n}" onclick="irEtapa(${n})"><span class="prf-num">${n + 1}</span><span><b>${t("prf.e_" + k)}</b><small class="prf-et-res" id="res-${k}"></small></span></button>`).join("")}</nav>
+    <div class="prf-paneles">${cuerpo}</div></div>
+    <div class="modal-pie prf-pie"><button class="btn plano" onclick="cerrar()">${t("comun.cancelar")}</button><span class="hueco"></span>
+      <button class="btn plano" id="prf-ant" onclick="irEtapa(ETAPA_PRF-1)">${t("prf.anterior")}</button><button class="btn plano" id="prf-sig" onclick="irEtapa(ETAPA_PRF+1)">${t("prf.siguiente")}</button>
+      <button class="btn ascua" onclick="guardarPerfil()">${ico("ok")}<span>${t("comun.guardar")}</span></button></div></div>`);
+  $("#modal .modal-caja")?.classList.add("ancha");
+  document.getElementById("f_codec").onchange = () => { guardarQ(); temp.calidad = {}; pintarMotores(); resumenEtapas(); };
+  $(".prf-paneles").addEventListener("input", resumenEtapas); $(".prf-paneles").addEventListener("change", resumenEtapas);
   temp.extras = JSON.parse(JSON.stringify(p.extras || []));
   pintarMotores();
   pintarPasos();
+  irEtapa(0);
+}
+function irEtapa(n) {
+  n = Math.max(0, Math.min(ETAPAS_PRF.length - 1, n)); ETAPA_PRF = n;
+  document.querySelectorAll(".prf-panel").forEach((x, k) => x.classList.toggle("activo", k === n));
+  document.querySelectorAll(".prf-et").forEach((x, k) => x.classList.toggle("activo", k === n));
+  $("#prf-ant").disabled = n === 0; $("#prf-sig").classList.toggle("oculto", n === ETAPAS_PRF.length - 1);
+  $(".prf-paneles").scrollTop = 0;
+  resumenEtapas();
+}
+// una línea bajo cada etapa con lo que hay elegido: se ve el perfil entero sin abrir nada
+function resumenEtapas() {
+  const v = k => leer(k), b = k => leer(k, "bool"), pon = (k, x) => { const e = document.getElementById("res-" + k); if (e) e.textContent = x; };
+  const cod = {hevc: "HEVC", av1: "AV1", h264: "H.264"}[v("codec")] || "";
+  pon("basico", [cod, (v("contenedor") || "").toUpperCase(), Number(v("max_alto")) ? v("max_alto") + "p" : "", b("bits10") ? "10 bits" : ""].filter(Boolean).join(" · "));
+  pon("calidad", [PRF_MOT.filter(m => m.on).map(m => m.m.toUpperCase()).join(" › "), b("vmaf") ? "VMAF " + (v("vmaf_gpu") || "") : t("prf.sin_vmaf")].filter(Boolean).join(" · "));
+  const na = (temp.extras || []).filter(x => x.on !== false && grupoPaso(x.id) === "audio").length;
+  pon("audio", [v("idiomas_audio") || t("prf.todos_idiomas"), na ? t("prf.n_pasos", {n: na}) : ""].filter(Boolean).join(" · "));
+  const cs = [Number(v("c_min_alto")) ? "≥ " + v("c_min_alto") + "p" : "", Number(v("c_min_gb")) ? "> " + v("c_min_gb") + " GB" : "", v("c_solo_codecs"), v("c_excluir") ? "− " + v("c_excluir") : ""].filter(Boolean);
+  pon("archivos", cs.length ? cs.join(" · ") : t("prf.todos_archivos"));
+  const nv = (temp.extras || []).filter(x => x.on !== false && grupoPaso(x.id) !== "audio").length;
+  pon("extras", [b("conservar_nombre") ? t("prf.mismo_nombre") : "", nv ? t("prf.n_pasos", {n: nv}) : ""].filter(Boolean).join(" · ") || "—");
 }
 // ── pasos extra: se añaden con un clic, cada uno con su nombre, una frase y sus opciones a la vista.
 // Los de audio dicen en una frase lo que van a hacer («Añade AC3 5.1 sacada de la mejor pista en castellano, si no hay ya una»).
 const FORMATOS = [["truehd", "TrueHD"], ["dts-hd", "DTS-HD"], ["dts", "DTS"], ["eac3", "E-AC3"], ["ac3", "AC3"], ["aac", "AAC"], ["flac", "FLAC"], ["pcm", "PCM"], ["opus", "Opus"], ["mp3", "MP3"]];
 const IDIOMAS_A = ["", "es", "en", "ja", "fr", "de", "it", "pt", "ca", "eu", "gl", "ko", "zh", "ru"];
-const VOL = ["", "normalizado", "nocturno"];
-const PASOS = {
-  desentrelazar: [], ruido: [["nivel", "sel", ["suave", "medio", "fuerte"]]], fps_max: [["fps", "num", 30]],
-  estereo: [["kbps", "num", 192]], idioma_defecto: [["idioma", "idi", "es"]], sin_titulo: [],
-  filtro: [["valor", "txt", ""]], ffmpeg: [["valor", "txt", ""]],
-  audio_convertir: [["formatos", "fmt", []], ["idioma", "idi", ""], ["a", "sel", ["ac3", "eac3", "aac", "opus", "flac", "nucleo", "copiar"]], ["canales", "sel", ["", "2", "6", "8"]], ["kbps", "num", ""], ["volumen", "sel", VOL]],
-  audio_anadir: [["idioma", "idi", "es"], ["formatos", "fmt", []], ["criterio", "sel", ["mejor", "primera"]], ["a", "sel", ["ac3", "eac3", "aac", "opus", "flac"]], ["canales", "sel", ["6", "2", "", "8"]], ["kbps", "num", ""], ["volumen", "sel", VOL], ["si_falta", "bool", true]],
-  audio_quitar: [["formatos", "fmt", []]], audio_uno_por_idioma: [], audio_ordenar: [["idioma", "idi", "es"]]};
-const GRUPOS_PASOS = {audio: ["audio_anadir", "audio_convertir", "audio_quitar", "audio_uno_por_idioma", "audio_ordenar", "idioma_defecto", "estereo"], video: ["desentrelazar", "ruido", "fps_max", "filtro"], otros: ["sin_titulo", "ffmpeg"]};
-const REPETIBLES = new Set(["audio_convertir", "audio_anadir", "filtro", "ffmpeg"]);
-// recetas: un clic y el paso queda ya configurado
-const RECETAS = {
-  ac3_es: {id: "audio_anadir", idioma: "es", criterio: "mejor", formatos: [], a: "ac3", canales: "6", kbps: "", volumen: "", si_falta: true},
-  estereo_es: {id: "audio_anadir", idioma: "es", criterio: "mejor", formatos: [], a: "aac", canales: "2", kbps: "", volumen: "normalizado", si_falta: true},
-  nucleo: {id: "audio_convertir", formatos: ["dts-hd"], idioma: "", a: "nucleo", canales: "", kbps: "", volumen: ""},
-  ligero: {id: "audio_convertir", formatos: ["truehd", "dts-hd", "flac", "pcm"], idioma: "", a: "eac3", canales: "", kbps: "", volumen: ""},
-  limpio: {id: "audio_uno_por_idioma"}};
+// fichas de los pasos y recetas: las da el servidor (forjarr/pasos); la web solo las pinta
+let CAT = null, PASOS = {}, REPETIBLES = new Set(), RECETAS = {}, GRUPO_DE = {};
+async function cargarCatalogo() {
+  if (CAT) return CAT;
+  CAT = await api("/api/pasos");
+  for (const f of CAT.pasos) { PASOS[f.id] = f.opciones; GRUPO_DE[f.id] = f.grupo; if (f.repetible) REPETIBLES.add(f.id); }
+  RECETAS = CAT.recetas;
+  return CAT;
+}
+const grupoPaso = id => GRUPO_DE[id] || "otros";
 const nomIdioma = c => { if (!c) return t("paso.v_cualquiera"); try { return new Intl.DisplayNames([LANG], {type: "language"}).of(c).replace(/^./, m => m.toUpperCase()); } catch (e) { return c; } };
 const nomFmt = f => (FORMATOS.find(x => x[0] === f) || [f, f])[1];
 // las reglas guardadas antes («de»: texto libre; «codecs») pasan a botones sin cambiar lo que hacen
@@ -661,22 +692,25 @@ function campoPaso(x, i, k, tp, def) {
 }
 function togFmt(i, f) { const x = temp.extras[i], l = x.formatos || (x.formatos = []); const k = l.indexOf(f); k < 0 ? l.push(f) : l.splice(k, 1); pintarPasos(); }
 function pintarPasos() {
+  if (!CAT) return cargarCatalogo().then(pintarPasos);
   temp.extras = temp.extras.map(migrarPaso);
   const L = temp.extras, usados = new Set(L.map(x => x.id));
-  $("#pasos").innerHTML = (L.length ? `<div class="pasos">${L.map((x, i) => { const ops = PASOS[x.id] || [], anchos = ops.filter(o => o[1] === "fmt" || o[1] === "bool");
-    return `<div class="paso-x ${x.on === false ? "apagado" : ""} ${anchos.length ? "ancho" : ""}">
-      <span class="orden">${i + 1}</span>
-      <div class="paso-txt"><label class="interruptor"><input type="checkbox" class="sw" ${x.on !== false ? "checked" : ""} onchange="temp.extras[${i}].on=this.checked;this.closest('.paso-x').classList.toggle('apagado',!this.checked)"><span><b>${t("paso." + x.id)}</b></span></label><small class="paso-frase">${esc(frasePaso(x))}</small></div>
-      <div class="paso-opc">${ops.filter(o => o[1] !== "fmt" && o[1] !== "bool").map(([k, tp, def]) => `<label class="paso-campo"><span>${t("paso.o_" + k)}</span>${campoPaso(x, i, k, tp, def)}</label>`).join("")}</div>
-      <span class="flechas"><button class="btn btn-icono peq plano" ${i ? "" : "disabled"} onclick="moverPaso(${i},-1)">${ico("arriba")}</button><button class="btn btn-icono peq plano" onclick="temp.extras.splice(${i},1);pintarPasos()" title="${t("comun.borrar")}">${ico("x")}</button></span>
-      ${anchos.length ? `<div class="paso-ancho">${anchos.map(([k, tp, def]) => tp === "fmt" ? `<div class="paso-campo"><span>${t("paso.o_formatos_" + x.id)}</span>${campoPaso(x, i, k, tp, def)}</div>` : campoPaso(x, i, k, tp, def)).join("")}</div>` : ""}</div>`; }).join("")}</div>` : "") +
-    `<div class="pasos-nuevos"><div class="pasos-grupo recetas"><small>${t("paso.g_recetas")}</small><div>${Object.keys(RECETAS).map(k => `<button class="btn plano peq receta" title="${esc(t("receta." + k + "_ayuda"))}" onclick="anadirReceta('${k}')">${ico("estrella")}<span>${t("receta." + k)}</span></button>`).join("")}</div></div>` +
-    Object.entries(GRUPOS_PASOS).map(([g, ks]) => { const libres = ks.filter(k => REPETIBLES.has(k) || !usados.has(k));
-      return libres.length ? `<div class="pasos-grupo"><small>${t("paso.g_" + g)}</small><div>${libres.map(k => `<button class="btn plano peq" title="${esc(t("paso." + k + "_ayuda"))}" onclick="anadirPaso('${k}')">${ico("mas")}<span>${t("paso." + k)}</span></button>`).join("")}</div></div>` : ""; }).join("") + "</div>";
+  document.querySelectorAll(".pasos-zona").forEach(zona => {
+    const grupos = zona.dataset.grupos.split(","), mios = L.map((x, i) => [x, i]).filter(([x]) => grupos.includes(grupoPaso(x.id)));
+    zona.innerHTML = (mios.length ? `<div class="pasos">${mios.map(([x, i]) => { const ops = PASOS[x.id] || [], anchos = ops.filter(o => o[1] === "fmt" || o[1] === "bool");
+      return `<div class="paso-x ${x.on === false ? "apagado" : ""} ${anchos.length ? "ancho" : ""}">
+        <div class="paso-txt"><label class="interruptor"><input type="checkbox" class="sw" ${x.on !== false ? "checked" : ""} onchange="temp.extras[${i}].on=this.checked;this.closest('.paso-x').classList.toggle('apagado',!this.checked);resumenEtapas()"><span><b>${t("paso." + x.id)}</b></span></label><small class="paso-frase">${esc(frasePaso(x))}</small></div>
+        <div class="paso-opc">${ops.filter(o => o[1] !== "fmt" && o[1] !== "bool").map(([k, tp, def]) => `<label class="paso-campo"><span>${t("paso.o_" + k)}</span>${campoPaso(x, i, k, tp, def)}</label>`).join("")}</div>
+        <span class="flechas"><button class="btn btn-icono peq plano" ${mios[0][1] === i ? "disabled" : ""} onclick="moverPaso(${i},-1)" title="${t("prf.subir")}">${ico("arriba")}</button><button class="btn btn-icono peq plano" onclick="temp.extras.splice(${i},1);pintarPasos()" title="${t("comun.borrar")}">${ico("x")}</button></span>
+        ${anchos.length ? `<div class="paso-ancho">${anchos.map(([k, tp, def]) => tp === "fmt" ? `<div class="paso-campo"><span>${t("paso.o_formatos_" + x.id)}</span>${campoPaso(x, i, k, tp, def)}</div>` : campoPaso(x, i, k, tp, def)).join("")}</div>` : ""}</div>`; }).join("")}</div>` : `<p class="pasos-vacio">${t("prf.sin_pasos")}</p>`) +
+      `<div class="pasos-nuevos">${zona.dataset.recetas ? `<div class="pasos-grupo recetas"><small>${t("paso.g_recetas")}</small><div>${Object.keys(RECETAS).filter(k => grupos.includes(grupoPaso(RECETAS[k].id))).map(k => `<button class="btn plano peq receta" title="${esc(t("receta." + k + "_ayuda"))}" onclick="anadirReceta('${k}')">${ico("estrella")}<span>${t("receta." + k)}</span></button>`).join("")}</div></div>` : ""}` +
+      `<div class="pasos-grupo"><small>${t("prf.anadir_paso")}</small><div>${CAT.pasos.filter(f => grupos.includes(f.grupo) && (f.repetible || !usados.has(f.id))).map(f => `<button class="btn plano peq ${f.avanzado ? "tenue-b" : ""}" title="${esc(t("paso." + f.id + "_ayuda"))}" onclick="anadirPaso('${f.id}')">${ico("mas")}<span>${t("paso." + f.id)}</span></button>`).join("")}</div></div></div>`;
+  });
+  if (typeof resumenEtapas === "function" && document.querySelector(".prf-ed")) resumenEtapas();
 }
 function anadirPaso(id) { const x = {id, on: true}; (PASOS[id] || []).forEach(([k, tp, def]) => x[k] = tp === "sel" ? def[0] : Array.isArray(def) ? [...def] : def); temp.extras.push(x); pintarPasos(); }
 function anadirReceta(k) { temp.extras.push(Object.assign({on: true}, JSON.parse(JSON.stringify(RECETAS[k])))); pintarPasos(); }
-function moverPaso(i, d) { const j = i + d; if (j < 0 || j >= temp.extras.length) return; [temp.extras[i], temp.extras[j]] = [temp.extras[j], temp.extras[i]]; pintarPasos(); }
+function moverPaso(i, d) { const g = grupoPaso(temp.extras[i].id); let j = i + d; while (j >= 0 && j < temp.extras.length && grupoPaso(temp.extras[j].id) !== g) j += d; if (j < 0 || j >= temp.extras.length) return; [temp.extras[i], temp.extras[j]] = [temp.extras[j], temp.extras[i]]; pintarPasos(); }
 function resumenCond(p) {
   const c = p.condiciones || {}, r = [];
   if (Number(c.min_gb)) r.push("> " + c.min_gb + " GB");
@@ -711,6 +745,7 @@ function pintarMotores() {
     <label class="interruptor"><input type="checkbox" class="sw" ${x.on ? "checked" : ""} onchange="PRF_MOT[${i}].on=this.checked;this.closest('.motor').classList.toggle('apagado',!this.checked)"><span><b>${x.m}</b> <small>${t("motor." + x.m)}</small></span></label>
     <label class="q"><span>${t("prf.calidad_" + x.m)}</span><input type="number" id="q_${x.m}" value="${temp.calidad?.[x.m] ?? DEF_Q[cod][x.m]}"></label>
     <span class="flechas"><button class="btn btn-icono peq plano" ${i ? "" : "disabled"} onclick="moverMotor(${i},-1)">${ico("arriba")}</button><button class="btn btn-icono peq plano" ${i < PRF_MOT.length - 1 ? "" : "disabled"} onclick="moverMotor(${i},1)">${ico("abajo")}</button></span></div>`).join("");
+  if (document.querySelector(".prf-ed")) resumenEtapas();
 }
 function moverMotor(i, d) { const j = i + d; if (j < 0 || j >= PRF_MOT.length) return; guardarQ(); [PRF_MOT[i], PRF_MOT[j]] = [PRF_MOT[j], PRF_MOT[i]]; pintarMotores(); }
 function guardarQ() { temp.calidad = temp.calidad || {}; MOTORES.forEach(m => { const e = document.getElementById("q_" + m); if (e) temp.calidad[m] = Number(e.value); }); }

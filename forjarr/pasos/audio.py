@@ -1,0 +1,85 @@
+"""Pasos de audio: quitar, elegir, ordenar, convertir y añadir pistas. Las reglas de formato están en encoders."""
+from .. import encoders as E
+
+VOL = ["", "normalizado", "nocturno"]
+
+
+def _quitar(audios, x, ctx):
+    """Nunca deja el vídeo sin audio. «codecs» (texto) es de las reglas antiguas."""
+    q = {c.strip().lower() for c in str(x.get("codecs") or "").split(",") if c.strip()}
+    fs = set(x.get("formatos") or [])
+    r = [s for s in audios if not (E._codec_audio(s) & q) and E.formato_audio(s) not in fs]
+    return r or audios
+
+
+def _uno_por_idioma(audios, x, ctx):
+    return E.uno_por_idioma(audios)
+
+
+def _ordenar(audios, x, ctx):
+    return E.ordenar_audio(audios, x.get("idioma") or "es")
+
+
+def _convertir(x, s, ctx):
+    return x if E.coincide(x, s) else None
+
+
+def _anadir(x, ctx):
+    nuevo = x.get("formatos") or x.get("idioma") or x.get("criterio")
+    src = E._elegir_audio(ctx["todos"], ctx["audios"], x if nuevo else (x.get("de") or "primera"))
+    if src is None:
+        return []
+    if x.get("si_falta", True) and x.get("criterio") is not None:     # «solo si no hay ya una así» (como Tdarr)
+        a = x.get("a") or "aac"
+        ch = int(x.get("canales") or 0) or min(src.get("channels") or 2, E.AUDIO_MAX_CANALES.get(a, 8))
+        if any(f == a and (not x.get("idioma") or lg in E.idiomas(x["idioma"])) and c >= ch for f, lg, c in ctx["salen"]):
+            return []
+    return [{"de": src, "regla": x, "titulo": x.get("titulo") or E.nombre_audio(x, src)}]
+
+
+def _estereo(x, ctx):
+    a = ctx["audios"]
+    if not a or (a[0].get("channels") or 2) <= 2:
+        return []
+    return [{"de": a[0], "regla": {"a": "aac", "canales": "2", "kbps": int(x.get("kbps") or 192), "forzar": True}, "titulo": "Estéreo"}]
+
+
+def _disp(n, k):
+    return [y for i in range(n) for y in (f"-disposition:a:{i}", "default" if i == k else "0")]
+
+
+def _ordenar_final(x, ctx):
+    """Tras «idioma primero», la primera pista es la principal (salvo que otro paso diga cuál)."""
+    if any(y.get("id") == "idioma_defecto" and y.get("on", True) for y in ctx["perfil"].get("extras") or []):
+        return []
+    return _disp(len(ctx["audios"]), 0) if ctx["audios"] else []
+
+
+def _defecto(x, ctx):
+    quiere = E.idiomas(x.get("idioma") or "es")
+    k = next((i for i, s in enumerate(ctx["audios"]) if E._lang(s) in quiere), None)
+    return [] if k is None else _disp(len(ctx["audios"]), k)
+
+
+PASOS = [
+    {"id": "audio_anadir", "grupo": "audio", "repetible": True, "anadir": _anadir,
+     "opciones": [["idioma", "idi", "es"], ["formatos", "fmt", []], ["criterio", "sel", ["mejor", "primera"]],
+                  ["a", "sel", ["ac3", "eac3", "aac", "opus", "flac"]], ["canales", "sel", ["6", "2", "", "8"]],
+                  ["kbps", "num", ""], ["volumen", "sel", VOL], ["si_falta", "bool", True]]},
+    {"id": "audio_convertir", "grupo": "audio", "repetible": True, "regla": _convertir,
+     "opciones": [["formatos", "fmt", []], ["idioma", "idi", ""], ["a", "sel", ["ac3", "eac3", "aac", "opus", "flac", "nucleo", "copiar"]],
+                  ["canales", "sel", ["", "2", "6", "8"]], ["kbps", "num", ""], ["volumen", "sel", VOL]]},
+    {"id": "audio_quitar", "grupo": "audio", "opciones": [["formatos", "fmt", []]], "pistas": _quitar},
+    {"id": "audio_uno_por_idioma", "grupo": "audio", "opciones": [], "pistas": _uno_por_idioma},
+    {"id": "audio_ordenar", "grupo": "audio", "opciones": [["idioma", "idi", "es"]], "pistas": _ordenar, "final": _ordenar_final},
+    {"id": "idioma_defecto", "grupo": "audio", "opciones": [["idioma", "idi", "es"]], "final": _defecto},
+    {"id": "estereo", "grupo": "audio", "opciones": [["kbps", "num", 192]], "anadir": _estereo},
+]
+
+RECETAS = {
+    "ac3_es": {"id": "audio_anadir", "idioma": "es", "criterio": "mejor", "formatos": [], "a": "ac3", "canales": "6", "kbps": "", "volumen": "", "si_falta": True},
+    "estereo_es": {"id": "audio_anadir", "idioma": "es", "criterio": "mejor", "formatos": [], "a": "aac", "canales": "2", "kbps": "", "volumen": "normalizado", "si_falta": True},
+    "nucleo": {"id": "audio_convertir", "formatos": ["dts-hd"], "idioma": "", "a": "nucleo", "canales": "", "kbps": "", "volumen": ""},
+    "ligero": {"id": "audio_convertir", "formatos": ["truehd", "dts-hd", "flac", "pcm"], "idioma": "", "a": "eac3", "canales": "", "kbps": "", "volumen": ""},
+    "limpio": {"id": "audio_uno_por_idioma"},
+}

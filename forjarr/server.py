@@ -1052,6 +1052,9 @@ class H(BaseHTTPRequestHandler):
                 return self._json([perfil(r["id"]) for r in db().execute("SELECT id FROM perfiles ORDER BY id")])
             if p == "/api/nodos":
                 return self._json(nodos_lista())
+            if p == "/api/pasos":
+                from . import pasos
+                return self._json(pasos.catalogo())
             if p == "/api/plugins":
                 return self._json(self._plugins())
             if p == "/api/ajustes":

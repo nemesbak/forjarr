@@ -233,27 +233,14 @@ def paquetes(f):
 
 # ───────────────────────── comando ─────────────────────────
 # ── pasos extra de un perfil (como los plugins de Tdarr, pero con nombre claro y sin programar)
-RUIDO = {"suave": "hqdn3d=1.5:1.5:4:4", "medio": "hqdn3d=3:2.5:6:5", "fuerte": "hqdn3d=5:4:8:7"}
-
-
 def extras(perfil, paso):
     return [x for x in (perfil.get("extras") or []) if isinstance(x, dict) and x.get("id") == paso and x.get("on", True)]
 
 
 def filtros_extra(perfil):
-    f = []
-    if extras(perfil, "desentrelazar"):
-        f.append("bwdif=mode=send_frame:parity=auto:deint=interlaced")       # solo toca los fotogramas entrelazados
-    for x in extras(perfil, "ruido"):
-        f.append(RUIDO.get(x.get("nivel") or "suave", RUIDO["suave"]))
-    for x in extras(perfil, "fps_max"):
-        n = float(x.get("fps") or 0)
-        if n > 0:
-            f.append(f"fps=fps='min(source_fps,{n:g})'")
-    for x in extras(perfil, "filtro"):
-        if (x.get("valor") or "").strip():
-            f.append(x["valor"].strip())
-    return f
+    """Filtros de vídeo de los pasos del perfil (etapa «video» de forjarr/pasos)."""
+    from . import pasos
+    return [f for x, fn in pasos.activos(perfil, "video") for f in fn(x, {"perfil": perfil})]
 
 
 def video_args(codec, engine, perfil, src_info):
@@ -486,15 +473,12 @@ def args_audio(i, s, regla):
 
 
 def quitar_audio(audios, perfil):
-    """«Quitar pistas de audio por formato»: nunca deja el vídeo sin audio."""
-    q, fs = set(), set()
-    for x in extras(perfil, "audio_quitar"):
-        q |= {c.strip().lower() for c in str(x.get("codecs") or "").split(",") if c.strip()}
-        fs |= set(x.get("formatos") or [])
-    if not q and not fs:
-        return audios
-    r = [s for s in audios if not (_codec_audio(s) & q) and formato_audio(s) not in fs]
-    return r or audios
+    """Etapa «pistas» de los pasos (quitar, una por idioma, ordenar…), en el orden del perfil."""
+    from . import pasos
+    ctx = {"perfil": perfil}
+    for x, fn in pasos.activos(perfil, "pistas"):
+        audios = fn(audios, x, ctx)
+    return audios
 
 
 def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir=None):
@@ -525,15 +509,15 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
         elif c == "mov_text":
             sargs += [f"-c:s:{n}", "srt"]
         n += 1
+    from . import pasos
     audios = quitar_audio(audios, perfil)
-    if extras(perfil, "audio_uno_por_idioma"):
-        audios = uno_por_idioma(audios)
-    for x in extras(perfil, "audio_ordenar"):
-        audios = ordenar_audio(audios, x.get("idioma") or "es")
+    todos = [s for s in p.get("streams", []) if s.get("codec_type") == "audio"]
+    ctx = {"perfil": perfil, "todos": todos, "audios": audios, "salen": []}
     base = {"aac": {"a": "aac", "kbps": 192}, "opus": {"a": "opus", "kbps": 160}}.get(perfil.get("audio") or "copiar")
-    aa, salen = [], []
-    for i, s in enumerate(audios):           # cada pista con su regla: la primera «convertir audio» que le toque, o la general
-        regla = next((x for x in extras(perfil, "audio_convertir") if coincide(x, s)), base)
+    aa, salen = [], ctx["salen"]
+    reglas = pasos.activos(perfil, "regla")
+    for i, s in enumerate(audios):           # cada pista con su regla: la primera que le toque, o la general
+        regla = next((r for r in (fn(x, s, ctx) for x, fn in reglas) if r), base)
         r = args_audio(i, s, regla)
         aa += r
         if r[1] != "copy":                   # convertida: el nombre viejo («TrueHD Atmos 7.1») ya no vale
@@ -561,46 +545,18 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
         if codec == "hevc":
             cmd += ["-tag:v", "hvc1"]
     n_aud = len(audios)
-    if extras(perfil, "audio_ordenar") and not extras(perfil, "idioma_defecto") and n_aud:
-        for i in range(n_aud):
-            cmd += [f"-disposition:a:{i}", "default" if i == 0 else "0"]
-    for x in extras(perfil, "idioma_defecto"):          # la pista de audio por defecto, la del idioma elegido
-        quiere = idiomas(x.get("idioma") or "es")
-        k = next((i for i, s in enumerate(audios) if ((s.get("tags") or {}).get("language") or "").lower() in quiere), None)
-        if k is not None:
-            for i in range(n_aud):
-                cmd += [f"-disposition:a:{i}", "default" if i == k else "0"]
-    todos = [s for s in p.get("streams", []) if s.get("codec_type") == "audio"]
-    for x in extras(perfil, "audio_anadir"):          # una pista nueva sacada de otra concreta (p. ej. AC3 5.1 del DTS)
-        src_a = _elegir_audio(todos, audios, x if (x.get("formatos") or x.get("idioma") or x.get("criterio")) else (x.get("de") or "primera"))
-        if src_a is None:
-            continue
-        if x.get("si_falta", True) and x.get("criterio") is not None:     # «solo si no hay ya una así» (como Tdarr)
-            ch = int(x.get("canales") or 0) or min(src_a.get("channels") or 2, AUDIO_MAX_CANALES.get(x.get("a") or "aac", 8))
-            if any(f == (x.get("a") or "aac") and (not x.get("idioma") or lg in idiomas(x["idioma"])) and c >= ch
-                   for f, lg, c in salen):
-                continue
-        cmd += ["-map", f"{e}:{src_a['index']}"] + args_audio(n_aud, src_a, x)
-        lang = (src_a.get("tags") or {}).get("language")
-        if lang:
-            cmd += [f"-metadata:s:a:{n_aud}", f"language={lang}"]
-        cmd += [f"-metadata:s:a:{n_aud}", f"title={x.get('titulo') or nombre_audio(x, src_a)}", f"-disposition:a:{n_aud}", "0"]
-        salen.append((x.get("a") or "aac", _lang(src_a), int(x.get("canales") or 0) or src_a.get("channels") or 2))
-        n_aud += 1
-    if audios and extras(perfil, "estereo") and not (audios[0].get("channels") or 2) <= 2:
-        x = extras(perfil, "estereo")[0]          # una pista estéreo AAC extra para teles y móviles que no con 5.1
-        cmd += ["-map", f"{e}:{audios[0]['index']}", f"-c:a:{n_aud}", "aac", f"-ac:a:{n_aud}", "2",
-                f"-b:a:{n_aud}", f"{int(x.get('kbps') or 192)}k", f"-metadata:s:a:{n_aud}", "title=Estéreo",
-                f"-disposition:a:{n_aud}", "0"]
-        n_aud += 1
-    if extras(perfil, "sin_titulo"):
-        cmd += ["-metadata", "title="]
-    for x in extras(perfil, "ffmpeg"):
-        import shlex
-        try:
-            cmd += shlex.split(x.get("valor") or "")
-        except ValueError:
-            pass
+    for x, fn in pasos.activos(perfil, "anadir"):      # pistas nuevas sacadas de otras (AC3 5.1 del TrueHD, estéreo…)
+        for nueva in fn(x, ctx):
+            src_a, regla = nueva["de"], nueva["regla"]
+            cmd += ["-map", f"{e}:{src_a['index']}"] + args_audio(n_aud, src_a, regla)
+            lang = (src_a.get("tags") or {}).get("language")
+            if lang:
+                cmd += [f"-metadata:s:a:{n_aud}", f"language={lang}"]
+            cmd += [f"-metadata:s:a:{n_aud}", f"title={nueva['titulo']}", f"-disposition:a:{n_aud}", "0"]
+            salen.append((regla.get("a") or "aac", _lang(src_a), int(regla.get("canales") or 0) or src_a.get("channels") or 2))
+            n_aud += 1
+    for x, fn in pasos.activos(perfil, "final"):       # disposiciones, título, opciones de ffmpeg a mano
+        cmd += fn(x, ctx)
     cmd.append(out)
     return cmd, n, n_aud
 
