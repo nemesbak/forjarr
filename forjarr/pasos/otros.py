@@ -1,6 +1,8 @@
 """Otros pasos: título del archivo y opciones de ffmpeg a mano."""
 import shlex
 
+VERSION = "1.0.0"
+
 
 def _sin_titulo(x, ctx):
     return ["-metadata", "title="]

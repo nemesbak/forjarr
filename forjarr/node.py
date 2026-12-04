@@ -517,6 +517,7 @@ class Trabajo:
             log(f"[{self.fid}] cancelado por el servidor; no cuenta como fallo")
             return None
         kw["fid"] = self.fid
+        kw.setdefault("extras", [x.get("id") for x in (self.d.get("perfil") or {}).get("extras") or [] if isinstance(x, dict) and x.get("on", True)])
         for i in range(10):
             try:
                 return self.n.api("/api/nodo/resultado", kw, timeout=120)

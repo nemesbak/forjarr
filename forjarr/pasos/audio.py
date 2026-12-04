@@ -1,6 +1,8 @@
 """Pasos de audio: quitar, elegir, ordenar, convertir y añadir pistas. Las reglas de formato están en encoders."""
 from .. import encoders as E
 
+VERSION = "1.0.0"
+
 VOL = ["", "normalizado", "nocturno"]
 
 

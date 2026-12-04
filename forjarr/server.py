@@ -16,7 +16,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import cola, discovery, encoders, plugins
+from . import cola, discovery, encoders, modulos, plugins
 from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, ffmpeg_bin, gb, huella, log, t
 from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
 
@@ -547,6 +547,9 @@ def resultado(n, d):
     if not f:
         return {"ok": False}
     nombre = os.path.basename(f["ruta"])
+    if est in ("entregado", "saltado", "error", "fallo"):      # módulos recién instalados: ¿sus pasos funcionan?
+        modulos.resultado(d.get("extras"), est != "error", lambda x: evento("info", x))
+    nombre = os.path.basename(f["ruta"])
     if est == "trocear":            # la prueba ya está hecha: el servidor corta y reparte
         if f["estado"] != "en_curso" or f["nodo"] != n["id"]:
             return {"ok": False}
@@ -916,6 +919,10 @@ def codigo_zip():
                     if not f.endswith((".pyc", ".pyo")):
                         ab = os.path.join(raiz, f)
                         z.write(ab, "forjarr-main/forjarr/" + os.path.relpath(ab, AQUI).replace(os.sep, "/"))
+            ext = os.path.join(config_dir(), "pasos")              # módulos instalados aparte: a pasos/extra del nodo
+            for f in sorted(os.listdir(ext)) if os.path.isdir(ext) else []:
+                if f.endswith(".py") and not f.startswith((".", "_")):
+                    z.write(os.path.join(ext, f), "forjarr-main/forjarr/pasos/extra/" + f)
         _zip = m.getvalue()
     return _zip
 
@@ -1408,6 +1415,13 @@ class H(BaseHTTPRequestHandler):
             if d.get("nombre"):
                 c.execute("UPDATE nodos SET nombre=? WHERE id=?", (str(d["nombre"])[:40], nid))
             return {"ok": True}
+        if p == "/api/modulos/revisar":          # buscar módulos nuevos ya (y probarlos); «indice» solo para pruebas
+            r = modulos.revisar(lambda x: evento("info", x), d.get("indice") if isinstance(d.get("indice"), list) else None)
+            return self._json({"hecho": [{"id": a, "version": b, "resultado": c} for a, b, c in r]})
+        m = re.match(r"/api/modulos/([a-z0-9_]+)/volver", p)
+        if m:
+            modulos.volver(m.group(1), "a petición", lambda x: evento("info", x))
+            return self._json({"ok": True})
         m = re.match(r"/api/plugins/([A-Za-z0-9_]+)", p)
         if m:
             pid = m.group(1)
@@ -1460,6 +1474,7 @@ def main():
     cola.recuperar()
     for f in (bucle_escaneo, vigilar):
         threading.Thread(target=f, daemon=True, name=f.__name__).start()
+    threading.Thread(target=modulos.bucle, args=(lambda x: evento("info", x),), daemon=True, name="modulos").start()
     srv = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), H)
     srv.daemon_threads = True
     if ajuste("nodo_interno"):

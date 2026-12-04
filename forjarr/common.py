@@ -21,17 +21,26 @@ NODO_PY = ("__init__.py", "__main__.py", "common.py", "discovery.py", "encoders.
 
 def huella():
     """Firma del código (.py del paquete, sin fijarse en los saltos de línea): si la del nodo no es la del
-    servidor, el nodo tiene otra versión y se actualiza solo desde el propio servidor."""
+    servidor, el nodo tiene otra versión y se actualiza solo desde el propio servidor. Cuentan también los módulos de
+    pasos instalados aparte (en el servidor, en la configuración; en el nodo, en pasos/extra)."""
     global _huella
     if _huella is None:
         import hashlib
+        fich = {}
+        for raiz, dirs, fichs in os.walk(AQUI):
+            dirs[:] = [d for d in dirs if d != "__pycache__"]
+            sub = os.path.relpath(raiz, AQUI).replace(os.sep, "/")
+            for f in fichs:
+                if (sub == "." and f in NODO_PY) or (sub in ("pasos", "pasos/extra") and f.endswith(".py")):
+                    fich[(f if sub == "." else sub + "/" + f)] = os.path.join(raiz, f)
+        ext = os.path.join(config_dir(), "pasos")
+        if os.path.isdir(ext) and not os.path.isdir(os.path.join(AQUI, "pasos", "extra")):
+            for f in os.listdir(ext):
+                if f.endswith(".py") and not f.startswith((".", "_")):
+                    fich["pasos/extra/" + f] = os.path.join(ext, f)
         h = hashlib.sha1()
-        for raiz, dirs, fichs in sorted(os.walk(AQUI)):
-            dirs.sort()
-            for f in sorted(fichs):
-                if (f in NODO_PY and raiz == AQUI) or (os.path.basename(raiz) == "pasos" and f.endswith(".py")):
-                    rel = os.path.relpath(os.path.join(raiz, f), AQUI).replace(os.sep, "/")
-                    h.update(rel.encode() + b"\0" + open(os.path.join(raiz, f), "rb").read().replace(b"\r\n", b"\n"))
+        for rel in sorted(fich):
+            h.update(rel.encode() + b"\0" + open(fich[rel], "rb").read().replace(b"\r\n", b"\n"))
         _huella = h.hexdigest()[:10]
     return _huella
 

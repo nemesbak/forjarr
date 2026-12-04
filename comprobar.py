@@ -7,8 +7,9 @@ import subprocess
 import sys
 
 PASOS = [
-    ("Revisor de código (ruff)", [sys.executable, "-m", "ruff", "check", "forjarr", "tests", "comprobar.py"]),
+    ("Revisor de código (ruff)", [sys.executable, "-m", "ruff", "check", "forjarr", "tests", "herramientas", "comprobar.py"]),
     ("Pruebas", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-q"]),
+    ("Índice de módulos al día", [sys.executable, "herramientas/indice_modulos.py", "--mirar"]),
     ("Compila todo el Python", [sys.executable, "-m", "compileall", "-q", "forjarr"]),
 ]
 if shutil.which("node"):

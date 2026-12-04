@@ -16,19 +16,70 @@ ctx: {"perfil", "todos" (pistas de audio del original), "audios" (las que quedan
 
 Los textos van en i18n (paso.<id>, paso.<id>_ayuda, paso.o_<opción>, paso.v_<valor>).
 """
+import importlib.util
+import os
+
 from . import audio, otros, video
 
-MODULOS = (audio, video, otros)
+API = 1                     # versión de esta interfaz: un módulo que pida más no se carga
+SERIE = (audio, video, otros)
 ETAPAS = ("video", "pistas", "regla", "anadir", "final")
+_cache = {}
+
+
+def version(m):
+    return tuple(int(x) for x in str(getattr(m, "VERSION", "0") or "0").split(".") if x.isdigit())
+
+
+def carpetas():
+    """Dónde hay módulos instalados aparte de los de serie: la de la configuración (servidor) y pasos/extra
+    (la que reciben los nodos con el código del servidor)."""
+    from ..common import config_dir
+    return [os.path.join(os.path.dirname(__file__), "extra"), os.path.join(config_dir(), "pasos")]
+
+
+def cargar_archivo(ruta, nombre=None):
+    """Importa un módulo de pasos desde un archivo, como parte del paquete (sus «from .. import» funcionan)."""
+    nombre = nombre or os.path.basename(ruta)[:-3]
+    spec = importlib.util.spec_from_file_location(f"{__name__}._{nombre}", ruta)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def modulos():
+    """Los de serie, sustituidos por uno instalado con el mismo nombre si es de versión mayor, más los nuevos."""
+    out = {m.__name__.rsplit(".", 1)[-1]: m for m in SERIE}
+    for d in carpetas():
+        if not os.path.isdir(d):
+            continue
+        for f in sorted(os.listdir(d)):
+            if not f.endswith(".py") or f.startswith(("_", ".")):
+                continue
+            ruta, k = os.path.join(d, f), f[:-3]
+            try:
+                mt = os.path.getmtime(ruta)
+                if _cache.get(ruta, (None,))[0] != mt:
+                    _cache[ruta] = (mt, cargar_archivo(ruta, k))
+                m = _cache[ruta][1]
+                if getattr(m, "API", 1) <= API and (k not in out or version(m) > version(out[k])):
+                    out[k] = m
+            except Exception as e:
+                from ..common import log
+                log(f"módulo de pasos {f} con error: {e}")
+    return out
+
+
+MODULOS = SERIE
 
 
 def todos():
     """{id: ficha} en el orden en que se ofrecen."""
-    return {f["id"]: f for m in MODULOS for f in m.PASOS}
+    return {f["id"]: dict(f, modulo=k) for k, m in modulos().items() for f in m.PASOS}
 
 
 def recetas():
-    return {k: v for m in MODULOS for k, v in getattr(m, "RECETAS", {}).items()}
+    return {k: v for m in modulos().values() for k, v in getattr(m, "RECETAS", {}).items()}
 
 
 def activos(perfil, etapa):
@@ -43,4 +94,6 @@ def activos(perfil, etapa):
 
 def catalogo():
     """Lo que necesita la web para pintar el editor: fichas sin funciones, grupos y recetas."""
-    return {"pasos": [{k: v for k, v in f.items() if k not in ETAPAS} for f in todos().values()], "recetas": recetas()}
+    return {"pasos": [{k: v for k, v in f.items() if k not in ETAPAS} for f in todos().values()], "recetas": recetas(),
+            "modulos": [{"id": k, "version": ".".join(map(str, version(m))) or "0", "origen": "serie" if m in SERIE else "instalado"}
+                        for k, m in modulos().items()]}
