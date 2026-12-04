@@ -836,3 +836,5 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .docker-seg{align-self:flex-start}
 #linea-docker{resize:none}
 @media (max-width:560px){.vias{grid-template-columns:1fr}}
+
+.chip.trozo{font-size:10.5px;padding:1px 7px;margin-left:6px;vertical-align:1px}

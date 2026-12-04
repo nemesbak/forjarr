@@ -544,5 +544,6 @@
  "nodos.via_wg": "With your usual VPN",
  "nodos.via_web": "Through your public address",
  "nodos.web_pasos": "Uses the public address from Settings (behind your HTTPS proxy). Paste this line into PowerShell on the other machine:",
- "comun.listo": "Done"
+ "comun.listo": "Done",
+ "panel.trozo": "part {k}/{n}"
 }

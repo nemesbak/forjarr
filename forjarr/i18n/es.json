@@ -544,5 +544,6 @@
  "nodos.via_wg": "Con tu VPN de siempre",
  "nodos.via_web": "Por tu dirección pública",
  "nodos.web_pasos": "Usa la dirección pública de Ajustes (detrás de tu proxy con HTTPS). Pega esta línea en PowerShell en el otro equipo:",
- "comun.listo": "Listo"
+ "comun.listo": "Listo",
+ "panel.trozo": "trozo {k}/{n}"
 }
