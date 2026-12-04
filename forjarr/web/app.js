@@ -599,29 +599,83 @@ function editarPerfil(p) {
   pintarMotores();
   pintarPasos();
 }
-// ── pasos extra: se añaden con un clic, cada uno con su nombre, una frase y sus opciones a la vista
+// ── pasos extra: se añaden con un clic, cada uno con su nombre, una frase y sus opciones a la vista.
+// Los de audio dicen en una frase lo que van a hacer («Añade AC3 5.1 sacada de la mejor pista en castellano, si no hay ya una»).
+const FORMATOS = [["truehd", "TrueHD"], ["dts-hd", "DTS-HD"], ["dts", "DTS"], ["eac3", "E-AC3"], ["ac3", "AC3"], ["aac", "AAC"], ["flac", "FLAC"], ["pcm", "PCM"], ["opus", "Opus"], ["mp3", "MP3"]];
+const IDIOMAS_A = ["", "es", "en", "ja", "fr", "de", "it", "pt", "ca", "eu", "gl", "ko", "zh", "ru"];
+const VOL = ["", "normalizado", "nocturno"];
 const PASOS = {
   desentrelazar: [], ruido: [["nivel", "sel", ["suave", "medio", "fuerte"]]], fps_max: [["fps", "num", 30]],
-  estereo: [["kbps", "num", 192]], idioma_defecto: [["idioma", "txt", "es"]], sin_titulo: [],
+  estereo: [["kbps", "num", 192]], idioma_defecto: [["idioma", "idi", "es"]], sin_titulo: [],
   filtro: [["valor", "txt", ""]], ffmpeg: [["valor", "txt", ""]],
-  audio_convertir: [["de", "txt", ""], ["a", "sel", ["ac3", "eac3", "aac", "opus", "flac", "nucleo", "copiar"]], ["canales", "sel", ["", "2", "6", "8"]], ["kbps", "num", ""]],
-  audio_anadir: [["de", "txt", "primera"], ["a", "sel", ["aac", "ac3", "eac3", "opus", "flac"]], ["canales", "sel", ["2", "6", "", "8"]], ["kbps", "num", ""]],
-  audio_quitar: [["codecs", "txt", ""]]};
-const GRUPOS_PASOS = {video: ["desentrelazar", "ruido", "fps_max", "filtro"], audio: ["audio_convertir", "audio_anadir", "audio_quitar", "estereo", "idioma_defecto"], otros: ["sin_titulo", "ffmpeg"]};
+  audio_convertir: [["formatos", "fmt", []], ["idioma", "idi", ""], ["a", "sel", ["ac3", "eac3", "aac", "opus", "flac", "nucleo", "copiar"]], ["canales", "sel", ["", "2", "6", "8"]], ["kbps", "num", ""], ["volumen", "sel", VOL]],
+  audio_anadir: [["idioma", "idi", "es"], ["formatos", "fmt", []], ["criterio", "sel", ["mejor", "primera"]], ["a", "sel", ["ac3", "eac3", "aac", "opus", "flac"]], ["canales", "sel", ["6", "2", "", "8"]], ["kbps", "num", ""], ["volumen", "sel", VOL], ["si_falta", "bool", true]],
+  audio_quitar: [["formatos", "fmt", []]], audio_uno_por_idioma: [], audio_ordenar: [["idioma", "idi", "es"]]};
+const GRUPOS_PASOS = {audio: ["audio_anadir", "audio_convertir", "audio_quitar", "audio_uno_por_idioma", "audio_ordenar", "idioma_defecto", "estereo"], video: ["desentrelazar", "ruido", "fps_max", "filtro"], otros: ["sin_titulo", "ffmpeg"]};
 const REPETIBLES = new Set(["audio_convertir", "audio_anadir", "filtro", "ffmpeg"]);
-function pintarPasos() {
-  const L = temp.extras, usados = new Set(L.map(x => x.id));
-  $("#pasos").innerHTML = (L.length ? `<div class="pasos">${L.map((x, i) => `<div class="paso-x ${x.on === false ? "apagado" : ""}">
-      <span class="orden">${i + 1}</span>
-      <div class="paso-txt"><label class="interruptor"><input type="checkbox" class="sw" ${x.on !== false ? "checked" : ""} onchange="temp.extras[${i}].on=this.checked;this.closest('.paso-x').classList.toggle('apagado',!this.checked)"><span><b>${t("paso." + x.id)}</b></span></label><small>${t("paso." + x.id + "_ayuda")}</small></div>
-      <div class="paso-opc">${(PASOS[x.id] || []).map(([k, tp, def]) => `<label class="paso-campo"><span>${t("paso.o_" + k)}</span>` + (tp === "sel"
-        ? `<select onchange="temp.extras[${i}].${k}=this.value">${def.map(v => `<option value="${v}" ${String(x[k] ?? def[0]) === v ? "selected" : ""}>${t("paso.v_" + (v || "igual"))}</option>`).join("")}</select>`
-        : `<input ${tp === "num" ? 'type="number"' : 'type="text" class="mono"'} value="${esc(x[k] ?? def)}" placeholder="${esc(t("paso." + x.id + "_" + k + "_ph"))}" title="${esc(t("paso." + x.id + "_" + k + "_ph"))}" oninput="temp.extras[${i}].${k}=${tp === "num" ? "Number(this.value)" : "this.value"}">`) + `</label>`).join("")}</div>
-      <span class="flechas"><button class="btn btn-icono peq plano" ${i ? "" : "disabled"} onclick="moverPaso(${i},-1)">${ico("arriba")}</button><button class="btn btn-icono peq plano" onclick="temp.extras.splice(${i},1);pintarPasos()" title="${t("comun.borrar")}">${ico("x")}</button></span></div>`).join("")}</div>` : "") +
-    `<div class="pasos-nuevos">${Object.entries(GRUPOS_PASOS).map(([g, ks]) => { const libres = ks.filter(k => REPETIBLES.has(k) || !usados.has(k));
-      return libres.length ? `<div class="pasos-grupo"><small>${t("paso.g_" + g)}</small><div>${libres.map(k => `<button class="btn plano peq" title="${esc(t("paso." + k + "_ayuda"))}" onclick="anadirPaso('${k}')">${ico("mas")}<span>${t("paso." + k)}</span></button>`).join("")}</div></div>` : ""; }).join("")}</div>`;
+// recetas: un clic y el paso queda ya configurado
+const RECETAS = {
+  ac3_es: {id: "audio_anadir", idioma: "es", criterio: "mejor", formatos: [], a: "ac3", canales: "6", kbps: "", volumen: "", si_falta: true},
+  estereo_es: {id: "audio_anadir", idioma: "es", criterio: "mejor", formatos: [], a: "aac", canales: "2", kbps: "", volumen: "normalizado", si_falta: true},
+  nucleo: {id: "audio_convertir", formatos: ["dts-hd"], idioma: "", a: "nucleo", canales: "", kbps: "", volumen: ""},
+  ligero: {id: "audio_convertir", formatos: ["truehd", "dts-hd", "flac", "pcm"], idioma: "", a: "eac3", canales: "", kbps: "", volumen: ""},
+  limpio: {id: "audio_uno_por_idioma"}};
+const nomIdioma = c => { if (!c) return t("paso.v_cualquiera"); try { return new Intl.DisplayNames([LANG], {type: "language"}).of(c).replace(/^./, m => m.toUpperCase()); } catch (e) { return c; } };
+const nomFmt = f => (FORMATOS.find(x => x[0] === f) || [f, f])[1];
+// las reglas guardadas antes («de»: texto libre; «codecs») pasan a botones sin cambiar lo que hacen
+function migrarPaso(x) {
+  if (x.de === undefined && x.codecs === undefined) return x;
+  const fs = [], idi = []; let crit;
+  for (const w of String(x.de ?? x.codecs ?? "").toLowerCase().split(/[,\s]+/).filter(Boolean)) {
+    if (w === "primera" || w === "mejor") crit = w;
+    else if (w === "todas") continue;
+    else if (w === "dts") fs.push("dts", "dts-hd");
+    else if (w === "dtshd" || w === "dts-hd") fs.push("dts-hd");
+    else if (FORMATOS.some(f => f[0] === w)) fs.push(w);
+    else idi.push(w);
+  }
+  const y = Object.assign({}, x, {formatos: [...new Set(fs)], idioma: idi[0] || ""});
+  if (x.id === "audio_anadir") Object.assign(y, {criterio: crit || (idi.length || fs.length ? "primera" : "primera"), si_falta: false});
+  delete y.de; delete y.codecs;
+  return y;
 }
-function anadirPaso(id) { const x = {id, on: true}; (PASOS[id] || []).forEach(([k, tp, def]) => x[k] = tp === "sel" ? def[0] : def); temp.extras.push(x); pintarPasos(); }
+function frasePaso(x) {
+  const idi = x.idioma ? t("paso.f_en", {i: nomIdioma(x.idioma).toLowerCase()}) : "";
+  const fs = (x.formatos || []).map(nomFmt).join(", ");
+  const ch = {"2": "2.0", "6": "5.1", "8": "7.1"}[x.canales] || "";
+  const fmt = x.a === "nucleo" ? t("paso.v_nucleo") : x.a === "copiar" ? t("paso.v_copiar") : (x.a || "").toUpperCase().replace("EAC3", "E-AC3") + (ch ? " " + ch : "");
+  const vol = x.volumen ? " · " + t("paso.v_" + x.volumen).toLowerCase() : "";
+  if (x.id === "audio_anadir") return t("paso.f_anadir", {f: fmt, de: t(x.criterio === "primera" ? "paso.f_primera" : "paso.f_mejor") + (fs ? " " + t("paso.f_de_fmt", {f: fs}) : "") + idi}) + vol + (x.si_falta ? " · " + t("paso.f_si_falta") : "");
+  if (x.id === "audio_convertir") return t("paso.f_convertir", {p: (fs || t("paso.f_todas")) + idi, f: fmt}) + vol;
+  if (x.id === "audio_quitar") return fs ? t("paso.f_quitar", {f: fs}) : t("paso.f_quitar_nada");
+  if (x.id === "audio_ordenar" || x.id === "idioma_defecto") return t("paso.f_" + x.id, {i: nomIdioma(x.idioma || "es")});
+  return t("paso." + x.id + "_ayuda");
+}
+function campoPaso(x, i, k, tp, def) {
+  const v = x[k] ?? (Array.isArray(def) && tp !== "sel" ? def : tp === "sel" ? def[0] : def), set = `temp.extras[${i}].${k}`;
+  if (tp === "fmt") return `<div class="chips-fmt">${FORMATOS.map(([f, n]) => `<button type="button" class="chip-f ${(v || []).includes(f) ? "on" : ""}" onclick="togFmt(${i},'${f}')">${n}</button>`).join("")}</div>`;
+  if (tp === "bool") return `<label class="check-mini"><input type="checkbox" ${v ? "checked" : ""} onchange="${set}=this.checked;pintarPasos()"><span>${t("paso.o_" + k)}</span></label>`;
+  if (tp === "idi") return `<select onchange="${set}=this.value;pintarPasos()">${IDIOMAS_A.filter(c => c || x.id !== "audio_ordenar" && x.id !== "idioma_defecto").map(c => `<option value="${c}" ${v === c ? "selected" : ""}>${esc(nomIdioma(c))}</option>`).join("")}</select>`;
+  if (tp === "sel") return `<select onchange="${set}=this.value;pintarPasos()">${def.map(o => `<option value="${o}" ${String(v) === o ? "selected" : ""}>${t("paso.v_" + (o || (k === "volumen" ? "vol_igual" : "igual")))}</option>`).join("")}</select>`;
+  return `<input ${tp === "num" ? 'type="number"' : 'type="text" class="mono"'} value="${esc(v)}" placeholder="${esc(t("paso." + x.id + "_" + k + "_ph"))}" oninput="${set}=${tp === "num" ? "Number(this.value)" : "this.value"};this.closest('.paso-x').querySelector('.paso-frase').textContent=frasePaso(temp.extras[${i}])">`;
+}
+function togFmt(i, f) { const x = temp.extras[i], l = x.formatos || (x.formatos = []); const k = l.indexOf(f); k < 0 ? l.push(f) : l.splice(k, 1); pintarPasos(); }
+function pintarPasos() {
+  temp.extras = temp.extras.map(migrarPaso);
+  const L = temp.extras, usados = new Set(L.map(x => x.id));
+  $("#pasos").innerHTML = (L.length ? `<div class="pasos">${L.map((x, i) => { const ops = PASOS[x.id] || [], anchos = ops.filter(o => o[1] === "fmt" || o[1] === "bool");
+    return `<div class="paso-x ${x.on === false ? "apagado" : ""} ${anchos.length ? "ancho" : ""}">
+      <span class="orden">${i + 1}</span>
+      <div class="paso-txt"><label class="interruptor"><input type="checkbox" class="sw" ${x.on !== false ? "checked" : ""} onchange="temp.extras[${i}].on=this.checked;this.closest('.paso-x').classList.toggle('apagado',!this.checked)"><span><b>${t("paso." + x.id)}</b></span></label><small class="paso-frase">${esc(frasePaso(x))}</small></div>
+      <div class="paso-opc">${ops.filter(o => o[1] !== "fmt" && o[1] !== "bool").map(([k, tp, def]) => `<label class="paso-campo"><span>${t("paso.o_" + k)}</span>${campoPaso(x, i, k, tp, def)}</label>`).join("")}</div>
+      <span class="flechas"><button class="btn btn-icono peq plano" ${i ? "" : "disabled"} onclick="moverPaso(${i},-1)">${ico("arriba")}</button><button class="btn btn-icono peq plano" onclick="temp.extras.splice(${i},1);pintarPasos()" title="${t("comun.borrar")}">${ico("x")}</button></span>
+      ${anchos.length ? `<div class="paso-ancho">${anchos.map(([k, tp, def]) => tp === "fmt" ? `<div class="paso-campo"><span>${t("paso.o_formatos_" + x.id)}</span>${campoPaso(x, i, k, tp, def)}</div>` : campoPaso(x, i, k, tp, def)).join("")}</div>` : ""}</div>`; }).join("")}</div>` : "") +
+    `<div class="pasos-nuevos"><div class="pasos-grupo recetas"><small>${t("paso.g_recetas")}</small><div>${Object.keys(RECETAS).map(k => `<button class="btn plano peq receta" title="${esc(t("receta." + k + "_ayuda"))}" onclick="anadirReceta('${k}')">${ico("estrella")}<span>${t("receta." + k)}</span></button>`).join("")}</div></div>` +
+    Object.entries(GRUPOS_PASOS).map(([g, ks]) => { const libres = ks.filter(k => REPETIBLES.has(k) || !usados.has(k));
+      return libres.length ? `<div class="pasos-grupo"><small>${t("paso.g_" + g)}</small><div>${libres.map(k => `<button class="btn plano peq" title="${esc(t("paso." + k + "_ayuda"))}" onclick="anadirPaso('${k}')">${ico("mas")}<span>${t("paso." + k)}</span></button>`).join("")}</div></div>` : ""; }).join("") + "</div>";
+}
+function anadirPaso(id) { const x = {id, on: true}; (PASOS[id] || []).forEach(([k, tp, def]) => x[k] = tp === "sel" ? def[0] : Array.isArray(def) ? [...def] : def); temp.extras.push(x); pintarPasos(); }
+function anadirReceta(k) { temp.extras.push(Object.assign({on: true}, JSON.parse(JSON.stringify(RECETAS[k])))); pintarPasos(); }
 function moverPaso(i, d) { const j = i + d; if (j < 0 || j >= temp.extras.length) return; [temp.extras[i], temp.extras[j]] = [temp.extras[j], temp.extras[i]]; pintarPasos(); }
 function resumenCond(p) {
   const c = p.condiciones || {}, r = [];
