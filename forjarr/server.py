@@ -707,7 +707,7 @@ def totales():
     c = db()
     por = {r["estado"]: dict(r) for r in c.execute(
         "SELECT estado, COUNT(*) n, SUM(size) b, SUM(COALESCE(nuevo,0)) nb FROM archivos GROUP BY estado")}
-    g = lambda e, k="n": (por.get(e) or {}).get(k) or 0  # noqa: E731
+    g = lambda e, k="n": (por.get(e) or {}).get(k) or 0
     h24 = c.execute("SELECT COUNT(*) n, SUM(size) b FROM archivos WHERE estado IN ('hecho','saltado') AND fecha >= ?",
                     (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 86400)),)).fetchone()
     faltan = sum(g(e, "b") for e in cola.FALTAN)

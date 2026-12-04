@@ -1,0 +1,8 @@
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+
+[tool.ruff.lint]
+# errores reales (no estilo): nombres sin definir, imports sin usar, comparaciones raras, excepciones mudas peligrosas…
+select = ["F", "E9", "E7", "B", "PLE", "RUF100"]
+ignore = ["E731", "E741", "B008", "B904", "B905"]

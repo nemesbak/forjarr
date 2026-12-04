@@ -5,13 +5,12 @@
 import json
 import os
 import tempfile
-import time
 import unittest
 
 _tmp = tempfile.mkdtemp(prefix="forjarr-test-")
 os.environ["FORJARR_CONFIG"] = _tmp
 
-from forjarr import cola, db  # noqa: E402
+from forjarr import cola, db
 
 ODIN = {"id": "odin", "nombre": "Odin"}
 PC = {"id": "pc", "nombre": "PC"}

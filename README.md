@@ -1,5 +1,6 @@
 <p align="center"><img src="forjarr/web/logo.png" width="128" alt="Forjarr"></p>
 <h1 align="center">Forjarr</h1>
+<p align="center"><a href="https://github.com/nemesbak/forjarr/actions/workflows/pruebas.yml"><img src="https://github.com/nemesbak/forjarr/actions/workflows/pruebas.yml/badge.svg" alt="Pruebas"></a></p>
 <p align="center">
 Shrink your media library to HEVC or AV1 using every machine you own,<br>
 without ever replacing a file that came out worse.

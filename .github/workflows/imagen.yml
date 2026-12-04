@@ -11,7 +11,11 @@ permissions:
   packages: write
 
 jobs:
+  pruebas:
+    uses: ./.github/workflows/pruebas.yml
+
   build:
+    needs: pruebas            # si algo falla, no se publica la imagen
     runs-on: ubuntu-latest
     env:
       # Docker Hub es opcional: se usa solo si existe el secreto DOCKERHUB_TOKEN en el repositorio
