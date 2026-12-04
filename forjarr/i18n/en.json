@@ -498,8 +498,8 @@
  "plt.antiguo_ayuda": "Deinterlaces and cleans noise. SD resolutions only.",
  "plt.vacio": "Blank",
  "plt.vacio_ayuda": "The bare minimum to start your own way.",
- "nodos.docker_ayuda": "On Unraid or any Linux with Docker. Drop --runtime=nvidia without an NVIDIA GPU.",
- "nodos.remoto_corto": "One-time line, encrypted, no open ports. Pick how it reaches your server:",
+ "nodos.docker_ayuda": "On any machine with Docker. Change /mnt/media to your videos folder and drop the NVIDIA line if there is no NVIDIA GPU.",
+ "nodos.remoto_corto": "One-time line. Choose how the other machine reaches your server:",
  "paso.audio_convertir": "Convert audio",
  "paso.audio_convertir_ayuda": "Re-encodes the tracks you pick (by codec or language; empty = all). «DTS core» extracts DTS from DTS-HD MA losslessly. Tracks already in that format are left alone.",
  "paso.audio_convertir_de_ph": "dts, truehd, eac3 (empty = all)",
@@ -538,5 +538,11 @@
  "paso.o_codecs": "Formats to remove",
  "paso.g_video": "Video",
  "paso.g_audio": "Audio",
- "paso.g_otros": "Other"
+ "paso.g_otros": "Other",
+ "nodos.via_ts": "Encrypted, no open ports",
+ "nodos.via_hs": "Your own Tailscale",
+ "nodos.via_wg": "With your usual VPN",
+ "nodos.via_web": "Through your public address",
+ "nodos.web_pasos": "Uses the public address from Settings (behind your HTTPS proxy). Paste this line into PowerShell on the other machine:",
+ "comun.listo": "Done"
 }

@@ -498,8 +498,8 @@
  "plt.antiguo_ayuda": "Desentrelaza y limpia el ruido. Solo para resoluciones SD.",
  "plt.vacio": "En blanco",
  "plt.vacio_ayuda": "Lo mínimo para empezar a tu manera.",
- "nodos.docker_ayuda": "En Unraid o cualquier Linux con Docker. Quita --runtime=nvidia si no hay gráfica NVIDIA.",
- "nodos.remoto_corto": "Línea de un solo uso, cifrada y sin abrir puertos. Elige cómo llega a tu servidor:",
+ "nodos.docker_ayuda": "En cualquier equipo con Docker. Cambia /mnt/media por la carpeta de tus vídeos y quita la línea de NVIDIA si no hay gráfica NVIDIA.",
+ "nodos.remoto_corto": "Línea de un solo uso. Elige cómo llega el otro equipo a tu servidor:",
  "paso.audio_convertir": "Convertir audio",
  "paso.audio_convertir_ayuda": "Cambia de formato las pistas que elijas (por códec o idioma; vacío = todas). «Núcleo DTS» saca el DTS del DTS-HD MA sin pérdida. Si ya están en ese formato no se tocan.",
  "paso.audio_convertir_de_ph": "dts, truehd, eac3 (vacío = todas)",
@@ -538,5 +538,11 @@
  "paso.o_codecs": "Formatos a quitar",
  "paso.g_video": "Vídeo",
  "paso.g_audio": "Audio",
- "paso.g_otros": "Otros"
+ "paso.g_otros": "Otros",
+ "nodos.via_ts": "Cifrado, sin abrir puertos",
+ "nodos.via_hs": "Tu propio Tailscale",
+ "nodos.via_wg": "Con tu VPN de siempre",
+ "nodos.via_web": "Por tu dirección pública",
+ "nodos.web_pasos": "Usa la dirección pública de Ajustes (detrás de tu proxy con HTTPS). Pega esta línea en PowerShell en el otro equipo:",
+ "comun.listo": "Listo"
 }

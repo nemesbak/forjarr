@@ -16,6 +16,9 @@ const P = {
   cola: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
   bibliotecas: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>',
   perfiles: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  servidor: '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4M12 11.5l-5.5 5.5M12 11.5l5.5 5.5"/>',
+  candado: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  mundo: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   nodos: '<rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/>',
   plugins: '<path d="M14 4a2 2 0 1 0-4 0v2H6a2 2 0 0 0-2 2v3h2a2 2 0 1 1 0 4H4v3a2 2 0 0 0 2 2h3v-2a2 2 0 1 1 4 0v2h3a2 2 0 0 0 2-2v-4h2a2 2 0 1 0 0-4h-2V8a2 2 0 0 0-2-2h-2z"/>',
   ajustes: '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
@@ -588,21 +591,48 @@ VISTAS.nodos = async function () {
     <div class="guia-cols">
       <div class="guia-col"><b>${ico("cpu")} Windows</b><p class="ayuda">${t("nodos.windows")}</p>
         <div class="con-boton"><input readonly class="mono" id="linea-win" value="irm ${esc(location.origin)}/nodo.ps1 | iex"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-win')">${ico("copiar")}</button></div></div>
-      <div class="guia-col"><b>${ico("nodos")} Docker / Unraid</b><p class="ayuda">${t("nodos.docker_ayuda")}</p>
-        <div class="con-boton"><textarea readonly class="mono" id="linea-docker" rows="3">docker run -d --name forjarr-node --network host \\
-  -e FORJARR_MODE=node -e FORJARR_SERVER=${esc(location.origin)} \\
-  --runtime=nvidia -v /mnt/user:/mnt/user ghcr.io/nemesbak/forjarr</textarea><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-docker')">${ico("copiar")}</button></div></div>
+      <div class="guia-col"><b>${ico("nodos")} Docker</b><p class="ayuda">${t("nodos.docker_ayuda")}</p>
+        <div class="filtro-seg docker-seg"><button class="on" onclick="verDocker('run',this)">docker run</button><button onclick="verDocker('compose',this)">Docker Compose</button></div>
+        <div class="con-boton"><textarea readonly class="mono" id="linea-docker" rows="4">${esc(lineaDocker("run"))}</textarea><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-docker')">${ico("copiar")}</button></div></div>
       <div class="guia-col"><b>${ico("subir")} ${t("nodos.remoto")}</b><p class="ayuda">${t("nodos.remoto_corto")}</p>
-        <div id="invitacion" class="grupo-btn"><button class="btn" onclick="invitarNodo('tailscale')">Tailscale</button><button class="btn plano" onclick="invitarNodo('headscale')">Headscale</button><button class="btn plano" onclick="invitarNodo('wireguard')">WireGuard</button><button class="btn plano" onclick="invitarNodo('publica')">${t("nodos.invitar_web")}</button></div></div>
+        <div class="vias">${VIAS.map(([v, icono, nombre, sub]) => `<button class="via" onclick="invitarNodo('${v}')"><span class="via-ico">${ico(icono)}</span><span><b>${nombre === "web" ? t("nodos.invitar_web") : nombre}</b><small>${t(sub)}</small></span></button>`).join("")}</div></div>
     </div></div>`;
 };
+const VIAS = [["tailscale", "nodos", "Tailscale", "nodos.via_ts"], ["headscale", "servidor", "Headscale", "nodos.via_hs"],
+  ["wireguard", "candado", "WireGuard", "nodos.via_wg"], ["publica", "mundo", "web", "nodos.via_web"]];
+function lineaDocker(tipo) {
+  const srv = location.origin;
+  return tipo === "compose" ? `services:
+  forjarr-node:
+    image: ghcr.io/nemesbak/forjarr
+    container_name: forjarr-node
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - FORJARR_MODE=node
+      - FORJARR_SERVER=${srv}
+    volumes:
+      - /mnt/media:/mnt/media
+    # solo con gráfica NVIDIA:
+    runtime: nvidia` : `docker run -d --name forjarr-node --network host --restart unless-stopped \\
+  -e FORJARR_MODE=node -e FORJARR_SERVER=${srv} \\
+  --runtime=nvidia -v /mnt/media:/mnt/media ghcr.io/nemesbak/forjarr`;
+}
+function verDocker(tipo, b) {
+  b.parentNode.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  const a = $("#linea-docker"); a.value = lineaDocker(tipo); a.rows = tipo === "compose" ? 13 : 4;
+}
 async function invitarNodo(via) {
   const r = await api("/api/nodos/invitar", {via});
   if (r.error) return toast(r.error, "mal");
   if (via !== r.via) toast(t("nodos.sin_via", {via, otra: r.via}), "aviso");
-  $("#invitacion").classList.remove("grupo-btn");
-  const pasos = {tailscale: t("nodos.ts_pasos"), headscale: t("nodos.hs_pasos", {url: r.headscale || "https://tu-headscale"}), wireguard: t("nodos.wg_pasos")}[r.via];
-  $("#invitacion").innerHTML = (pasos ? `<p class="ayuda">${esc(pasos)}</p>` : "") + `<div class="con-boton"><input readonly class="mono" id="linea-inv" value="${esc(r.linea)}"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-inv')">${ico("copiar")}</button></div><p class="ayuda">${t("nodos.invitacion_dura", {h: r.horas})}</p>`;
+  const [, icono, nombre] = VIAS.find(x => x[0] === r.via) || VIAS[3];
+  const pasos = {tailscale: t("nodos.ts_pasos"), headscale: t("nodos.hs_pasos", {url: r.headscale || "https://tu-headscale"}), wireguard: t("nodos.wg_pasos")}[r.via] || t("nodos.web_pasos");
+  modal(cabModal(nombre === "web" ? t("nodos.invitar_web") : nombre, t("nodos.remoto")) +
+    `<div class="seccion"><p class="ayuda">${esc(pasos)}</p><div class="con-boton"><input readonly class="mono" id="linea-inv" value="${esc(r.linea)}"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-inv')">${ico("copiar")}</button></div>
+    <p class="ayuda">${ico("reloj")} ${t("nodos.invitacion_dura", {h: r.horas})}</p></div>
+    <div class="pie-modal"><span></span><button class="btn ascua" onclick="cerrar()">${t("comun.listo")}</button></div>`);
+  void icono;
 }
 function avisoVersion(n) {
   if (!n.auto) return `<p class="ayuda aviso-version">${ico("aviso")} ${t((n.caps.so || "").startsWith("Windows") ? "nodos.vieja_windows" : "nodos.vieja_docker")}</p>`;
