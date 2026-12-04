@@ -548,5 +548,6 @@
  "panel.trozo": "part {k}/{n}",
  "panel.por_motor_sub": "How much each engine has converted and saved",
  "panel.motor_linea": "{n} files · {a} saved",
- "panel.ult_pista": "Scroll here or rest the mouse to see it all"
+ "panel.ult_pista": "Scroll here or rest the mouse to see it all",
+ "panel.ult_pista_tactil": "Tap to see it all"
 }

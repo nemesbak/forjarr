@@ -939,3 +939,11 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .m-seg:hover{background:var(--panel)}
 .ult-pista{justify-content:flex-start;margin:-4px 0 12px;font-size:12.5px;color:var(--suave);opacity:1}
 .ult-pista .ico{width:14px;height:14px;color:var(--primario)}
+
+/* repaso móvil/tableta */
+#ultimas .t-cab h3{white-space:nowrap}
+.m-seg,.m-seg b{white-space:nowrap}
+.p-tactil{display:none}
+@media (hover:none){.p-raton{display:none}.p-tactil{display:inline}}
+@media(max-width:700px){.rejilla.ahorro-act>.tarjeta:nth-child(2){height:auto}.ahorro-act #p-mapa{padding:6px 0 2px}
+  .motores-seg{width:100%;justify-content:space-between}.m-seg{padding:6px 8px}}
