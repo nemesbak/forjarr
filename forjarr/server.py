@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import shutil
+import tempfile
 import threading
 import time
 import traceback
@@ -927,6 +928,51 @@ def codigo_zip():
     return _zip
 
 
+def probar_perfil(prf, q=""):
+    """Convierte 15 s de un vídeo real con el perfil (sin guardarlo) y dice qué pistas salen y cuánto ocuparía."""
+    c = db()
+    q = (q or "").strip()
+    f = (c.execute("SELECT id, ruta, size, dur FROM archivos WHERE ruta LIKE ? ORDER BY size DESC LIMIT 1", (f"%{q}%",)).fetchone() if q
+         else c.execute("SELECT id, ruta, size, dur FROM archivos WHERE estado='pendiente' ORDER BY size DESC LIMIT 1").fetchone())
+    if not f or not os.path.exists(f["ruta"]):
+        return {"ok": False, "motivo": t("prb.sin_archivo", L())}
+    p = encoders.probe(f["ruta"])
+    n = c.execute("SELECT caps FROM nodos WHERE interno=1").fetchone()
+    caps = (json.loads(n["caps"] or "{}").get("codecs") if n else None) or {}
+    codec = prf.get("codec") or "hevc"
+    motor = next((m for m in prf.get("motores") or [] if m in caps.get(codec, [])), "cpu")
+    d = os.path.join(tempfile.gettempdir(), "forjarr")
+    os.makedirs(d, exist_ok=True)
+    out = os.path.join(d, "prueba_perfil." + (prf.get("contenedor") or "mkv"))
+    cmd = encoders.comando(f["ruta"], out, p, codec, motor, prf, os.path.join(d, "prueba_perfil.prog"))[0]
+    dur = float((p.get("format") or {}).get("duration") or f["dur"] or 0)
+    ss, largo = (min(300.0, dur / 3) if dur > 60 else 0.0), 15
+    k = cmd.index(f["ruta"]) - 1                 # el «-i» del original
+    cmd = cmd[:k] + ["-ss", f"{ss:.1f}"] + cmd[k:-1] + ["-t", str(largo), cmd[-1]]
+    def pistas(pp):
+        r = []
+        for x in pp.get("streams", []):
+            if x.get("codec_type") in ("video", "audio", "subtitle"):
+                tg, dp = x.get("tags") or {}, x.get("disposition") or {}
+                r.append({"tipo": x["codec_type"], "codec": x.get("codec_name"), "perfil": x.get("profile") or "", "canales": x.get("channels"),
+                          "alto": x.get("height"), "idioma": tg.get("language") or "", "titulo": tg.get("title") or "", "defecto": bool(dp.get("default"))})
+        return r
+    t0 = time.time()
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        if r.returncode or not os.path.exists(out):
+            return {"ok": False, "motivo": (r.stderr or "ffmpeg")[-600:], "archivo": os.path.basename(f["ruta"]), "motor": motor, "cmd": cmd}
+        sale = encoders.probe(out)
+        est = os.path.getsize(out) / largo * dur if dur else 0
+        return {"ok": True, "archivo": os.path.basename(f["ruta"]), "motor": motor, "seg": round(time.time() - t0, 1), "antes": pistas(p), "despues": pistas(sale),
+                "size": f["size"], "estimado": est, "cmd": cmd}
+    finally:
+        try:
+            os.remove(out)
+        except OSError:
+            pass
+
+
 def nodo_interno():
     """El servidor se apunta a sí mismo como nodo (si el ajuste lo permite)."""
     from . import node
@@ -1417,6 +1463,8 @@ class H(BaseHTTPRequestHandler):
             if d.get("nombre"):
                 c.execute("UPDATE nodos SET nombre=? WHERE id=?", (str(d["nombre"])[:40], nid))
             return {"ok": True}
+        if p == "/api/perfiles/probar":
+            return self._json(probar_perfil(d.get("perfil") or {}, d.get("q") or ""))
         if p == "/api/modulos/revisar":          # buscar módulos nuevos ya (y probarlos); «indice» solo para pruebas
             r = modulos.revisar(lambda x: evento("info", x), d.get("indice") if isinstance(d.get("indice"), list) else None)
             return self._json({"hecho": [{"id": a, "version": b, "resultado": c} for a, b, c in r]})

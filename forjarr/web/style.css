@@ -1026,3 +1026,19 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .cab-con-botones .botones{display:flex;gap:6px}
 .aviso-caja{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,#f5a524 12%,transparent);border:1px solid color-mix(in srgb,#f5a524 35%,transparent);font-size:13px;margin-bottom:16px}
 .aviso-caja .ico{color:#f5a524;flex:none}
+
+/* probar el perfil */
+.prf-prueba{margin-top:14px;border:1px solid var(--borde2);border-radius:14px;padding:14px 16px;background:var(--panel2);animation:entrar .2s ease}
+.prb-cab{display:flex;align-items:center;gap:12px}
+.prb-cab .buscador{margin-left:auto;max-width:300px;flex:1}
+.prb-res{margin:12px 0 8px;font-size:13px}
+.prb-dos{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.prb-sub{display:block;color:var(--tenue);margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em;font-size:11px}
+.prb-t{width:100%;border-collapse:collapse;font-size:12.5px}
+.prb-t td{padding:4px 6px;border-top:1px solid var(--borde)}
+.prb-t tr.defecto td{background:color-mix(in srgb,var(--primario) 8%,transparent)}
+.prf-prueba pre{white-space:pre-wrap;word-break:break-all;font-size:11px;max-height:160px;overflow:auto}
+.girando .ico{animation:girar 1s linear infinite}
+@keyframes girar{to{transform:rotate(360deg)}}
+.mal-t{color:#f31260;font-size:13px;white-space:pre-wrap}
+@media(max-width:760px){.prb-dos{grid-template-columns:1fr}}

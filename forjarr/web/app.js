@@ -607,7 +607,7 @@ function editarPerfil(p) {
     <div class="prf-paneles">${cuerpo}</div></div>
     <div class="modal-pie prf-pie"><button class="btn plano" onclick="cerrar()">${t("comun.cancelar")}</button><span class="hueco"></span>
       <button class="btn plano" id="prf-ant" onclick="irEtapa(ETAPA_PRF-1)">${t("prf.anterior")}</button><button class="btn plano" id="prf-sig" onclick="irEtapa(ETAPA_PRF+1)">${t("prf.siguiente")}</button>
-      <button class="btn ascua" onclick="guardarPerfil()">${ico("ok")}<span>${t("comun.guardar")}</span></button></div></div>`);
+      <button class="btn plano" onclick="probarPerfil()" title="${t("prb.ayuda")}">${ico("play")}<span>${t("prb.boton")}</span></button><button class="btn ascua" onclick="guardarPerfil()">${ico("ok")}<span>${t("comun.guardar")}</span></button></div></div>`);
   $("#modal .modal-caja")?.classList.add("ancha");
   document.getElementById("f_codec").onchange = () => { guardarQ(); temp.calidad = {}; pintarMotores(); resumenEtapas(); };
   $(".prf-paneles").addEventListener("input", resumenEtapas); $(".prf-paneles").addEventListener("change", resumenEtapas);
@@ -749,7 +749,7 @@ function pintarMotores() {
 }
 function moverMotor(i, d) { const j = i + d; if (j < 0 || j >= PRF_MOT.length) return; guardarQ(); [PRF_MOT[i], PRF_MOT[j]] = [PRF_MOT[j], PRF_MOT[i]]; pintarMotores(); }
 function guardarQ() { temp.calidad = temp.calidad || {}; MOTORES.forEach(m => { const e = document.getElementById("q_" + m); if (e) temp.calidad[m] = Number(e.value); }); }
-async function guardarPerfil() {
+function datosPerfil() {
   guardarQ();
   const codec = leer("codec");
   const d = {id: temp.id || undefined, nombre: leer("nombre") || t("prf.sin_nombre"), codec, contenedor: leer("contenedor"), audio: leer("audio"), bits10: leer("bits10", "bool"),
@@ -761,8 +761,28 @@ async function guardarPerfil() {
     extras: temp.extras || [],
     condiciones: {min_gb: leer("c_min_gb", "numero"), min_kbps: leer("c_min_kbps", "numero"), min_alto: Number(leer("c_min_alto")), max_alto_src: Number(leer("c_max_alto_src")),
       solo_codecs: leer("c_solo_codecs").trim(), excluir: leer("c_excluir").trim()}};
+  return d;
+}
+async function guardarPerfil() {
+  const d = datosPerfil();
   if (!d.motores.length) return toast(t("prf.sin_motores"), "mal");
   await api("/api/perfiles", d); cerrar(); toast(t("comun.guardado")); VISTAS.perfiles();
+}
+// probar el perfil sin guardarlo: 15 s de un vídeo real, pistas de antes y después y lo que ocuparía
+async function probarPerfil() {
+  const d = datosPerfil();
+  if (!d.motores.length) return toast(t("prf.sin_motores"), "mal");
+  let caja = $("#prf-prueba");
+  if (!caja) { caja = document.createElement("div"); caja.id = "prf-prueba"; $(".prf-ed").appendChild(caja); }
+  caja.className = "prf-prueba abierta";
+  const q = $("#prb-q")?.value || "";
+  caja.innerHTML = `<div class="prb-cab"><b>${t("prb.titulo")}</b><label class="buscador">${ico("buscar")}<input id="prb-q" type="search" value="${esc(q)}" placeholder="${t("prb.buscar")}" onkeydown="if(event.key==='Enter')probarPerfil()"></label><button class="btn btn-icono plano peq" onclick="$('#prf-prueba').remove()">${ico("x")}</button></div><p class="tenue prb-espera"><span class="girando">${ico("refrescar")}</span> ${t("prb.probando")}</p>`;
+  let r; try { r = await api("/api/perfiles/probar", {perfil: d, q}); } catch (e) { r = {ok: false, motivo: String(e)}; }
+  const fila = x => `<tr class="${x.defecto ? "defecto" : ""}"><td>${t("prb.t_" + x.tipo)}</td><td><b>${esc((x.codec || "").toUpperCase())}</b>${x.perfil && x.tipo === "audio" ? ` <small class="tenue">${esc(x.perfil)}</small>` : ""}</td><td>${x.tipo === "video" ? (x.alto ? x.alto + "p" : "") : x.canales ? ({1: "1.0", 2: "2.0", 6: "5.1", 8: "7.1"}[x.canales] || x.canales) : ""}</td><td>${esc(x.idioma)}</td><td class="tenue">${esc(x.titulo)}${x.defecto ? ` <span class="chip">${t("prb.principal")}</span>` : ""}</td></tr>`;
+  const tabla = (tit, l) => `<div><small class="prb-sub">${tit}</small><table class="prb-t">${l.map(fila).join("")}</table></div>`;
+  caja.querySelector(".prb-espera").outerHTML = r.ok
+    ? `<p class="prb-res"><b>${esc(r.archivo)}</b> · ${esc(r.motor.toUpperCase())} · ${t("prb.ocuparia", {a: GB(r.size), d: GB(r.estimado), p: Math.round(r.estimado / r.size * 100)})}</p><div class="prb-dos">${tabla(t("prb.antes"), r.antes)}${tabla(t("prb.despues"), r.despues)}</div><details><summary class="tenue">${t("prb.comando")}</summary><pre>${esc(r.cmd.join(" "))}</pre></details>`
+    : `<p class="mal-t">${esc(r.archivo ? r.archivo + ": " : "")}${esc(r.motivo || "")}</p>${r.cmd ? `<details><summary class="tenue">${t("prb.comando")}</summary><pre>${esc(r.cmd.join(" "))}</pre></details>` : ""}`;
 }
 async function borrarPerfil(id) { if (!await dialogo(t("prf.borrar_seguro"), {peligro: true})) return; await api(`/api/perfiles/${id}/borrar`, {}); VISTAS.perfiles(); }
 

@@ -670,5 +670,19 @@
  "mod.probar_instalar": "Probar e instalar",
  "mod.rechazado": "No se ha instalado: {m}",
  "mod.instalado_ok": "Módulo instalado: ya puedes usar sus pasos en los perfiles",
- "mod.vuelto": "Vuelto a la versión anterior"
+ "mod.vuelto": "Vuelto a la versión anterior",
+ "prb.boton": "Probar",
+ "prb.ayuda": "Convierte 15 segundos de un vídeo real con este perfil, sin guardarlo",
+ "prb.titulo": "Prueba del perfil",
+ "prb.buscar": "Buscar otro vídeo…",
+ "prb.probando": "Convirtiendo 15 segundos…",
+ "prb.ocuparia": "ocuparía unos {d} de {a} ({p} %)",
+ "prb.antes": "Ahora",
+ "prb.despues": "Con este perfil",
+ "prb.comando": "Comando de ffmpeg",
+ "prb.principal": "principal",
+ "prb.t_video": "Vídeo",
+ "prb.t_audio": "Audio",
+ "prb.t_subtitle": "Subtítulos",
+ "prb.sin_archivo": "No encuentro ningún vídeo con ese nombre"
 }

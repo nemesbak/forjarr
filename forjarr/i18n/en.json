@@ -670,5 +670,19 @@
  "mod.probar_instalar": "Test and install",
  "mod.rechazado": "Not installed: {m}",
  "mod.instalado_ok": "Module installed: its steps are ready in profiles",
- "mod.vuelto": "Back to the previous version"
+ "mod.vuelto": "Back to the previous version",
+ "prb.boton": "Test",
+ "prb.ayuda": "Converts 15 seconds of a real video with this profile, without saving it",
+ "prb.titulo": "Profile test",
+ "prb.buscar": "Search another video…",
+ "prb.probando": "Converting 15 seconds…",
+ "prb.ocuparia": "would take about {d} of {a} ({p}%)",
+ "prb.antes": "Now",
+ "prb.despues": "With this profile",
+ "prb.comando": "ffmpeg command",
+ "prb.principal": "default",
+ "prb.t_video": "Video",
+ "prb.t_audio": "Audio",
+ "prb.t_subtitle": "Subtitles",
+ "prb.sin_archivo": "No video found with that name"
 }
