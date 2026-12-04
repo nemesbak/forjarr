@@ -237,10 +237,84 @@ def extras(perfil, paso):
     return [x for x in (perfil.get("extras") or []) if isinstance(x, dict) and x.get("id") == paso and x.get("on", True)]
 
 
-def filtros_extra(perfil):
-    """Filtros de vídeo de los pasos del perfil (etapa «video» de forjarr/pasos)."""
+def filtros_extra(perfil, info=None):
+    """Filtros de vídeo de los pasos del perfil (etapa «video» de forjarr/pasos). info: resumen() del original."""
     from . import pasos
-    return [f for x, fn in pasos.activos(perfil, "video") for f in fn(x, {"perfil": perfil})]
+    ctx = {"perfil": perfil, "info": info or {}}
+    return [f for x, fn in pasos.activos(perfil, "video") for f in fn(x, ctx) if f]
+
+
+def paso_activo(perfil, pid):
+    return any(isinstance(x, dict) and x.get("id") == pid and x.get("on", True) for x in perfil.get("extras") or [])
+
+
+TONOS = ("hable", "mobius", "reinhard")
+
+
+def tonemap(metodo="hable"):
+    """HDR (PQ/HLG, BT.2020) -> SDR BT.709 en CPU (zscale + tonemap): vale con cualquier motor y cualquier ffmpeg con zimg."""
+    metodo = metodo if metodo in TONOS else "hable"
+    return (f"zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap={metodo}:desat=0,"
+            "zscale=t=bt709:m=bt709:r=tv")
+
+
+def ajuste_referencia(perfil, info):
+    """Lo que hay que hacer al original para compararlo (VMAF) con el convertido: el mismo recorte de bandas y, si se
+    pasa a SDR, el mismo tono. Devuelve (filtros acabados en coma o "", ancho, alto) del original ya ajustado."""
+    f, w, h = [], info.get("width") or 1920, info.get("height") or 1080
+    rc = perfil.get("_recorte") if paso_activo(perfil, "recortar") else ""
+    if rc:
+        f.append(rc)
+        w, h = (int(v) for v in rc[5:].split(":")[:2])
+    if info.get("hdr") and paso_activo(perfil, "sdr"):
+        x = next(x for x in perfil["extras"] if isinstance(x, dict) and x.get("id") == "sdr")
+        f.append(tonemap(x.get("metodo")))
+    return (",".join(f) + ",") if f else "", w, h
+
+
+def detectar_bandas(f, dur, ancho, alto, muestras=8):
+    """Bandas negras: «crop=w:h:x:y» que vale para todo el archivo (la unión de lo que se ve en varias muestras
+    repartidas), o "" si no hay o son de menos del 2 %. Se mide una vez por archivo, antes de repartirlo en trozos."""
+    dur = float(dur or 0)
+    puntos = [dur * (i + 1) / (muestras + 2) for i in range(muestras)] if dur > 60 else [max(0.0, dur / 2 - 1)]
+    x0 = y0 = 10 ** 9
+    x1 = y1 = vistos = 0
+    for ss in puntos:
+        r = run([ffmpeg_bin(), "-hide_banner", "-nostdin", "-v", "info", "-ss", f"{ss:.1f}", "-i", f, "-map", "0:v:0",
+                 "-t", "2", "-vf", "cropdetect=limit=0.094:round=2:reset=0", "-an", "-sn", "-f", "null", "-"], timeout=600)
+        m = re.findall(r"crop=(\d+):(\d+):(\d+):(\d+)", r.stderr or "")
+        if not m:
+            continue
+        w, h, x, y = map(int, m[-1])
+        if w < 16 or h < 16:              # escena en negro: no cuenta
+            continue
+        vistos += 1
+        x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x + w), max(y1, y + h)
+    if vistos < max(1, len(puntos) // 2) or not ancho or not alto:
+        return ""
+    w, h = (x1 - x0) // 2 * 2, (y1 - y0) // 2 * 2
+    if w >= ancho * 0.98 and h >= alto * 0.98:
+        return ""
+    return f"crop={w}:{h}:{x0}:{y0}"
+
+
+def sacar_portadas(src, p, carpeta):
+    """MKV: la carátula es un adjunto que ffmpeg presenta como pista de vídeo y no sabe volver a guardar como adjunto.
+    Se saca a un archivo para que comando() la vuelva a adjuntar. Devuelve [{"ruta", "mime", "nombre"}]."""
+    out = []
+    for x in p.get("streams", []):
+        if x.get("codec_type") != "video" or not (x.get("disposition") or {}).get("attached_pic"):
+            continue
+        tags = x.get("tags") or {}
+        ext = "png" if x.get("codec_name") == "png" else "jpg"
+        nombre = tags.get("filename") or f"cover.{ext}"
+        ruta = os.path.join(carpeta, f"portada-{len(out)}-{re.sub(r'[^A-Za-z0-9_.-]', '', nombre)}")
+        r = run([ffmpeg_bin(), "-v", "error", "-y", "-i", src, "-map", f"0:{x['index']}", "-c", "copy", "-frames:v", "1",
+                 "-f", "image2", ruta], timeout=300)
+        if r.returncode == 0 and os.path.isfile(ruta) and os.path.getsize(ruta) > 0:
+            out.append({"ruta": ruta, "mime": tags.get("mimetype") or f"image/{'png' if ext == 'png' else 'jpeg'}",
+                        "nombre": nombre})
+    return out
 
 
 def video_args(codec, engine, perfil, src_info):
@@ -248,7 +322,7 @@ def video_args(codec, engine, perfil, src_info):
     enc = ENCODER[(codec, engine)]
     q = (perfil.get("calidad") or {}).get(engine, CALIDAD[codec][engine])
     bits10 = bool(perfil.get("bits10", True)) and codec != "h264"
-    filtros = filtros_extra(perfil)
+    filtros = filtros_extra(perfil, src_info)
     alto = int(perfil.get("max_alto") or 0)
     if alto and (src_info.get("height") or 0) > alto:
         filtros.append(f"scale=-2:{alto}")
@@ -285,8 +359,10 @@ def video_args(codec, engine, perfil, src_info):
         else:
             a = ["-c:v", enc, "-preset", preset, "-crf", str(q)]
         filtros.append("format=yuv420p10le" if bits10 else "format=yuv420p")
-    # HDR10: se conservan los datos de color de origen
-    if src_info.get("hdr"):
+    # HDR10: se conservan los datos de color de origen (salvo que el perfil lo pase a SDR)
+    if src_info.get("hdr") and paso_activo(perfil, "sdr"):
+        a += ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
+    elif src_info.get("hdr"):
         a += ["-color_primaries", "bt2020", "-color_trc", src_info.get("trc") or "smpte2084", "-colorspace", "bt2020nc"]
     return (["-vf", ",".join(filtros)] if filtros else []), a
 
@@ -601,6 +677,10 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
     cmd += vf + va + aa + (["-c:s", "copy"] if not (mp4 or webm) else []) + sargs
     if not (mp4 or webm):
         cmd += ["-c:t", "copy"]
+        nt = sum(1 for x in p.get("streams", []) if x.get("codec_type") == "attachment")
+        for k, x in enumerate(p.get("_portadas") or []):    # carátulas sacadas antes por el nodo: vuelven como adjunto
+            cmd += ["-attach", x["ruta"], f"-metadata:s:t:{nt + k}", f"mimetype={x['mime']}",
+                    f"-metadata:s:t:{nt + k}", f"filename={x['nombre']}"]
     elif mp4:
         cmd += ["-movflags", "+faststart"]
         if codec == "hevc" or (copia and vs.get("codec_name") == "hevc"):
@@ -656,7 +736,7 @@ def _recorte(k):
     return (f"trim=start_frame={k}," if k > 0 else "", f"trim=start_frame={-k}," if k < 0 else "")
 
 
-def desfase(dist, ref, ss=None, rango=2):
+def desfase(dist, ref, ss=None, rango=2, ref_f=""):
     """Cuántos fotogramas hay que mover el convertido para que case con el original. Al saltar a mitad de archivo
     (-ss) cada vídeo cae en un fotograma distinto si sus marcas de tiempo no empiezan igual (p. ej. vídeo a 2,879 s y
     audio a 0,024 s en el original): VMAF compara fotogramas vecinos y da 40-57 a conversiones de ~95.
@@ -666,7 +746,7 @@ def desfase(dist, ref, ss=None, rango=2):
     for k in range(-rango, rango + 1):
         a, b = _recorte(k)
         r = run([ffmpeg_bin(), "-hide_banner"] + corte + ["-t", "4", "-i", dist] + corte + ["-t", "4", "-i", ref, "-lavfi",
-                 f"[0:v]{a}setpts=N/FRAME_RATE/TB,scale=480:-2,format=yuv420p[d];[1:v]{b}setpts=N/FRAME_RATE/TB,"
+                 f"[0:v]{a}setpts=N/FRAME_RATE/TB,scale=480:-2,format=yuv420p[d];[1:v]{b}{ref_f}setpts=N/FRAME_RATE/TB,"
                  f"scale=480:-2,format=yuv420p[r];[d][r]psnr", "-frames:v", "72", "-f", "null", "-"], timeout=300)
         m = re.search(r"average:([\d.]+|inf)", r.stderr)
         if m:
@@ -676,19 +756,19 @@ def desfase(dist, ref, ss=None, rango=2):
     return k_mejor
 
 
-def vmaf_par(dist, ref, ancho, alto, ss=None, t=None, hilos=4):
+def vmaf_par(dist, ref, ancho, alto, ss=None, t=None, hilos=4, ref_f=""):
     """VMAF de dist (convertido) contra ref (original). Se mide con dos alineaciones, por marca de tiempo y por número de
     fotograma (corrigiendo el desfase que deja el salto con -ss, ver desfase()), y vale la mejor: desalinear solo puede
     BAJAR la nota, así que quedarse con la mayor nunca da por buena una conversión mala."""
     corte = ["-ss", str(ss), "-t", str(t)] if ss is not None else []
     try:
-        a, b = _recorte(desfase(dist, ref, ss))
+        a, b = _recorte(desfase(dist, ref, ss, ref_f=ref_f))
     except Exception:
         a, b = "", ""
     mejor = None
     for pd, pr in (("", ""), (a + "setpts=N/FRAME_RATE/TB,", b + "setpts=N/FRAME_RATE/TB,")):
         r = run([ffmpeg_bin(), "-hide_banner"] + corte + ["-i", dist] + corte + ["-i", ref, "-lavfi",
-                 f"[0:v]{pd}scale={ancho}:{alto}:flags=bicubic,format=yuv420p[d];[1:v]{pr}format=yuv420p[r];"
+                 f"[0:v]{pd}scale={ancho}:{alto}:flags=bicubic,format=yuv420p[d];[1:v]{pr}{ref_f}format=yuv420p[r];"
                  f"[d][r]libvmaf=n_subsample=3:n_threads={hilos}", "-f", "null", "-"], timeout=3600)
         for linea in r.stderr.splitlines():
             if "VMAF score" in linea:
@@ -704,10 +784,10 @@ def _posiciones(trozos):
     return [0.2, 0.5, 0.8][:trozos] if trozos <= 3 else [i / (trozos + 1) for i in range(1, trozos + 1)]
 
 
-def vmaf(src, out, dur, ancho, alto, trozos=3, seg=20, hilos=4):
+def vmaf(src, out, dur, ancho, alto, trozos=3, seg=20, hilos=4, ref_f=""):
     """VMAF en varios trozos repartidos (20/50/80 %), 1 de cada 3 fotogramas; la nota es la del PEOR trozo.
     (El mínimo por fotograma no sirve: los fundidos a negro dan 0.)"""
-    notas = [n for n in (vmaf_par(out, src, ancho, alto, max(0.0, dur * pos), seg, hilos) for pos in _posiciones(trozos))
+    notas = [n for n in (vmaf_par(out, src, ancho, alto, max(0.0, dur * pos), seg, hilos, ref_f) for pos in _posiciones(trozos))
              if n is not None]
     return min(notas) if notas else None
 
@@ -734,6 +814,7 @@ def prueba(src, p, size, codec, engine, perfil, carpeta, medir=True, prefijo=Non
     vs = next((s for s in p["streams"] if s.get("codec_type") == "video"), {})
     inf["trc"] = vs.get("color_transfer")
     vf, va = video_args(codec, engine, perfil, inf)
+    ref_f, rw, rh = ajuste_referencia(perfil, inf)
     os.makedirs(carpeta, exist_ok=True)
     pre = prefijo or []
     ref_t = enc_t = 0
@@ -752,13 +833,23 @@ def prueba(src, p, size, codec, engine, perfil, carpeta, medir=True, prefijo=Non
             ref_t += os.path.getsize(ref)
             enc_t += os.path.getsize(enc)
             if medir:
-                q = vmaf_par(enc, ref, inf.get("width") or 1920, inf.get("height") or 1080)
+                q = vmaf_par(enc, ref, rw, rh, ref_f=ref_f)
                 if q is not None:
                     notas.append(q)
     finally:
         shutil.rmtree(carpeta, ignore_errors=True)
     vid = max(size - bytes_audio(p, dur), size * 0.5)
     return (size - vid + vid * enc_t / max(ref_t, 1)) / size, (min(notas) if notas else None)
+
+
+def sin_hdr(nombre):
+    """Pasado a SDR: fuera las marcas HDR10/HDR10+/DV/HLG del nombre (y los corchetes que queden vacíos)."""
+    base, ext = os.path.splitext(nombre)
+    base = re.sub(r"(?i)(?<![a-z0-9])(hdr10\+?|hdr10plus|hdr|dv|dovi|dolby[ .]?vision|hlg)(?![a-z0-9+])", "", base)
+    base = re.sub(r"\[[\s.\-_]*\]", "", base)
+    base = re.sub(r"(?<=\[)\s+|\s+(?=\])", "", base)
+    base = re.sub(r"-(?=\.|$)", "", re.sub(r" {2,}", " ", base)).strip()
+    return base + ext
 
 
 def nombre_nuevo(nombre, codec, contenedor="mkv", etiqueta=False):

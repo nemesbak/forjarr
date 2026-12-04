@@ -534,8 +534,8 @@ class Trabajo:
             traceback.print_exc()
             self.resultado(estado="fallo", motivo=f"{self.motor}: {e}"[:500])
         finally:
-            for f in (getattr(self, "tmp_src", None), getattr(self, "tmp_out", None), getattr(self, "prog", None),
-                      getattr(self, "tmp_lista", None)):
+            for f in [getattr(self, "tmp_src", None), getattr(self, "tmp_out", None), getattr(self, "prog", None),
+                      getattr(self, "tmp_lista", None)] + (getattr(self, "tmp_portadas", None) or []):
                 if f and os.path.exists(f):
                     try:
                         os.remove(f)
@@ -659,6 +659,13 @@ class Trabajo:
         p = encoders.probe(src)
         fi = encoders.resumen(p, d["size"])
         trozo, unir = d.get("trozo"), d.get("unir")
+        if encoders.paso_activo(prf, "recortar") and "_recorte" not in prf and not trozo and not unir:
+            self.fase = "bandas"           # una vez por archivo: los trozos reciben el mismo recorte con el perfil
+            prf["_recorte"] = encoders.detectar_bandas(src, fi["dur"], fi.get("width"), fi.get("height"))
+            log(f"[{self.fid}] bandas negras: {prf['_recorte'] or 'no hay'}")
+        if (prf.get("contenedor") or "mkv") == "mkv" and not trozo:
+            p["_portadas"] = encoders.sacar_portadas(src, p, encoders.tmpdir())
+            self.tmp_portadas = [x["ruta"] for x in p["_portadas"]]
         lista = None
         if unir:                # los trozos convertidos por el equipo se juntan con el audio y subtítulos del original
             lista = os.path.join(encoders.tmpdir(), f"unir-{self.fid}.txt")
@@ -755,8 +762,8 @@ class Trabajo:
         q = None
         if prf.get("vmaf", True) and self.n.caps.get("vmaf"):
             self.fase = "VMAF"
-            q = encoders.vmaf(src, out, fi["dur"], fi.get("width") or 1920, fi.get("height") or 1080,
-                              trozos=int(prf.get("vmaf_trozos") or 3), hilos=4)
+            ref_f, rw, rh = encoders.ajuste_referencia(prf, fi)
+            q = encoders.vmaf(src, out, fi["dur"], rw, rh, trozos=int(prf.get("vmaf_trozos") or 3), hilos=4, ref_f=ref_f)
         v = veredicto.final(prf, motor, d["size"], nuevo, q, seg)
         if v:
             os.remove(out)

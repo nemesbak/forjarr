@@ -1,6 +1,7 @@
 """Pasos de vídeo: filtros que se añaden a la cadena de ffmpeg."""
+from .. import encoders as E
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 RUIDO = {"suave": "hqdn3d=1.5:1.5:4:4", "medio": "hqdn3d=3:2.5:6:5", "fuerte": "hqdn3d=5:4:8:7"}
 
 
@@ -17,12 +18,22 @@ def _fps(x, ctx):
     return [f"fps=fps='min(source_fps,{n:g})'"] if n > 0 else []
 
 
+def _recortar(x, ctx):
+    return [ctx["perfil"].get("_recorte") or ""]   # medido por el nodo antes de convertir (E.detectar_bandas)
+
+
+def _sdr(x, ctx):
+    return [E.tonemap(x.get("metodo"))] if (ctx.get("info") or {}).get("hdr") else []
+
+
 def _filtro(x, ctx):
     v = (x.get("valor") or "").strip()
     return [v] if v else []
 
 
 PASOS = [
+    {"id": "recortar", "grupo": "video", "opciones": [], "video": _recortar},
+    {"id": "sdr", "grupo": "video", "opciones": [["metodo", "sel", list(E.TONOS)]], "video": _sdr},
     {"id": "desentrelazar", "grupo": "video", "opciones": [], "video": _desentrelazar},
     {"id": "ruido", "grupo": "video", "opciones": [["nivel", "sel", ["suave", "medio", "fuerte"]]], "video": _ruido},
     {"id": "fps_max", "grupo": "video", "opciones": [["fps", "num", 30]], "video": _fps},

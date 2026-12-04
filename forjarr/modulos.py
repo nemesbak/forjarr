@@ -71,6 +71,8 @@ def probar(ruta, mid):
         ctx = {"perfil": {"extras": [x]}, "todos": [s for s in p["streams"][1:]], "audios": p["streams"][1:], "salen": [], "subs": []}
         try:
             for k, fn in etapas.items():
+                if k == "archivo":         # lee y escribe archivos de verdad: aquí solo se comprueba que existe
+                    continue
                 r = (fn(x, ctx) if k in ("video", "anadir", "final") else fn(list(ctx["audios"]), x, ctx) if k in ("pistas", "subs")
                      else fn(x, ctx["audios"][0], ctx))
                 if k in ("video", "final") and not all(isinstance(y, str) for y in r):

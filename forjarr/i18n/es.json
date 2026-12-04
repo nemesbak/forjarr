@@ -710,5 +710,16 @@
  "motivo.ya_como_pide": "ya está como pide el perfil",
  "prb.igual": "vídeo copiado tal cual (la prueba tardó {s} s)",
  "prf.no_aplica": "no hace falta",
- "prf.un_paso": "1 paso"
+ "prf.un_paso": "1 paso",
+ "paso.recortar": "Quitar bandas negras",
+ "paso.recortar_ayuda": "Mide las bandas negras de la película (en varias partes) y las recorta: se ve igual y pesa algo menos.",
+ "paso.sdr": "Pasar HDR a SDR",
+ "paso.sdr_ayuda": "Convierte el HDR (y el Dolby Vision con capa HDR10) a SDR para teles y aparatos sin HDR. Los archivos sin HDR no cambian.",
+ "paso.o_metodo": "Tono",
+ "paso.v_hable": "Natural (Hable)",
+ "paso.v_mobius": "Fiel a los colores (Mobius)",
+ "paso.v_reinhard": "Suave (Reinhard)",
+ "paso.subs_extraer": "Subtítulos a .srt aparte",
+ "paso.subs_extraer_ayuda": "Guarda cada subtítulo de texto como .srt junto al vídeo («Nombre.spa.srt»). Jellyfin y Emby los cogen solos.",
+ "paso.o_quitar": "Y quitarlos del vídeo"
 }

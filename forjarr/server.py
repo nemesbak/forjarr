@@ -139,13 +139,15 @@ def decidir(bib, ruta, inf, prf, p=None):
                 return "ignorado", t("motivo.ya_como_pide", L())
         except Exception as e:
             return "error", str(e)[:300]
-    elif inf["codec"] in MODERNOS.get(prf["codec"], {prf["codec"]}) and not gordo(inf, prf):
+    elif inf["codec"] in MODERNOS.get(prf["codec"], {prf["codec"]}) and not gordo(inf, prf)             and not (inf.get("hdr") and encoders.paso_activo(prf, "sdr")):     # pasar a SDR también es trabajo
         return "ignorado", t("motivo.ya_esta", L(), codec=inf["codec"].upper())
     for pid in json.loads(bib["filtros"] or "[]"):
         mods = plugins.cargar()
         m = mods.get(pid)
         if not m or "filtro" not in m.PLUGIN["ganchos"]:
             continue
+        if pid == "filtro_hdr" and inf.get("hdr") and encoders.paso_activo(prf, "sdr"):
+            continue                   # se pasa a SDR desde la capa HDR10: el Dolby Vision ya no importa
         if prf.get("codec") == "copiar" and m.PLUGIN.get("solo_recodificar"):
             continue                   # Dolby Vision, bitrate…: solo importan si se recodifica el vídeo
         _, opts = plugin_cfg(pid, mods)
@@ -627,6 +629,8 @@ def cambiar(fid, parte, n, d):
     else:
         nuevo = os.path.join(os.path.dirname(viejo), encoders.nombre_nuevo(os.path.basename(viejo), prf["codec"],
                                                                              prf.get("contenedor") or "mkv", prf.get("etiqueta")))
+    if json.loads(f["info"] or "{}").get("hdr") and encoders.paso_activo(prf, "sdr"):
+        nuevo = os.path.join(os.path.dirname(nuevo), encoders.sin_hdr(os.path.basename(nuevo)))
     ctx = {"viejo": viejo, "nuevo": nuevo, "info": json.loads(f["info"] or "{}"), "biblioteca": f["bib"], "datos": {}}
     try:
         if nuevo != viejo and os.path.exists(nuevo):
@@ -651,6 +655,12 @@ def cambiar(fid, parte, n, d):
         cola.marcar(fid, "pendiente" if "ya no está" not in str(e) else "error", motivo=f"cambiar: {e}"[:300], nodo=None)
         evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=e), n["nombre"])
         return
+    from . import pasos
+    for x, fn in pasos.activos(prf, "archivo"):        # p. ej. subtítulos a .srt aparte, sacados del original
+        try:
+            fn(x, {"viejo": viejo, "nuevo": nuevo, "perfil": prf})
+        except Exception as e:
+            log(f"{x.get('id')} en {os.path.basename(viejo)}: {e}")
     papelera = ajuste("papelera") if ajuste("original") == "papelera" else ""
     if papelera:
         destino = os.path.join(papelera, time.strftime("%Y%m%d"), os.path.relpath(viejo, "/").lstrip("./"))

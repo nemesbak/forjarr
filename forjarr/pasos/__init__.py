@@ -13,6 +13,8 @@ Etapas, en este orden y, dentro de cada una, en el orden de los pasos del perfil
     regla(x, s, ctx)       -> regla de conversión para la pista s, o None (gana la primera que responde)
     anadir(x, ctx)         -> [{"de": pista, "regla": {...}, "titulo": "..."}] pistas nuevas
     final(x, ctx)          -> [opciones de ffmpeg] al final del comando
+    archivo(x, ctx)        -> en el servidor, antes de sustituir el original: archivos aparte (p. ej. .srt).
+                              ctx: {"viejo", "nuevo", "perfil"}. Si falla, se apunta y la conversión sigue.
 ctx: {"perfil", "subs" (los que quedan), "todos" (pistas de audio del original), "audios" (las que quedan), "salen" [(formato, idioma, canales)]}
 
 Los textos van en i18n (paso.<id>, paso.<id>_ayuda, paso.o_<opción>, paso.v_<valor>).
@@ -24,7 +26,7 @@ from . import audio, otros, subtitulos, video
 
 API = 1                     # versión de esta interfaz: un módulo que pida más no se carga
 SERIE = (audio, subtitulos, video, otros)
-ETAPAS = ("video", "pistas", "subs", "regla", "anadir", "final")
+ETAPAS = ("video", "pistas", "subs", "regla", "anadir", "final", "archivo")
 _cache = {}
 
 

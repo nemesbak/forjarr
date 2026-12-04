@@ -710,5 +710,16 @@
  "motivo.ya_como_pide": "already as the profile asks",
  "prb.igual": "video copied as is (the test took {s} s)",
  "prf.no_aplica": "not needed",
- "prf.un_paso": "1 step"
+ "prf.un_paso": "1 step",
+ "paso.recortar": "Remove black bars",
+ "paso.recortar_ayuda": "Measures the black bars (across several points of the film) and crops them: looks the same and weighs a bit less.",
+ "paso.sdr": "Convert HDR to SDR",
+ "paso.sdr_ayuda": "Tone-maps HDR (and Dolby Vision with an HDR10 layer) to SDR for TVs and devices without HDR. Files without HDR stay the same.",
+ "paso.o_metodo": "Tone",
+ "paso.v_hable": "Natural (Hable)",
+ "paso.v_mobius": "Colour-faithful (Mobius)",
+ "paso.v_reinhard": "Soft (Reinhard)",
+ "paso.subs_extraer": "Subtitles to separate .srt",
+ "paso.subs_extraer_ayuda": "Saves every text subtitle as an .srt next to the video («Name.spa.srt»). Jellyfin and Emby pick them up.",
+ "paso.o_quitar": "And remove them from the video"
 }

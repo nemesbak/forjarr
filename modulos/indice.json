@@ -15,16 +15,16 @@
  },
  {
   "id": "subtitulos",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 1,
-  "sha256": "fd6f9b0f3f20e5c27230ce68b56eb300b78a1b1d2671038b6994a515478a2cdd",
+  "sha256": "460d06a604c863fb3c42a591833f1d62e291b70eef6cbe396c90773f2208d3ce",
   "url": "https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/pasos/subtitulos.py"
  },
  {
   "id": "video",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 1,
-  "sha256": "5bbae3a75ddebddad2523913c728df6b999569e074aa48ac6a6ff31305aafb3f",
+  "sha256": "3b2dbc390f46499c416a49d0b01010cff15a2647275858bbd111dc8082fb0497",
   "url": "https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/pasos/video.py"
  }
 ]

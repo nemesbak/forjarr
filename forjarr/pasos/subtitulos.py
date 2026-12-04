@@ -1,7 +1,8 @@
 """Pasos de subtítulos: quitar por formato, idioma primero y principal (con preferencia por los forzados)."""
 from .. import encoders as E
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
+TEXTO = {"subrip", "ass", "ssa", "webvtt", "mov_text", "text"}
 # nombre corto -> códecs de ffprobe
 FORMATOS = {"srt": {"subrip"}, "ass": {"ass", "ssa"}, "pgs": {"hdmv_pgs_subtitle"}, "vobsub": {"dvd_subtitle"},
             "vtt": {"webvtt"}, "mov_text": {"mov_text"}}
@@ -45,10 +46,37 @@ def _ninguno_principal(x, ctx):
     return [y for i in range(len(ctx.get("subs") or [])) for y in (f"-disposition:s:{i}", "0")]
 
 
+def _sin_texto(subs, x, ctx):
+    return [s for s in subs if s.get("codec_name") not in TEXTO] if x.get("quitar") else subs
+
+
+def _extraer(x, ctx):
+    """Etapa «archivo» (en el servidor, antes de sustituir el original): cada subtítulo de texto del original pasa a un
+    .srt junto al archivo nuevo, «Nombre.spa.srt», «Nombre.spa.forced.srt»… Nunca pisa uno que ya exista."""
+    import os
+    viejo, base = ctx["viejo"], os.path.splitext(ctx["nuevo"])[0]
+    hechos = []
+    for s in E.probe(viejo).get("streams", []):
+        if s.get("codec_type") != "subtitle" or s.get("codec_name") not in TEXTO:
+            continue
+        nombre = base + "." + (E._lang(s) or "und") + (".forced" if forzado(s) else "")
+        ruta, k = nombre + ".srt", 2
+        while os.path.exists(ruta) or ruta in hechos:
+            ruta, k = f"{nombre}.{k}.srt", k + 1
+        r = E.run([E.ffmpeg_bin(), "-v", "error", "-nostdin", "-y", "-i", viejo, "-map", f"0:{s['index']}", "-c:s", "srt",
+                   "-f", "srt", ruta], timeout=600)
+        if r.returncode == 0 and os.path.isfile(ruta) and os.path.getsize(ruta) > 0:
+            hechos.append(ruta)
+        elif os.path.exists(ruta):
+            os.remove(ruta)
+    return hechos
+
+
 PASOS = [
     {"id": "subs_ordenar", "grupo": "subs", "opciones": [["idioma", "idi", "es"], ["forzados", "bool", True]], "subs": _ordenar, "final": _ordenar_final},
     {"id": "subs_quitar", "grupo": "subs", "opciones": [["formatos", "sfmt", []]], "subs": _quitar},
     {"id": "subs_sin_forzados", "grupo": "subs", "opciones": [], "subs": _sin_forzados},
+    {"id": "subs_extraer", "grupo": "subs", "opciones": [["quitar", "bool", False]], "subs": _sin_texto, "archivo": _extraer},
     {"id": "subs_ninguno", "grupo": "subs", "opciones": [], "final": _ninguno_principal},
 ]
 
