@@ -1,0 +1,120 @@
+"""Paso «Conservar HDR10+»: sacar los SEI T.35 de un HEVC y meterlos como OBU de metadatos en un AV1 (sin ffmpeg)."""
+import io
+import unittest
+
+from forjarr.pasos import hdr10plus as h
+
+HP = b"\xb5\x00\x3c\x00\x01\x04\x00\x00\x03\x07"     # payload HDR10+ de juguete (con un 00 00 03 que no es EPB en crudo)
+
+
+def _con_epb(b):
+    out, ceros = bytearray(), 0
+    for x in b:
+        if ceros >= 2 and x <= 3:
+            out.append(3)
+            ceros = 0
+        out.append(x)
+        ceros = ceros + 1 if x == 0 else 0
+    return bytes(out)
+
+
+def sei_hdr10p(payload):
+    """NAL SEI prefijo (sin start code) con un user_data_registered_itu_t_t35 (tipo 4)."""
+    cuerpo = bytes([4, len(payload)]) + payload + b"\x80"
+    return b"\x4e\x01" + _con_epb(cuerpo)
+
+
+def unidad(payload=None, capa=0):
+    """Unidad de acceso HEVC: AUD + [SEI] + un NAL de vídeo (tipo 1) de la capa dada, con relleno para pasar de 64 B."""
+    au = h.AUD + b"\x10"
+    if payload:
+        au += b"\x00\x00\x01" + sei_hdr10p(payload)
+    h0, h1 = (1 << 1) | (capa >> 5), ((capa & 0x1F) << 3) | 1
+    return au + b"\x00\x00\x01" + bytes([h0, h1]) + b"\xaa" * 80
+
+
+def obu(tipo, cuerpo=b""):
+    return bytes([tipo << 3 | 1 << 1]) + h.leb128(len(cuerpo)) + cuerpo
+
+
+def leer_obus(b):
+    i, out = 0, []
+    while i < len(b):
+        t = (b[i] >> 3) & 0xF
+        tam, c = h.leer_leb128(b, i + 1)
+        out.append((t, b[c:c + tam]))
+        i = c + tam
+    return out
+
+
+class SacarDeHEVC(unittest.TestCase):
+    def test_sei_con_prevencion_de_emulacion(self):
+        nal = sei_hdr10p(HP)
+        self.assertIn(b"\x00\x00\x03\x03", nal)            # el 00 00 03 del payload lleva EPB delante
+        self.assertEqual(h.hdr10p_de_sei(nal), [HP])
+
+    def test_otro_proveedor_no_cuenta(self):
+        dolby = b"\xb5\x00\x3b\x00\x00\x08\x00\x37\xcd"
+        self.assertEqual(h.hdr10p_de_sei(sei_hdr10p(dolby)), [])
+
+    def test_unidades_y_orden_de_presentacion(self):
+        flujo = io.BytesIO(unidad(HP + b"\x01") + unidad(HP + b"\x02") + unidad(None))
+        dec = h.payloads_de_unidades(h.unidades(flujo, trozo=50))
+        self.assertEqual(dec, [HP + b"\x01", HP + b"\x02", None])
+        self.assertEqual(h.orden_presentacion(dec, [0, 2, 1]), [HP + b"\x01", None, HP + b"\x02"])
+        with self.assertRaises(RuntimeError):
+            h.orden_presentacion(dec, [0, 1])
+
+    def test_capa_de_mejora_dolby_vision_p7(self):
+        """La unidad de la capa de mejora trae el HDR10+ del fotograma base siguiente."""
+        flujo = io.BytesIO(unidad(HP + b"\x09", capa=1) + unidad(None) + unidad(None))
+        self.assertEqual(h.payloads_de_unidades(h.unidades(flujo)), [HP + b"\x09", None])
+
+
+class MeterEnAV1(unittest.TestCase):
+    def flujo(self, n, viejo_t35=False):
+        b = b""
+        for k in range(n):
+            b += obu(2)                                    # delimitador temporal
+            if k == 0:
+                b += obu(1, b"\x00\x00")                   # cabecera de secuencia
+            if viejo_t35:
+                b += obu(5, h.leb128(4) + b"\xb5\x00\x3b" + b"\x80")   # RPU de Dolby suelto
+            b += obu(6, bytes([k]) * 20)                   # fotograma
+        return b
+
+    def test_mete_uno_por_fotograma_y_quita_los_viejos(self):
+        obus = [h.obu_t35(HP + bytes([k])) if k != 1 else None for k in range(3)]
+        sal = io.BytesIO()
+        tus, metidos, quitados = h.inyectar(io.BytesIO(self.flujo(3, viejo_t35=True)), sal, obus, trozo=7)
+        self.assertEqual((tus, metidos, quitados), (3, 2, 3))
+        tipos = [(t, c) for t, c in leer_obus(sal.getvalue())]
+        self.assertEqual([t for t, _ in tipos], [2, 1, 5, 6, 2, 6, 2, 5, 6])
+        meta = [c for t, c in tipos if t == 5]
+        self.assertEqual(meta[0], h.leb128(4) + HP + b"\x00" + b"\x80")
+        self.assertEqual(meta[1], h.leb128(4) + HP + b"\x02" + b"\x80")
+
+    def test_flujo_cortado_falla(self):
+        with self.assertRaises(ValueError):
+            h.inyectar(io.BytesIO(self.flujo(2)[:-3]), io.BytesIO(), [])
+
+    def test_leb128_ida_y_vuelta(self):
+        for n in (0, 1, 127, 128, 300, 1 << 20):
+            self.assertEqual(h.leer_leb128(h.leb128(n), 0), (n, len(h.leb128(n))))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class NombreSinDV(unittest.TestCase):
+    def test_quita_dv_y_deja_hdr10plus(self):
+        from forjarr.encoders import nombre_nuevo, sin_dv
+        casos = {
+            "Bugonia (2025) [MA WEB-DL 2160p HEVC DV-HDR10+ ES Subs][HDO].mkv": "Bugonia (2025) [MA WEB-DL 2160p AV1 HDR10+ ES Subs][HDO].mkv",
+            "Peli.2026.2160p.WEB-DL.DV.HDR10+.x265-GRP.mkv": "Peli.2026.2160p.WEB-DL.HDR10+.AV1-GRP.mkv",
+            "En.busca.(2026).WEB-DL.2160p.x265.Dolby.Vision.HDR-EAC3.mkv": "En.busca.(2026).WEB-DL.2160p.AV1.HDR-EAC3.mkv",
+            "Dvorak (2020) x265.mkv": "Dvorak (2020) AV1.mkv",
+        }
+        for n, esperado in casos.items():
+            self.assertEqual(sin_dv(nombre_nuevo(n, "av1")), esperado)

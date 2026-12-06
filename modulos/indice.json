@@ -7,6 +7,13 @@
   "url": "https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/pasos/audio.py"
  },
  {
+  "id": "hdr10plus",
+  "version": "1.0.0",
+  "api": 1,
+  "sha256": "2fd6f91884156461af6a78d89d993eabc55ef45229058bc4cf5ba368d5f3acdc",
+  "url": "https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/pasos/hdr10plus.py"
+ },
+ {
   "id": "otros",
   "version": "1.0.0",
   "api": 1,

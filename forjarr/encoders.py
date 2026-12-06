@@ -356,6 +356,8 @@ def video_args(codec, engine, perfil, src_info):
             a = ["-c:v", enc, "-preset", preset, "-crf", str(q), "-x265-params", "log-level=error"]
         elif codec == "av1":
             a = ["-c:v", enc, "-preset", str(preset), "-crf", str(q), "-svtav1-params", "tune=0"]
+            if src_info.get("dv"):         # ffmpeg escribiría Dolby Vision 10.x por su cuenta: AV1 limpio con HDR10(+)
+                a += ["-dolbyvision", "0"]
         else:
             a = ["-c:v", enc, "-preset", preset, "-crf", str(q)]
         filtros.append("format=yuv420p10le" if bits10 else "format=yuv420p")
@@ -849,6 +851,16 @@ def sin_hdr(nombre):
     base = re.sub(r"\[[\s.\-_]*\]", "", base)
     base = re.sub(r"(?<=\[)\s+|\s+(?=\])", "", base)
     base = re.sub(r"-(?=\.|$)", "", re.sub(r" {2,}", " ", base)).strip()
+    return base + ext
+
+
+def sin_dv(nombre):
+    """Sin Dolby Vision: fuera DV/DoVi/Dolby Vision del nombre, sin tocar HDR10/HDR10+ («DV-HDR10+» -> «HDR10+»)."""
+    base, ext = os.path.splitext(nombre)
+    base = re.sub(r"(?i)(?<![a-z0-9])(dv|dovi|dolby[ .]?vision)(?![a-z0-9+])[ .\-_]*(?=hdr)", "", base)
+    base = re.sub(r"(?i)[ .\-_]*(?<![a-z0-9])(dv|dovi|dolby[ .]?vision)(?![a-z0-9+])", "", base)
+    base = re.sub(r"\[[\s.\-_]*\]", "", base)
+    base = re.sub(r" {2,}", " ", base).strip()
     return base + ext
 
 

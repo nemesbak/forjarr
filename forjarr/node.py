@@ -736,6 +736,16 @@ class Trabajo:
                 return self.resultado(**v)
             raise RuntimeError(f"ffmpeg: {err}")
         seg = int(time.time() - t_ini)
+        if not trozo:           # pasos sobre el archivo ya convertido (HDR10+…); si fallan, el original se queda
+            from . import pasos
+            for x, fn in pasos.activos(prf, "tras"):
+                self.fase = "retocando"
+                try:
+                    fn(x, {"perfil": prf, "src": src, "out": out, "log": lambda m: log(f"[{self.fid}] {m}")})
+                except Exception:
+                    if os.path.exists(out):
+                        os.remove(out)
+                    raise
         # ── comprobaciones
         self.fase = "comprobando"
         self.pct = 100

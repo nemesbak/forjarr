@@ -721,5 +721,7 @@
  "paso.v_reinhard": "Soft (Reinhard)",
  "paso.subs_extraer": "Subtitles to separate .srt",
  "paso.subs_extraer_ayuda": "Saves every text subtitle as an .srt next to the video («Name.spa.srt»). Jellyfin and Emby pick them up.",
- "paso.o_quitar": "And remove them from the video"
+ "paso.o_quitar": "And remove them from the video",
+ "paso.hdr10plus": "Keep HDR10+",
+ "paso.hdr10plus_ayuda": "When done, copies the original's HDR10+ metadata into the new (AV1) video, frame by frame and without re-encoding. If they don't match, the original stays."
 }

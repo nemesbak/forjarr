@@ -721,5 +721,7 @@
  "paso.v_reinhard": "Suave (Reinhard)",
  "paso.subs_extraer": "Subtítulos a .srt aparte",
  "paso.subs_extraer_ayuda": "Guarda cada subtítulo de texto como .srt junto al vídeo («Nombre.spa.srt»). Jellyfin y Emby los cogen solos.",
- "paso.o_quitar": "Y quitarlos del vídeo"
+ "paso.o_quitar": "Y quitarlos del vídeo",
+ "paso.hdr10plus": "Conservar HDR10+",
+ "paso.hdr10plus_ayuda": "Al terminar, copia los metadatos HDR10+ del original al vídeo nuevo (AV1), fotograma a fotograma y sin volver a convertir. Si no cuadran, el original se queda."
 }

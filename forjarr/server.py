@@ -631,6 +631,8 @@ def cambiar(fid, parte, n, d):
                                                                              prf.get("contenedor") or "mkv", prf.get("etiqueta")))
     if json.loads(f["info"] or "{}").get("hdr") and encoders.paso_activo(prf, "sdr"):
         nuevo = os.path.join(os.path.dirname(nuevo), encoders.sin_hdr(os.path.basename(nuevo)))
+    elif json.loads(f["info"] or "{}").get("dv") and prf["codec"] == "av1" and not prf.get("conservar_nombre"):
+        nuevo = os.path.join(os.path.dirname(nuevo), encoders.sin_dv(os.path.basename(nuevo)))   # el AV1 sale sin Dolby Vision
     ctx = {"viejo": viejo, "nuevo": nuevo, "info": json.loads(f["info"] or "{}"), "biblioteca": f["bib"], "datos": {}}
     try:
         if nuevo != viejo and os.path.exists(nuevo):
