@@ -471,7 +471,8 @@ def coger(n, libres):
                 break
             return {"fid": f["id"], "ruta": f["ruta"], "size": f["size"], "dur": f["dur"], "motor": motor, "codec": prf["codec"],
                     "perfil": prf, "parte": cola.Trabajo(f["id"]).salida(f["ruta"]),
-                    "equipo": not copia and vale_equipo(n, f, aj, prf["codec"], motor)}
+                    "equipo": not copia and not encoders.paso_activo(prf, "hdr10plus")   # los trozos no pasan por «tras»
+                    and vale_equipo(n, f, aj, prf["codec"], motor)}
     return None
 
 
