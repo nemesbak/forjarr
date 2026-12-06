@@ -355,7 +355,8 @@ def video_args(codec, engine, perfil, src_info):
         if codec == "hevc":
             a = ["-c:v", enc, "-preset", preset, "-crf", str(q), "-x265-params", "log-level=error"]
         elif codec == "av1":
-            a = ["-c:v", enc, "-preset", str(preset), "-crf", str(q), "-svtav1-params", "tune=0"]
+            a = ["-c:v", enc, "-preset", str(preset), "-crf", str(q), "-svtav1-params",
+                 "tune=0:enable-qm=1:qm-min=0" if src_info.get("hdr") else "tune=0"]   # HDR: matrices de cuantización (menos bandas)
             if src_info.get("dv"):         # ffmpeg escribiría Dolby Vision 10.x por su cuenta: AV1 limpio con HDR10(+)
                 a += ["-dolbyvision", "0"]
         else:
