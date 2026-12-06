@@ -27,6 +27,11 @@ def _o_cpu(prf, motor, motivo_cpu, saltado):
     return {"estado": "solo_cpu", "motivo": f"{motor}: {motivo_cpu}"} if a_cpu(prf, motor) else dict(estado="saltado", **saltado)
 
 
+def subir_calidad(vmaf, m):
+    """La prueba no llega al mínimo: se prueba con más calidad (CRF/QP más bajo) antes de dar el archivo por perdido."""
+    return vmaf is not None and bool(m) and vmaf < m
+
+
 def tras_prueba(prf, motor, ratio, vmaf):
     """Tras la prueba con muestras: ratio estimado (nuevo/original) y VMAF estimado, cualquiera puede ser None."""
     m = minimo(prf, motor)

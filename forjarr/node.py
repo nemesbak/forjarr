@@ -704,6 +704,23 @@ class Trabajo:
                         break
                     prf, est, qm = p2, e2, q2
                     log(f"[{self.fid}] calidad a medida: +{paso} → ~{est:.0%} del original, VMAF {qm:.1f}")
+            # y al revés: si no llega al mínimo, más calidad (de 3 en 3, hasta 9) mientras siga compensando en tamaño
+            if prf.get("calidad_auto", True) and minimo and veredicto.subir_calidad(qm, minimo):
+                base = dict(encoders.CALIDAD.get(d["codec"], {}), **(prf.get("calidad") or {}))
+                paso = 0
+                while paso > -9 and qm is not None and qm < minimo:
+                    paso -= 3
+                    p2 = dict(prf, calidad={m: max(1, int(v) + paso) for m, v in base.items()})
+                    try:
+                        e2, q2 = encoders.prueba(src, p, d["size"], d["codec"], motor, p2,
+                                                 os.path.join(encoders.tmpdir(), f"prueba-{self.fid}"), medir=True)
+                    except Exception as e:
+                        log(f"[{self.fid}] calidad a medida: {e}")
+                        break
+                    if q2 is None:
+                        break
+                    prf, est, qm = p2, e2, q2
+                    log(f"[{self.fid}] calidad a medida: {paso} → ~{est:.0%} del original, VMAF {qm:.1f}")
             v = veredicto.tras_prueba(prf, motor, est, qm)
             if v:
                 return self.resultado(**v)

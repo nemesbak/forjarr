@@ -32,6 +32,14 @@ class TestPrueba(unittest.TestCase):
         self.assertIsNone(v.tras_prueba(PRF, "nvenc", None, None))
 
 
+class TestSubirCalidad(unittest.TestCase):
+    def test_por_debajo_del_minimo_se_prueba_mas_calidad(self):
+        self.assertTrue(v.subir_calidad(78.9, 84))
+        self.assertFalse(v.subir_calidad(86.0, 84))
+        self.assertFalse(v.subir_calidad(None, 84))
+        self.assertFalse(v.subir_calidad(70.0, 0))
+
+
 class TestRitmo(unittest.TestCase):
     def test_pronto_para_decidir(self):
         self.assertIsNone(v.a_ritmo(PRF, "nvenc", 1000, 500, 10))
