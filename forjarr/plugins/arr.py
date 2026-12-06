@@ -15,6 +15,10 @@ PLUGIN = {
         {"k": "sonarr_key", "tipo": "clave", "def": "", "label": {"es": "API key de Sonarr", "en": "Sonarr API key"}},
         {"k": "radarr_url", "tipo": "texto", "def": "", "label": {"es": "URL de Radarr", "en": "Radarr URL"}},
         {"k": "radarr_key", "tipo": "clave", "def": "", "label": {"es": "API key de Radarr", "en": "Radarr API key"}},
+        {"k": "sonarr2_url", "tipo": "texto", "def": "", "label": {"es": "URL de un 2.º Sonarr (p. ej. 4K)", "en": "Second Sonarr URL (e.g. 4K)"}},
+        {"k": "sonarr2_key", "tipo": "clave", "def": "", "label": {"es": "API key del 2.º Sonarr", "en": "Second Sonarr API key"}},
+        {"k": "radarr2_url", "tipo": "texto", "def": "", "label": {"es": "URL de un 2.º Radarr (p. ej. 4K)", "en": "Second Radarr URL (e.g. 4K)"}},
+        {"k": "radarr2_key", "tipo": "clave", "def": "", "label": {"es": "API key del 2.º Radarr", "en": "Second Radarr API key"}},
         {"k": "mapa", "tipo": "lista", "def": "",
          "label": {"es": "Rutas distintas (ruta en *arr=ruta en Forjarr, separadas por comas)",
                    "en": "Path mappings (*arr path=Forjarr path, comma separated)"}},
@@ -43,19 +47,20 @@ def _a_forjarr(p, opts):
 
 def _apps(opts):
     for app, ruta, cosa in (("sonarr", "series", "episodefile"), ("radarr", "movie", "moviefile")):
-        url, key = (opts.get(f"{app}_url") or "").rstrip("/"), opts.get(f"{app}_key")
-        if url and key:
-            yield app, url, {"X-Api-Key": key}, ruta, cosa
+        for k in (app, app + "2"):                  # el 2.º: la instancia 4K de quien tenga dos
+            url, key = (opts.get(f"{k}_url") or "").rstrip("/"), opts.get(f"{k}_key")
+            if url and key:
+                yield app, url, {"X-Api-Key": key}, ruta, cosa
 
 
 def _dueno(ruta, opts):
     """(app, url, cab, cosa, id del elemento) de la serie/peli que contiene la ruta."""
     mejor = None
     for app, url, cab, coleccion, cosa in _apps(opts):
-        c = _cache.get(app)
+        c = _cache.get(url)
         if not c or time.time() - c[0] > 600:
             c = (time.time(), pedir(f"{url}/api/v3/{coleccion}", cabeceras=cab, timeout=120))
-            _cache[app] = c
+            _cache[url] = c
         for x in c[1] or []:
             p = _a_forjarr((x.get("path") or "").rstrip("/"), opts)
             if p and ruta.startswith(p + "/") and (not mejor or len(p) > mejor[5]):
@@ -87,7 +92,7 @@ def despues_de_cambiar(ctx, opts):
     if app == "sonarr":
         pedir(f"{url}/api/v3/command", "POST", {"name": "RescanSeries", "seriesId": iid}, cab)
     else:
-        pedir(f"{url}/api/v3/command", "POST", {"name": "RescanMovie", "movieIds": [iid]}, cab)
+        pedir(f"{url}/api/v3/command", "POST", {"name": "RescanMovie", "movieId": iid}, cab)
     if not opts.get("heredar", True) or (a.get("flags") is None and not a.get("grupo")):
         return
     for _ in range(30):            # el reescaneo tarda unos segundos

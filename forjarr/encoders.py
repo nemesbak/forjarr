@@ -871,6 +871,8 @@ def nombre_nuevo(nombre, codec, contenedor="mkv", etiqueta=False):
     if codec == "copiar":                      # sin recodificar: el nombre no cambia (solo el contenedor)
         return f"{base}.{contenedor}"
     tok = {"hevc": "h265", "av1": "AV1", "h264": "h264"}[codec]
+    # recodificado ya no es un remux: «UHDRemux», «BluRay Remux»… -> «BluRay» (si no, Radarr lo toma por Remux)
+    base = re.sub(r"(?i)(?<![a-z0-9])(?:UHD[ .\-]?)?(?:Blu-?Ray[ .\-])?(?:BD)?Remux(?![a-z0-9])", "BluRay", base)
     nuevo = re.sub(r"(?i)(?<![a-z0-9])(x\.?264|h\.?264|avc|x\.?265|h\.?265|hevc|xvid|divx|av1|vc-?1|mpeg-?2)(?![a-z0-9])",
                    tok, base, count=1)
     if nuevo == base and etiqueta:

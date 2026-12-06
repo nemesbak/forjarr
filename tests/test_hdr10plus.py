@@ -103,10 +103,6 @@ class MeterEnAV1(unittest.TestCase):
             self.assertEqual(h.leer_leb128(h.leb128(n), 0), (n, len(h.leb128(n))))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class NombreSinDV(unittest.TestCase):
     def test_quita_dv_y_deja_hdr10plus(self):
         from forjarr.encoders import nombre_nuevo, sin_dv
@@ -118,3 +114,21 @@ class NombreSinDV(unittest.TestCase):
         }
         for n, esperado in casos.items():
             self.assertEqual(sin_dv(nombre_nuevo(n, "av1")), esperado)
+
+
+class RemuxYDosArr(unittest.TestCase):
+    def test_recodificado_no_es_remux(self):
+        from forjarr.encoders import nombre_nuevo
+        self.assertEqual(nombre_nuevo("12 hombres (1957) 4K UHDRemux HEVC.mkv", "av1"), "12 hombres (1957) 4K BluRay AV1.mkv")
+        self.assertEqual(nombre_nuevo("Valkiria (2008) BDRemux x264.mkv", "hevc"), "Valkiria (2008) BluRay h265.mkv")
+        self.assertEqual(nombre_nuevo("Peli.2020.BluRay.Remux.x264.mkv", "hevc"), "Peli.2020.BluRay.h265.mkv")
+        self.assertEqual(nombre_nuevo("Peli UHDRemux.mkv", "copiar"), "Peli UHDRemux.mkv")
+
+    def test_segundo_radarr(self):
+        from forjarr.plugins import arr
+        apps = list(arr._apps({"radarr_url": "http://a", "radarr_key": "1", "radarr2_url": "http://b/", "radarr2_key": "2"}))
+        self.assertEqual([(a[0], a[1]) for a in apps], [("radarr", "http://a"), ("radarr", "http://b")])
+
+
+if __name__ == "__main__":
+    unittest.main()
