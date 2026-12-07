@@ -135,6 +135,27 @@ class TestEquipo(BaseCola):
         self.assertFalse(os.path.exists(cola.carpeta_trozos(ruta, fid)))
         self.assertEqual(db.db().execute("SELECT COUNT(*) FROM trozos").fetchone()[0], 0)
 
+    def test_carpeta_recreada_tras_limpiar_se_barre(self):
+        # un nodo por SMB vuelve a crear la carpeta vacía justo tras limpiar: antes se quedaba para siempre
+        fid, ruta = self.repartido(2)
+        d = cola.carpeta_trozos(ruta, fid)
+        cola.deshacer_equipo(fid)                          # limpia los trozos y el archivo deja de estar «en equipo»
+        os.makedirs(d)
+        import time
+        cola.barrer_restos(ahora=time.time() + 60)          # aún no: el nodo podría seguir escribiendo
+        self.assertTrue(os.path.exists(d))
+        cola.barrer_restos(ahora=time.time() + 700)
+        self.assertFalse(os.path.exists(d))
+        self.assertEqual(db.db().execute("SELECT COUNT(*) FROM restos").fetchone()[0], 0)
+
+    def test_barrer_no_toca_un_archivo_repartido_otra_vez(self):
+        fid, ruta = self.repartido(2)
+        d = cola.carpeta_trozos(ruta, fid)
+        os.makedirs(d, exist_ok=True)
+        db.db().execute("INSERT OR REPLACE INTO restos(dir, desde) VALUES(?, 0)", (d,))
+        cola.barrer_restos()
+        self.assertTrue(os.path.exists(d))
+
     def test_latido_de_trozo_y_nodo_caido(self):
         fid, _ = self.repartido(2)
         t = cola.asignar_trozo(PC, {"cpu": 1}, self.puede)

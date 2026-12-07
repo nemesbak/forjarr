@@ -285,7 +285,10 @@ def limpiar_equipo(fid):
     f = c.execute("SELECT ruta, ajustes FROM archivos WHERE id=?", (fid,)).fetchone()
     if not f:
         return {}
-    shutil.rmtree(carpeta_trozos(f["ruta"], fid), ignore_errors=True)
+    d = carpeta_trozos(f["ruta"], fid)
+    shutil.rmtree(d, ignore_errors=True)
+    # un nodo que escribe por la red puede volver a crear la carpeta (vacía) justo después: se repasa luego
+    c.execute("INSERT OR REPLACE INTO restos(dir, desde) VALUES(?,?)", (d, time.time()))
     c.execute("DELETE FROM trozos WHERE fid=?", (fid,))
     aj = _aj(f["ajustes"])
     aj.pop("equipo", None)
@@ -295,6 +298,21 @@ def limpiar_equipo(fid):
         for k in [k for k, v in _vivos.items() if v.get("de") == fid]:
             _vivos.pop(k, None)
     return aj
+
+
+def barrer_restos(ahora=None, espera=600, plazo=86400):
+    """Carpetas de trozos que quedaron tras limpiar: a los 10 min se borran si siguen ahí; al día se olvidan.
+    Nunca se borra la de un archivo que vuelva a estar repartido en trozos."""
+    ahora = ahora or time.time()
+    c = db()
+    vivas = {carpeta_trozos(r["ruta"], r["id"]) for r in c.execute(
+        "SELECT id, ruta FROM archivos WHERE estado IN ('equipo', 'troceando')").fetchall()}
+    for r in c.execute("SELECT dir, desde FROM restos").fetchall():
+        if ahora - r["desde"] < espera or r["dir"] in vivas:
+            continue
+        shutil.rmtree(r["dir"], ignore_errors=True)
+        if not os.path.exists(r["dir"]) or ahora - r["desde"] > plazo:
+            c.execute("DELETE FROM restos WHERE dir=?", (r["dir"],))
 
 
 def deshacer_equipo(fid, sin=False):

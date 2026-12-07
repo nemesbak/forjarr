@@ -84,6 +84,7 @@ def preparar():
     CREATE TABLE IF NOT EXISTS plugins(id TEXT PRIMARY KEY, activo INTEGER, opts TEXT);
     CREATE TABLE IF NOT EXISTS trozos(fid INTEGER, n INTEGER, estado TEXT, nodo TEXT, motor TEXT, inicio REAL,
         intentos INTEGER DEFAULT 0, PRIMARY KEY(fid, n));
+    CREATE TABLE IF NOT EXISTS restos(dir TEXT PRIMARY KEY, desde REAL);
     """)
     for col in ("salud TEXT", "salud_msg TEXT", "salud_fecha TEXT",     # comprobación de salud (2026-12)
                 "ajustes TEXT"):                                                # opciones propias de un archivo (sueltos)

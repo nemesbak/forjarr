@@ -728,6 +728,7 @@ def vigilar():
                 poner("resumen_dia", hoy)
                 evento("resumen", "<b>" + t("res.titulo", L()) + "</b>\n" + "\n".join(resumen_txt()))
             c.execute("DELETE FROM eventos WHERE fecha < ?", (time.strftime("%Y-%m-%d", time.localtime(time.time() - 30 * 86400)),))
+            cola.barrer_restos()
         except Exception:
             traceback.print_exc()
         time.sleep(30)
