@@ -103,6 +103,30 @@ class MeterEnAV1(unittest.TestCase):
             self.assertEqual(h.leer_leb128(h.leb128(n), 0), (n, len(h.leb128(n))))
 
 
+class SacarDeAV1(unittest.TestCase):
+    """Antes solo se sabía sacar de HEVC: un 4K AV1 con HDR10+ reconvertido a AV1 lo perdía (Bugonia, 2026-12-07)."""
+    def test_un_payload_por_unidad_temporal(self):
+        b = b""
+        for k in range(3):
+            b += obu(2)
+            if k == 0:
+                b += obu(1, b"\x00\x00")
+                b += obu(5, h.leb128(2) + b"\x01\x02\x03\x80")           # MDCV/CLL: no es HDR10+
+            if k != 1:
+                b += h.obu_t35(HP + bytes([k]))
+            b += obu(5, h.leb128(4) + b"\xb5\x00\x3b\x00\x80")           # Dolby: no cuenta
+            b += obu(6, bytes([k]) * 20)
+        self.assertEqual(h.payloads_de_obus(io.BytesIO(b), trozo=5), [HP + b"\x00", None, HP + b"\x02"])
+
+    def test_ida_y_vuelta_con_inyectar(self):
+        hp = [HP + b"\x07", HP + b"\x08"]
+        b = obu(2) + obu(6, b"\x01" * 9) + obu(2) + obu(6, b"\x02" * 9)
+        sal = io.BytesIO()
+        h.inyectar(io.BytesIO(b), sal, [h.obu_t35(x) for x in hp])
+        sal.seek(0)
+        self.assertEqual(h.payloads_de_obus(sal), hp)
+
+
 class NombreSinDV(unittest.TestCase):
     def test_quita_dv_y_deja_hdr10plus(self):
         from forjarr.encoders import nombre_nuevo, sin_dv

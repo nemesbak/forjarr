@@ -4,6 +4,7 @@ Ningún codificador de ffmpeg los copia al convertir (x265 tampoco: tienen que v
 de GPU, nunca). Así que, después de convertir, se sacan del original y se meten en el nuevo sin volver a codificar:
 
   original HEVC  ->  mensajes SEI T.35 de HDR10+ (uno por fotograma, en orden de decodificación -> se ordenan por pts)
+  original AV1   ->  OBU de metadatos T.35 de HDR10+ (uno por unidad temporal = fotograma mostrado, ya en orden)
   nuevo AV1      ->  flujo OBU; delante de cada fotograma mostrado se mete un OBU de metadatos T.35 con los mismos bytes
   nuevo HEVC     ->  (no soportado aún: el paso no hace nada y lo deja dicho en el registro)
 
@@ -18,7 +19,7 @@ Solo biblioteca estándar.
 import os
 import subprocess
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 AUD = b"\x00\x00\x01\x46\x01"           # delimitador de unidad de acceso HEVC (lo inserta hevc_metadata=aud=insert)
 SEI = b"\x00\x00\x01\x4e\x01"           # NAL SEI prefijo
@@ -209,6 +210,57 @@ def inyectar(entrada, salida, obus, trozo=8 << 20):
             return tu + 1, metidos, quitados
 
 
+def t35_hdr10p(cuerpo):
+    """Payload T.35 HDR10+ (desde el país 0xB5) del cuerpo de un OBU de metadatos, o None si no es HDR10+."""
+    try:
+        tipo, i = leer_leb128(cuerpo, 0)
+    except IndexError:
+        return None
+    p = cuerpo[i:].rstrip(b"\x00")
+    if tipo != 4 or not p.endswith(b"\x80"):
+        return None
+    p = p[:-1]                                             # bit de cierre
+    return p if len(p) > 6 and p[0] == 0xB5 and p[1:5] == CABECERA_HDR10P else None
+
+
+def payloads_de_obus(entrada, trozo=8 << 20):
+    """[payload o None] por unidad temporal (= fotograma mostrado) de un flujo OBU AV1 con tamaños."""
+    res, buf, pos = [], b"", 0
+    while True:
+        leido = entrada.read(trozo)
+        if leido:
+            buf, pos = buf[pos:] + leido, 0
+        while len(buf) - pos >= 2:
+            h = buf[pos]
+            tipo, ext = (h >> 3) & 0xF, (h >> 2) & 1
+            try:
+                tam, cuerpo = leer_leb128(buf, pos + 1 + ext)
+            except IndexError:
+                break
+            if cuerpo + tam > len(buf):
+                break
+            if tipo == 2:
+                res.append(None)
+            elif tipo == 5 and res and res[-1] is None:
+                res[-1] = t35_hdr10p(buf[cuerpo:cuerpo + tam])
+            pos = cuerpo + tam
+        if not leido:
+            if len(buf) - pos:
+                raise ValueError(f"OBU: sobran {len(buf) - pos} bytes al final")
+            return res
+
+
+def extraer_av1(src, ffmpeg):
+    """[payload o None] por fotograma mostrado de la pista de vídeo AV1 de src (una unidad temporal por fotograma)."""
+    ff = subprocess.Popen([ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-i", src, "-map", "0:v:0", "-c", "copy",
+                           "-f", "obu", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        return payloads_de_obus(ff.stdout)
+    finally:
+        ff.stdout.close()
+        ff.wait()
+
+
 def codec_de(ffprobe, f):
     """Códec de la 1.ª pista de vídeo («hevc»). Con csv ffprobe puede dejar comas de más (datos laterales): fuera."""
     r = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name",
@@ -223,11 +275,14 @@ def fps(ffprobe, f):
 
 
 def aplicar(src, out, ffmpeg, ffprobe, log=print):
-    """Mete en out (AV1 ya convertido) el HDR10+ de src (HEVC). Devuelve un texto para el registro; lanza si no cuadra."""
+    """Mete en out (AV1 ya convertido) el HDR10+ de src (HEVC o AV1). Devuelve un texto para el registro; lanza si no cuadra."""
     codec, nuevo = codec_de(ffprobe, src), codec_de(ffprobe, out)
-    if codec != "hevc":
-        return f"HDR10+: el original es {codec or '?'} (solo se sabe sacar de HEVC)"
-    hp = extraer(src, ffmpeg, ffprobe)
+    if codec == "hevc":
+        hp = extraer(src, ffmpeg, ffprobe)
+    elif codec == "av1":
+        hp = extraer_av1(src, ffmpeg)
+    else:
+        return f"HDR10+: el original es {codec or '?'} (solo se sabe sacar de HEVC y AV1)"
     con = sum(1 for x in hp if x)
     if not con:
         return "HDR10+: el original no lo trae"
