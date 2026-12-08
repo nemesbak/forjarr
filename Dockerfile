@@ -9,7 +9,7 @@ COPY --from=ff8 /usr/local /opt/ff8
 # el 8 se compiló para Ubuntu 24.04: lleva consigo las pocas librerías del sistema que cambian en la 26.04
 COPY --from=ff8 /usr/lib/x86_64-linux-gnu/libxml2.so.2* /usr/lib/x86_64-linux-gnu/libicuuc.so.74* /usr/lib/x86_64-linux-gnu/libicudata.so.74* /opt/ff8/lib/
 RUN for b in ffmpeg ffprobe; do printf '#!/bin/sh\nLD_LIBRARY_PATH=/opt/ff8/lib exec /opt/ff8/bin/%s "$@"\n' "$b" > /opt/ff8/$b; chmod +x /opt/ff8/$b; done
-RUN apt-get update && apt-get install -y --no-install-recommends python3 procps && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends python3 procps unar && rm -rf /var/lib/apt/lists/*
 COPY forjarr /app/forjarr
 WORKDIR /app
 ENV FORJARR_CONFIG=/config FORJARR_MODE=server FORJARR_PORT=8108 FORJARR_TMP=/tmp/forjarr \

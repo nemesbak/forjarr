@@ -21,6 +21,8 @@ AJUSTES = {
     "nodo_interno": True,           # el propio servidor también convierte
     "original": "borrar",           # borrar | papelera
     "papelera": "",                 # carpeta para los originales si original = papelera
+    "descomprimir": True,           # .rar completos de las bibliotecas: se abren en su carpeta
+    "rar_borrar": True,             # y luego se borran los volúmenes
     "orden": "grande",              # grande | pequeno | ruta | antiguo
     "max_intentos": 2,
     "resumen_hora": 9,

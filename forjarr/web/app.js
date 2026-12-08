@@ -980,7 +980,9 @@ VISTAS.ajustes = async function () {
     ${seccion(t("aj.sec_cola"), `${campo("seleccion", "orden", a.orden, t("aj.orden"), {valores: [["grande", t("aj.orden_grande")], ["pequeno", t("aj.orden_pequeno")], ["ruta", t("aj.orden_ruta")], ["antiguo", t("aj.orden_antiguo")]]})}
       ${campo("numero", "max_intentos", a.max_intentos, t("aj.max_intentos"))}
       ${campo("seleccion", "original", a.original, t("aj.original"), {valores: [["borrar", t("aj.original_borrar")], ["papelera", t("aj.original_papelera")]]})}
-      ${campo("texto", "papelera", a.papelera, t("aj.papelera"), {ayuda: t("aj.papelera_ayuda"), ph: "/mnt/user/forjarr-papelera"})}`)}
+      ${campo("texto", "papelera", a.papelera, t("aj.papelera"), {ayuda: t("aj.papelera_ayuda"), ph: "/mnt/user/forjarr-papelera"})}
+      ${campo("bool", "descomprimir", a.descomprimir !== false, t("aj.descomprimir"), {ayuda: t("aj.descomprimir_ayuda")})}
+      ${campo("bool", "rar_borrar", a.rar_borrar !== false, t("aj.rar_borrar"))}`)}
     ${seccion(t("aj.sec_nodos"), `${campo("numero", "caduca_nodo", a.caduca_nodo, t("aj.caduca_nodo"), {ayuda: t("aj.caduca_nodo_ayuda")})}
       ${campo("numero", "resumen_hora", a.resumen_hora, t("aj.resumen_hora"), {ayuda: t("aj.resumen_hora_ayuda")})}
       ${campo("texto", "url_publica", a.url_publica || "", t("aj.url_publica"), {ayuda: t("aj.url_publica_ayuda"), ph: "https://forjarr.midominio.com"})}
@@ -994,7 +996,7 @@ VISTAS.ajustes = async function () {
 async function guardarAjustes() {
   const d = {};
   [["nombre"], ["idioma"], ["clave"], ["orden"], ["original"], ["papelera"], ["max_intentos", "numero"], ["resumen_hora", "numero"], ["caduca_nodo", "numero"],
-    ["url_publica"], ["auto_aceptar", "bool"], ["nodo_interno", "bool"], ["en_equipo", "bool"], ["headscale_url"]].forEach(([k, tp]) => d[k] = leer(k, tp));
+    ["url_publica"], ["descomprimir", "bool"], ["rar_borrar", "bool"], ["auto_aceptar", "bool"], ["nodo_interno", "bool"], ["en_equipo", "bool"], ["headscale_url"]].forEach(([k, tp]) => d[k] = leer(k, tp));
   cambiarEstilo("equipos", leer("estilo_equipos"));
   await api("/api/ajustes", d); toast(t("comun.guardado"));
   if (d.idioma !== LANG) cambiarIdioma(d.idioma);

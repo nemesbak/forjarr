@@ -723,5 +723,9 @@
  "paso.subs_extraer_ayuda": "Saves every text subtitle as an .srt next to the video («Name.spa.srt»). Jellyfin and Emby pick them up.",
  "paso.o_quitar": "And remove them from the video",
  "paso.hdr10plus": "Keep HDR10+",
- "paso.hdr10plus_ayuda": "When done, copies the original's HDR10+ metadata into the new (AV1) video, frame by frame and without re-encoding. If they don't match, the original stays."
+ "paso.hdr10plus_ayuda": "When done, copies the original's HDR10+ metadata into the new (AV1) video, frame by frame and without re-encoding. If they don't match, the original stays.",
+ "ev.rar": "{nombre}: extracted ({n} video/s)",
+ "aj.descomprimir": "Extract .rar files",
+ "aj.descomprimir_ayuda": "When a complete .rar (single or «.partN.rar») shows up in a library, the video is extracted in place and converted like the rest.",
+ "aj.rar_borrar": "Delete the .rar files afterwards"
 }

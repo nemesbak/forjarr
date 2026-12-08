@@ -18,7 +18,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import cola, discovery, encoders, modulos, plugins
+from . import cola, discovery, encoders, modulos, plugins, rar
 from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, ffmpeg_bin, gb, huella, log, t
 from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
 
@@ -165,6 +165,24 @@ def reciente(st, ahora_s=None):
     return (ahora_s or time.time()) - st.st_mtime < RECIENTE_S
 
 
+def descomprimir_rar(carpeta, fichs):
+    """Ajuste «descomprimir»: los .rar completos y quietos de la carpeta se abren ahí mismo. Devuelve los vídeos nuevos."""
+    if not ajuste("descomprimir") or not any(f.lower().endswith(".rar") for f in fichs):
+        return []
+    nuevos = []
+    for primero, vols in rar.juegos(fichs).items():
+        try:
+            if any(reciente(os.stat(os.path.join(carpeta, v))) for v in vols):
+                continue                    # aún bajando o copiándose
+        except OSError:
+            continue
+        hechos = rar.descomprimir(carpeta, primero, vols, borrar=bool(ajuste("rar_borrar")), log=log)
+        if hechos:
+            evento("escaneo", t("ev.rar", L(), nombre=primero, n=len(hechos)))
+        nuevos += [os.path.basename(v) for v in hechos]
+    return nuevos
+
+
 def escanear(bid):
     c = db()
     bib = c.execute("SELECT * FROM bibliotecas WHERE id=?", (bid,)).fetchone()
@@ -180,6 +198,7 @@ def escanear(bid):
         nuevos = 0
         for raiz, dirs, fichs in os.walk(bib["ruta"]):
             dirs[:] = [d for d in dirs if not d.startswith(".")]
+            fichs = list(fichs) + descomprimir_rar(raiz, fichs)
             for f in fichs:
                 if os.path.splitext(f)[1].lower() not in VIDEO_EXT or f.startswith(".forjarr-"):
                     continue
