@@ -205,6 +205,29 @@ def salud(f, dur, rapido=True):
     return True, ""
 
 
+def _fps(v):
+    try:
+        a, b = (v.get("avg_frame_rate") or v.get("r_frame_rate") or "0/1").split("/")
+        return round(float(a) / float(b), 3) if float(b) else 0.0
+    except (ValueError, ZeroDivisionError):
+        return 0.0
+
+
+# Niveles HEVC (tier Main): (máx. píxeles por imagen, máx. píxeles por segundo, level_idc = nivel × 30)
+NIVELES_HEVC = ((2228224, 66846720, 123), (2228224, 133693440, 126), (8912896, 267386880, 150),
+                (8912896, 534773760, 153), (8912896, 1069547520, 156), (35651584, 1069547520, 180),
+                (35651584, 2139095040, 183), (35651584, 4278190080, 186))
+
+
+def nivel_hevc(ancho, alto, fps):
+    """El level más bajo que cubre la imagen y su ritmo. Los codificadores por GPU (AMF sobre todo) escriben 5.2 hasta en
+    1080p y muchas teles Android (decodificador hasta 5.1) rechazan el archivo aunque podrían reproducirlo.
+    Sin fps conocidos se supone 60 (se queda corto antes que pasarse)."""
+    ps = (ancho or 1920) * (alto or 1080)
+    sr = ps * (fps if fps and fps > 0 else 60)
+    return next((n for mps, msr, n in NIVELES_HEVC if ps <= mps and sr <= msr), 186)
+
+
 def resumen(p, size=None):
     """Lo que importa de un ffprobe para decidir y para la cola."""
     v = next((s for s in p.get("streams", []) if s.get("codec_type") == "video"
@@ -214,6 +237,7 @@ def resumen(p, size=None):
     sides = json.dumps(v.get("side_data_list") or [])
     return {
         "codec": v.get("codec_name"), "width": v.get("width"), "height": v.get("height"),
+        "fps": _fps(v),
         "pix": v.get("pix_fmt"), "dur": dur, "kbps": int(size * 8 / dur / 1000) if dur else 0,
         "hdr": v.get("color_transfer") in ("smpte2084", "arib-std-b67"),
         "dv": "DOVI" in sides.upper() or "dolby" in sides.lower(),
@@ -362,6 +386,11 @@ def video_args(codec, engine, perfil, src_info):
         else:
             a = ["-c:v", enc, "-preset", preset, "-crf", str(q)]
         filtros.append("format=yuv420p10le" if bits10 else "format=yuv420p")
+    if codec == "hevc" and engine in GPU_ENGINES:
+        w, h = src_info.get("width") or 1920, src_info.get("height") or 1080
+        if alto and h > alto:
+            w, h = round(w * alto / h), alto
+        a += ["-bsf:v", f"hevc_metadata=level={nivel_hevc(w, h, src_info.get('fps'))}"]
     # HDR10: se conservan los datos de color de origen (salvo que el perfil lo pase a SDR)
     if src_info.get("hdr") and paso_activo(perfil, "sdr"):
         a += ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]

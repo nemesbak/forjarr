@@ -1,0 +1,50 @@
+"""Level HEVC: los codificadores por GPU (AMF) escribían 5.2 en 1080p y teles Android con decodificador hasta 5.1 no
+reproducían el archivo. Ahora se escribe el level justo para la resolución y los fps de salida."""
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from forjarr import encoders as e
+
+
+class Nivel(unittest.TestCase):
+    def test_tabla(self):
+        self.assertEqual(e.nivel_hevc(1920, 1080, 23.976), 123)     # 4.1
+        self.assertEqual(e.nivel_hevc(1920, 1080, 50), 126)         # 4.2
+        self.assertEqual(e.nivel_hevc(1920, 1080, 0), 126)          # fps desconocidos: se supone 60
+        self.assertEqual(e.nivel_hevc(3840, 2160, 24), 150)         # 5.0
+        self.assertEqual(e.nivel_hevc(3840, 2160, 60), 153)         # 5.1
+        self.assertEqual(e.nivel_hevc(1280, 720, 25), 123)
+
+    def test_amf_lleva_el_nivel_y_cpu_no(self):
+        info = {"width": 1920, "height": 1080, "fps": 23.976}
+        _, a = e.video_args("hevc", "amf", {}, info)
+        self.assertEqual(a[a.index("-bsf:v") + 1], "hevc_metadata=level=123")
+        _, a = e.video_args("hevc", "cpu", {}, info)            # x265 ya pone el suyo bien
+        self.assertNotIn("-bsf:v", a)
+        _, a = e.video_args("av1", "amf", {}, info)
+        self.assertNotIn("-bsf:v", a)
+
+    def test_con_reescalado_cuenta_la_salida(self):
+        _, a = e.video_args("hevc", "nvenc", {"max_alto": 1080}, {"width": 3840, "height": 2160, "fps": 24})
+        self.assertEqual(a[a.index("-bsf:v") + 1], "hevc_metadata=level=123")
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "sin ffmpeg")
+class Real(unittest.TestCase):
+    def test_el_mkv_queda_con_el_nivel_nuevo(self):
+        d = tempfile.mkdtemp()
+        out = os.path.join(d, "a.mkv")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=d=1:s=1920x1080:r=24",
+                        "-c:v", "libx265", "-x265-params", "level-idc=52:log-level=error",
+                        "-bsf:v", "hevc_metadata=level=123", out], check=True)
+        lv = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=level",
+                             "-of", "csv=p=0", out], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(lv, "123")
+        shutil.rmtree(d)
+
+
+if __name__ == "__main__":
+    unittest.main()
