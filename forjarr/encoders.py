@@ -602,6 +602,15 @@ def quitar_audio(audios, perfil):
     return audios
 
 
+ESTADISTICAS = re.compile(r"^(BPS|NUMBER_OF_BYTES|NUMBER_OF_FRAMES|_STATISTICS_[A-Z_]+)(-[a-z]{3})?$")
+
+
+def sin_estadisticas(s, sel):
+    """Etiquetas de estadísticas de mkvmerge (BPS, NUMBER_OF_BYTES…) de una pista recodificada: describen el original y
+    Emby/Jellyfin enseñarían el bitrate viejo. Valor vacío = ffmpeg la quita (DURATION la reescribe él)."""
+    return [y for k in (s.get("tags") or {}) if ESTADISTICAS.match(k) for y in (f"-metadata:s:{sel}", f"{k}=")]
+
+
 def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir=None):
     """ffmpeg completo: vídeo recodificado; audio, subtítulos copiables, adjuntos y capítulos tal cual.
     solo_video: un trozo de un archivo repartido en equipo. unir: lista concat de los trozos ya convertidos, que se juntan
@@ -651,7 +660,7 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
         r = args_audio(i, s, regla)
         aa += r
         if r[1] != "copy":                   # convertida: el nombre viejo («TrueHD Atmos 7.1») ya no vale
-            aa += [f"-metadata:s:a:{i}", f"title={nombre_audio(regla, s)}"]
+            aa += [f"-metadata:s:a:{i}", f"title={nombre_audio(regla, s)}"] + sin_estadisticas(s, f"a:{i}")
         elif "dca_core" in r:
             aa += [f"-metadata:s:a:{i}", "title=DTS"]
         salen.append((sale_como(s, regla), _lang(s), s.get("channels") or 0))
@@ -677,6 +686,8 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
         va = [f"{y}:0" if y in ("-c:v", "-profile:v") else y for y in va]
         for k in range(len(portadas)):
             va += [f"-c:v:{k + 1}", "copy", f"-disposition:v:{k + 1}", "attached_pic"]
+    if not copia:                        # vídeo recodificado: fuera las estadísticas del original
+        va += sin_estadisticas(vs, "v:0")
     cmd += vf + va + aa + (["-c:s", "copy"] if not (mp4 or webm) else []) + sargs
     if not (mp4 or webm):
         cmd += ["-c:t", "copy"]

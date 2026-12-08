@@ -381,6 +381,8 @@ class Nodo:
                         else:
                             espera = 60
                             self.revisar_ffmpeg()
+                with self._lock:
+                    despierto(bool(self.trabajos))
                 time.sleep(espera)
                 if caps_nodo != self.caps:
                     caps_nodo = dict(self.caps)
@@ -397,6 +399,17 @@ class Nodo:
                 r = par[1].rstrip("/\\") + ruta_srv[len(par[0].rstrip("/")):]
                 return r.replace("/", os.sep) if ES_WINDOWS else r
         return ruta_srv
+
+
+def despierto(si):
+    """Windows: que el equipo no se suspenda mientras convierte (la pantalla sí puede apagarse). Mismo hilo siempre."""
+    if not ES_WINDOWS:
+        return
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x00000001 if si else 0))   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+    except Exception as e:
+        log(f"no suspender: {e}")
 
 
 def ultima_ffmpeg_windows():

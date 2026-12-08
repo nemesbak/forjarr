@@ -157,6 +157,14 @@ def decidir(bib, ruta, inf, prf, p=None):
     return "pendiente", None
 
 
+RECIENTE_S = 10 * 60
+
+
+def reciente(st, ahora_s=None):
+    """Tocado hace menos de 10 min: Sonarr/Radarr o una copia pueden estar escribiéndolo todavía."""
+    return (ahora_s or time.time()) - st.st_mtime < RECIENTE_S
+
+
 def escanear(bid):
     c = db()
     bib = c.execute("SELECT * FROM bibliotecas WHERE id=?", (bid,)).fetchone()
@@ -182,6 +190,8 @@ def escanear(bid):
                     st = os.stat(ruta)
                 except OSError:
                     continue
+                if reciente(st):
+                    continue                    # aún se está copiando o importando: la próxima pasada lo coge
                 k = conocidos.get(ruta)
                 if k and abs((k[0] or 0) - st.st_mtime) < 2 and (k[2] == "hecho" or k[1] == st.st_size):
                     continue

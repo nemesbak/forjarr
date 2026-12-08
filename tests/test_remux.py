@@ -129,3 +129,31 @@ class Registro(unittest.TestCase):
             self.assertEqual(sys.stderr.getvalue(), "")
         finally:
             sys.stderr = err
+
+
+class Estadisticas(unittest.TestCase):
+    """Un HEVC de 1,6 Mbps seguía diciendo BPS=8205855 (el del H.264 original): Emby enseñaba el bitrate viejo."""
+    TAGS = {"language": "eng", "BPS": "8205855", "NUMBER_OF_BYTES": "2810587710", "BPS-eng": "1", "_STATISTICS_WRITING_APP": "mkvmerge"}
+
+    def p(self):
+        return {"streams": [dict(V, codec_name="h264", tags=dict(self.TAGS)), dict(A(1, "truehd", "eng", 1, 8), tags=dict(self.TAGS))],
+                "format": {"duration": "60"}}
+
+    def quitadas(self, c):
+        return {(c[i - 1], c[i]) for i, x in enumerate(c) if x.endswith("=") and c[i - 1].startswith("-metadata:s:")}
+
+    def test_recodificar_quita_las_del_video(self):
+        c = e.comando("a.mkv", "b.mkv", self.p(), "hevc", "cpu", {"contenedor": "mkv", "audio": "copiar"}, "-")[0]
+        q = self.quitadas(c)
+        for k in ("BPS", "NUMBER_OF_BYTES", "BPS-eng", "_STATISTICS_WRITING_APP"):
+            self.assertIn(("-metadata:s:v:0", k + "="), q)
+        self.assertNotIn(("-metadata:s:v:0", "language="), q)
+        self.assertFalse([x for x in q if x[0].startswith("-metadata:s:a")])     # audio copiado: sus datos siguen valiendo
+
+    def test_audio_convertido_tambien(self):
+        c = e.comando("a.mkv", "b.mkv", self.p(), "hevc", "cpu", {"contenedor": "mkv", "audio": "aac"}, "-")[0]
+        self.assertIn(("-metadata:s:a:0", "BPS="), self.quitadas(c))
+
+    def test_sin_recodificar_no_toca_el_video(self):
+        c = e.comando("a.mkv", "b.mkv", self.p(), "copiar", "cpu", prf(), "-")[0]
+        self.assertNotIn(("-metadata:s:v:0", "BPS="), self.quitadas(c))
