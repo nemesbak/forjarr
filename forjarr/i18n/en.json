@@ -734,6 +734,7 @@
  "estado1.recortando": "cutting",
  "ev.revisar": "{nombre}: converted, waiting for your review",
  "ev.recortado": "{nombre}: cut ({n} part/s, {s} s shorter); back in the queue",
+ "ev.estadisticas": "Real bitrate set on {n} already converted file(s) (Emby and Jellyfin showed the original's)",
  "motivo.revisado": "reviewed: keeping the original",
  "rev.titulo": "Waiting for your review",
  "rev.ayuda": "Compare the original with the conversion (drag the curtain or open the editor). Nothing changes until you decide.",

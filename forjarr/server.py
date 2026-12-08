@@ -19,6 +19,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import cola, discovery, editor, encoders, modulos, plugins, rar
+from . import estadisticas as bps
 from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, ffmpeg_bin, gb, huella, log, t
 from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
 
@@ -425,6 +426,53 @@ def reconsiderar(bid):
         c.execute("UPDATE archivos SET estado=?, motivo=? WHERE id=?", (est, motivo, r["id"]))
 
 
+STATS_TANDA = 20
+
+
+def limpiar_estadisticas(f):
+    """Un convertido con BPS/NUMBER_OF_BYTES del original: se borran y se comprueba que pistas y duración siguen iguales.
+    stats: 1 = limpio, 2 = ya no existe, 3 = falló (se deja como estaba). Se guardan mtime y tamaño nuevos para que el
+    escaneo no lo tome por un archivo cambiado; Emby/Jellyfin sí ven la fecha nueva y lo vuelven a leer."""
+    c, ruta = db(), f["ruta"]
+    if not os.path.isfile(ruta):
+        c.execute("UPDATE archivos SET stats=2 WHERE id=?", (f["id"],))
+        return False
+    try:
+        antes = encoders.probe(ruta)
+        if not bps.viejas(antes):
+            c.execute("UPDATE archivos SET stats=1 WHERE id=?", (f["id"],))
+            return False
+        bps.borrar(ruta)
+        despues = encoders.probe(ruta)
+        if bps.viejas(despues) or bps.huella(despues) != bps.huella(antes):
+            raise RuntimeError("tras mkvpropedit no cuadra")
+    except Exception as e:
+        log(f"estadísticas {os.path.basename(ruta)}: {e}")
+        c.execute("UPDATE archivos SET stats=3 WHERE id=?", (f["id"],))
+        return False
+    st = os.stat(ruta)
+    c.execute("UPDATE archivos SET stats=1, mtime=?, size=?, nuevo=? WHERE id=?", (st.st_mtime, st.st_size, st.st_size, f["id"]))
+    return True
+
+
+def bucle_estadisticas():
+    """Poco a poco y solo sin pausa (el turno de noche de Odin pausa Forjarr)."""
+    if not bps.disponible():
+        return
+    hechos = 0
+    while True:
+        filas = [] if ajuste("pausa") else db().execute(
+            "SELECT id, ruta FROM archivos WHERE estado='hecho' AND COALESCE(stats,0)=0 AND lower(ruta) LIKE '%.mkv' LIMIT ?",
+            (STATS_TANDA,)).fetchall()
+        for f in filas:
+            hechos += limpiar_estadisticas(f)
+            time.sleep(0.5)
+        if not filas and hechos and not ajuste("pausa"):
+            evento("info", t("ev.estadisticas", L(), n=hechos))
+            hechos = 0
+        time.sleep(5 if filas else 300)
+
+
 def bucle_escaneo():
     while True:
         try:
@@ -827,7 +875,7 @@ def cambiar(fid, parte, n, d):
         log(f"subtítulos de {os.path.basename(viejo)}: {e}")
     tam = os.path.getsize(nuevo)
     cola.hecho(fid, ruta=nuevo, original=viejo, nuevo=tam, vmaf=d.get("vmaf"), seg=d.get("seg"), codec=f["codec"] if prf["codec"] == "copiar" else prf["codec"],
-               mtime=os.path.getmtime(nuevo))
+               mtime=os.path.getmtime(nuevo), stats=1)
     q = f" · VMAF {d['vmaf']:.1f}" if d.get("vmaf") else ""
     evento("hecho", t("ev.hecho", L(), nombre=os.path.basename(nuevo), a=gb(f["size"]), d=gb(tam), p=f"{tam / max(f['size'], 1):.0%}") +
            f"{q} · {f['motor']} · {int(d.get('seg') or 0) // 60} min", n["nombre"],
@@ -1782,7 +1830,7 @@ def main():
     log(f"Forjarr {VERSION} — servidor en :{HTTP_PORT}")
     discovery.anunciar(lambda: ajuste("nombre") or "Forjarr")
     cola.recuperar()
-    for f in (bucle_escaneo, vigilar):
+    for f in (bucle_escaneo, vigilar, bucle_estadisticas):
         threading.Thread(target=f, daemon=True, name=f.__name__).start()
     threading.Thread(target=modulos.bucle, args=(lambda x: evento("info", x),), daemon=True, name="modulos").start()
     srv = Servidor(("0.0.0.0", HTTP_PORT), H)

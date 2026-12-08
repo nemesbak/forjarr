@@ -734,6 +734,7 @@
  "estado1.recortando": "recortando",
  "ev.revisar": "{nombre}: convertido, espera tu revisión",
  "ev.recortado": "{nombre}: recortado ({n} tramo/s, {s} s menos); vuelve a la cola",
+ "ev.estadisticas": "Bitrate real puesto en {n} archivo/s ya convertidos (Emby y Jellyfin enseñaban el del original)",
  "motivo.revisado": "revisado: me quedo con el original",
  "rev.titulo": "Espera tu revisión",
  "rev.ayuda": "Compara el original con el convertido (arrastra la cortina o ábrelo en el editor). Nada se cambia hasta que decidas.",
