@@ -127,6 +127,14 @@ class SacarDeAV1(unittest.TestCase):
         self.assertEqual(h.payloads_de_obus(sal), hp)
 
 
+class Montaje(unittest.TestCase):
+    def test_espera_al_video_al_intercalar(self):
+        """Sin -max_interleave_delta 0 el vídeo quedaba gigas detrás del audio y Android TV no arrancaba (Bugonia)."""
+        c = h.comando_montaje("ffmpeg", "24000/1001", "v.obu", "peli.mkv", "t.mkv")
+        self.assertEqual(c[c.index("-max_interleave_delta") + 1], "0")
+        self.assertLess(c.index("-max_interleave_delta"), c.index("t.mkv"))
+
+
 class NombreSinDV(unittest.TestCase):
     def test_quita_dv_y_deja_hdr10plus(self):
         from forjarr.encoders import nombre_nuevo, sin_dv

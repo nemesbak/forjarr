@@ -19,7 +19,7 @@ Solo biblioteca estándar.
 import os
 import subprocess
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 AUD = b"\x00\x00\x01\x46\x01"           # delimitador de unidad de acceso HEVC (lo inserta hevc_metadata=aud=insert)
 SEI = b"\x00\x00\x01\x4e\x01"           # NAL SEI prefijo
@@ -274,6 +274,15 @@ def fps(ffprobe, f):
     return (r.stdout.strip().splitlines() or [""])[0].split(",")[0].strip() or "24000/1001"
 
 
+def comando_montaje(ffmpeg, fps_txt, obu, out, tmp):
+    """Vídeo con HDR10+ (flujo OBU) + todo lo demás del convertido. -max_interleave_delta 0: sin él ffmpeg suelta el
+    audio sin esperar al vídeo y el MKV sale con el vídeo gigas detrás del audio (Bugonia: el 2.º fotograma a 5 GB);
+    los reproductores con ExoPlayer (Android TV) se quedan sin memoria cargando audio y no arrancan nunca."""
+    return [ffmpeg, "-hide_banner", "-nostdin", "-y", "-v", "error", "-framerate", fps_txt,
+            "-i", obu, "-i", out, "-map", "0:v:0", "-map", "1", "-map", "-1:v:0", "-map_chapters", "1",
+            "-map_metadata", "1", "-c", "copy", "-max_interleave_delta", "0", "-f", "matroska", tmp]
+
+
 def aplicar(src, out, ffmpeg, ffprobe, log=print):
     """Mete en out (AV1 ya convertido) el HDR10+ de src (HEVC o AV1). Devuelve un texto para el registro; lanza si no cuadra."""
     codec, nuevo = codec_de(ffprobe, src), codec_de(ffprobe, out)
@@ -301,9 +310,7 @@ def aplicar(src, out, ffmpeg, ffprobe, log=print):
         if abs(tus - len(hp)) > 2 or metidos < con - 2:
             raise RuntimeError(f"HDR10+: {tus} fotogramas en el nuevo, {len(hp)} en el original, metidos {metidos}/{con}")
         # vídeo con HDR10+ + todo lo demás del convertido (audio, subtítulos, adjuntos, capítulos, metadatos)
-        r = subprocess.run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-v", "error", "-framerate", fps(ffprobe, out),
-                            "-i", obu, "-i", out, "-map", "0:v:0", "-map", "1", "-map", "-1:v:0", "-map_chapters", "1",
-                            "-map_metadata", "1", "-c", "copy", "-f", "matroska", tmp], capture_output=True, text=True,
+        r = subprocess.run(comando_montaje(ffmpeg, fps(ffprobe, out), obu, out, tmp), capture_output=True, text=True,
                            timeout=7200)
         if r.returncode:
             raise RuntimeError("HDR10+: no se pudo volver a montar: " + r.stderr[-200:])
