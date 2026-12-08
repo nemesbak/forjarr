@@ -759,6 +759,7 @@
  "editor.aceptar_todos": "Accept all",
  "editor.ver": "Show this point",
  "editor.sin_cortes": "No cuts yet.",
+ "editor.ninguno": "No ad breaks found in this file. If you spot one, mark it with I and O.",
  "editor.aplicar": "Apply cut",
  "editor.aplicar_seguro": "{n} part/s ({q}) are removed without re-encoding; the original goes to the trash folder if you have one. Go on?",
  "editor.aplicando": "Cutting… the file goes back to the queue when done",

@@ -72,6 +72,14 @@ class TestArchivo(BaseCola):
         self.assertEqual(cola.progreso(ODIN, [{"fid": fid, "pct": 10}]), [])
         self.assertEqual(cola.vivo(fid)["pct"], 10)
 
+    def test_recortar_mientras_convierte_cancela_al_nodo(self):
+        # el editor deja aplicar un corte con el archivo en curso: la conversión era de la versión sin cortar
+        fid, ruta = self.archivo()
+        cola.asignar(fid, ODIN, "nvenc", ruta, 1000)
+        cola.marcar(fid, "recortando")
+        self.assertEqual(cola.progreso(ODIN, [{"fid": fid, "pct": 40}]), [fid])
+        self.assertIsNone(cola.vivo(fid))
+
     def test_latido_devuelve_lo_olvidado(self):
         fid, ruta = self.archivo()
         cola.asignar(fid, ODIN, "nvenc", ruta, 1000)

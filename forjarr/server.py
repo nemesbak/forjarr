@@ -717,14 +717,16 @@ def editor_recortar(fid, cortes):
         _editor_fase(fid, "error", error=str(e)[:200])
         return
     espera = json.loads(f["espera"] or "{}")
-    if espera.get("parte") and os.path.exists(espera["parte"]):
-        os.remove(espera["parte"])
+    # el convertido que esperaba revisión y lo que dejó a medias una conversión cancelada: ambos son de la versión sin cortar
+    for vieja in {espera.get("parte"), cola.Trabajo(fid).salida(ruta)}:
+        if vieja and os.path.exists(vieja):
+            os.remove(vieja)
     c.execute("UPDATE archivos SET espera=NULL, cortes=NULL WHERE id=?", (fid,))
     bib = c.execute("SELECT * FROM bibliotecas WHERE id=?", (f["biblioteca"],)).fetchone()
     alta(c, bib, ruta, perfil(f["bperfil"]) or dict(PERFILES[0]))
     _editor_fase(fid, None)
     evento("info", t("ev.recortado", L(), nombre=os.path.basename(ruta), n=len(cortes),
-                     s=int(f["dur"] - esperado)), None, {"ruta": ruta})
+                     s=int(f["dur"] - esperado)), "", {"ruta": ruta})
 
 
 def revision(fid, accion):
@@ -1739,7 +1741,9 @@ class H(BaseHTTPRequestHandler):
             g["cortes"] = editor.limpiar(d.get("cortes") or [], f["dur"] or 0)
             c.execute("UPDATE archivos SET cortes=? WHERE id=?", (json.dumps(g), fid))
             if acc == "aplicar" and g["cortes"]:
-                if f["estado"] in ("en_curso", "cambiando", "troceando", "equipo", "recortando"):
+                # en_curso no frena: convertía la versión sin cortar; al pasar a «recortando» el nodo la cancela en su
+                # próximo latido y resultado() rechaza lo que entregue tarde
+                if f["estado"] in ("cambiando", "troceando", "equipo", "recortando"):
                     return {"error": t("editor.ocupado", L())}
                 threading.Thread(target=editor_recortar, args=(fid, g["cortes"]), daemon=True).start()
             return {"ok": True, "cortes": g["cortes"]}

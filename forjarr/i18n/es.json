@@ -759,6 +759,7 @@
  "editor.aceptar_todos": "Aceptarlas todas",
  "editor.ver": "Ver este punto",
  "editor.sin_cortes": "Sin cortes todavía.",
+ "editor.ninguno": "No he encontrado anuncios en este archivo. Si ves alguno, márcalo con I y O.",
  "editor.aplicar": "Aplicar recorte",
  "editor.aplicar_seguro": "Se quitan {n} tramo/s ({q}) del archivo sin recodificar; el original va a la papelera si la tienes. ¿Seguimos?",
  "editor.aplicando": "Recortando… el archivo vuelve a la cola al terminar",

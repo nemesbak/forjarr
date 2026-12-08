@@ -256,7 +256,7 @@ function bloquesPanel(st) {
   const meta = x => `${esc(x.nombre_nodo || x.nodo)} · ${MOT[x.motor] || esc(x.motor)}${x.fps ? ` · ${Math.round(x.fps)} fps` : ` · ${esc(t("fase." + (x.fase || "convirtiendo")))}`}`;
   const evs = EST.eventos.map(e => ({e, x: e.tipo === "hecho" ? evento(e) : null}));
   const maxA = Math.max(1, ...evs.map(v => v.x ? v.x.a : 0));
-  const linea = e => { const [l0, ...mas] = e.texto.split("\n");
+  const linea = e => { const [l0, ...mas] = e.texto.replace(/<\/?b>/g, "").split("\n");
     return `<div class="ev"><span class="punto ${TIPO_EV[e.tipo] || "neutro"}"></span><span class="ev-txt">${esc(l0)}${e.tipo === "nodo" && mas.length ? `<small class="ev-lista">${mas.slice(0, 6).map(x => esc(nombreLimpio(x))).join("<br>")}</small>` : ""}</span><time>${esc(e.fecha.slice(11, 16))}</time></div>`; };
   const pausa = x => x.pausado ? `<span class="chip aviso">${esc(x.pausado)}</span>` : "";
   if (st === "a") return {
@@ -461,7 +461,7 @@ VISTAS.cola = async function () {
   const pe = EST?.totales.por_estado || {};
   const filas = d.filas.map(f => `<tr>
     <td class="chk"><input type="checkbox" data-id="${f.id}" ${COLA.sel.has(f.id) ? "checked" : ""} onchange="selCola(this)"></td>
-    <td class="ruta"><div class="nom" title="${esc(f.ruta)}">${esc(f.ruta.split("/").pop())}</div><small>${esc(f.bib === "__sueltos__" ? t("menu.sueltos") : (f.bib || ""))} · ${esc((f.codec || "?").toUpperCase())}${f.alto ? " · " + f.alto + "p" : ""}${f.kbps ? " · " + num(f.kbps) + " kbps" : ""}</small></td>
+    <td class="ruta clicable" onclick="ficha(${f.id})"><div class="nom" title="${esc(f.ruta)}">${esc(f.ruta.split("/").pop())}</div><small>${esc(f.bib === "__sueltos__" ? t("menu.sueltos") : (f.bib || ""))} · ${esc((f.codec || "?").toUpperCase())}${f.alto ? " · " + f.alto + "p" : ""}${f.kbps ? " · " + num(f.kbps) + " kbps" : ""}</small></td>
     <td class="num">${GB(f.size)}</td>
     <td class="num">${f.nuevo ? `${GB(f.nuevo)}<small>${pct(f.nuevo, f.size)}</small>` : "—"}</td>
     <td class="num">${f.vmaf ? f.vmaf.toFixed(1) : "—"}</td>
@@ -1265,16 +1265,16 @@ function mapaActividad(m) {
 // ── ficha de un archivo: antes y después, y comparador de fotogramas
 async function ficha(id) {
   const r = await api(`/api/archivo?id=${id}`); if (!r.id) return;
-  const i = r.info || {}, ok = r.estado === "hecho" && r.nuevo, nodo = (EST.nodos.find(n => n.id === r.nodo) || {}).nombre || r.nodo || "—";
+  const i = r.info || {}, ok = r.estado === "hecho" && r.nuevo, nv = r.nuevo && (ok || r.estado === "revisar"), nodo = (EST.nodos.find(n => n.id === r.nodo) || {}).nombre || r.nodo || "—";
   const fila = (k, a, d) => `<tr><td class="tenue">${k}</td><td class="num">${a}</td><td class="num">${d}</td></tr>`;
   modal(`<div class="ficha"><div class="t-cab"><div class="lista-txt"><h3>${esc(tituloDe(r.original || r.ruta))}</h3><small class="tenue mono">${esc((r.ruta || "").split("/").pop())}</small></div><button class="btn btn-icono" onclick="cerrar()">${ico("x")}</button></div>
     <div class="ficha-chips"><span class="chip ${ESTADO_CHIP[r.estado] || ""}">${t("estado1." + r.estado)}</span>${r.motor ? `<span class="chip">${esc(nodo)} · ${MOT[r.motor] || esc(r.motor)}</span>` : ""}${r.vmaf ? `<span class="chip ok">VMAF ${r.vmaf.toFixed(1)}</span>` : ""}${r.seg ? `<span class="chip">${durCorta(r.seg)}</span>` : ""}${i.hdr ? `<span class="chip">HDR</span>` : ""}${i.dv ? `<span class="chip">Dolby Vision</span>` : ""}</div>
     ${ok ? `<div class="comparador" id="cmp" style="--x:50%"><img src="/api/foto/${r.id}/a" alt="" onerror="this.closest('.comparador').remove()"><img class="despues" src="/api/foto/${r.id}/d" alt=""><span class="et izq">${t("panel.antes")}</span><span class="et der">${t("panel.ahora")}</span><input type="range" min="0" max="100" value="50" aria-label="${t("ficha.comparar")}" oninput="this.parentNode.style.setProperty('--x', this.value + '%')"></div>` : ""}
     <table class="ficha-tabla"><thead><tr><th></th><th class="num">${t("panel.antes")}</th><th class="num">${t("panel.ahora")}</th></tr></thead><tbody>
-      ${fila(t("ficha.tamano"), GB(r.size), ok ? `${GB(r.nuevo)} <small class="ok-t">−${Math.round((1 - r.nuevo / r.size) * 100)} %</small>` : "—")}
+      ${fila(t("ficha.tamano"), GB(r.size), nv ? `${GB(r.nuevo)} <small class="ok-t">−${Math.round((1 - r.nuevo / r.size) * 100)} %</small>` : "—")}
       ${fila(t("ficha.codec"), esc((i.codec || "?").toUpperCase()), ok ? esc((r.codec || "").toUpperCase()) : "—")}
       ${fila(t("ficha.resolucion"), i.width ? `${i.width}×${i.height}` : "—", ok ? (i.width ? `${i.width}×${i.height}` : "—") : "—")}
-      ${fila(t("ficha.bitrate"), i.kbps ? num(i.kbps) + " kbps" : "—", ok && i.dur ? num(Math.round(r.nuevo * 8 / i.dur / 1000)) + " kbps" : "—")}
+      ${fila(t("ficha.bitrate"), i.kbps ? num(i.kbps) + " kbps" : "—", nv && i.dur ? num(Math.round(r.nuevo * 8 / i.dur / 1000)) + " kbps" : "—")}
       ${fila(t("ficha.pistas"), `${i.audios || 0} · ${i.subs || 0}`, "")}
     </tbody></table>${r.motivo ? `<p class="ayuda">${esc(r.motivo)}</p>` : ""}
     ${r.estado === "revisar" ? `<div class="revision"><b>${t("rev.titulo")}</b><p class="ayuda">${t("rev.ayuda")}</p>
@@ -1282,11 +1282,11 @@ async function ficha(id) {
       <div class="botones"><button class="btn ascua" onclick="revisar(${r.id}, 'aprobar')">${ico("ok")}<span>${t("rev.aprobar")}</span></button>
       <button class="btn" onclick="revisar(${r.id}, 'original')">${ico("prohibido")}<span>${t("rev.original")}</span></button>
       <button class="btn" onclick="editorCortes(${r.id})">${ico("tijera")}<span>${t("rev.recortar")}</span></button></div></div>` : ""}
-    <div class="botones ficha-acc"><button class="btn" onclick="editorCortes(${r.id})">${ico("tijera")}<span>${t("editor.abrir")}</span></button>
+    <div class="botones ficha-acc">${r.estado === "revisar" ? "" : `<button class="btn" onclick="editorCortes(${r.id})">${ico("tijera")}<span>${t("editor.abrir")}</span></button>`}
       ${["pendiente", "ignorado", "saltado", "error"].includes(r.estado) ? `<label class="chk-linea"><input type="checkbox" ${r.revisar ? "checked" : ""} onchange="api('/api/cola/accion', {ids: [${r.id}], accion: this.checked ? 'revisar' : 'no_revisar'}).then(() => toast(t('comun.guardado')))"> ${t("rev.marcar")}</label>` : ""}</div></div>`);
 }
 async function revisar(id, accion) {
-  if (accion === "original" && !confirm(t("rev.original_seguro"))) return;
+  if (accion === "original" && !await dialogo(t("rev.original_seguro"))) return;
   await api("/api/revision", {id, accion}); toast(t(accion === "aprobar" ? "rev.aprobado" : "rev.descartado")); cerrar(); refrescar?.();
 }
 // ── editor de cortes: vista previa generada al vuelo, barra con miniaturas, tramos rojos que se arrastran
@@ -1295,10 +1295,10 @@ const hms = s => { s = Math.max(0, s || 0); const h = Math.floor(s / 3600), m = 
 const leerHms = v => String(v).split(":").reverse().reduce((a, x, k) => a + parseFloat(x || 0) * 60 ** k, 0);
 async function editorCortes(id) {
   const r = await api(`/api/archivo?id=${id}`); if (!r.id) return;
-  Object.assign(ED, {id, dur: r.dur || 0, t0: 0, de: "o", cortes: (r.cortes.cortes || []).map(x => [...x]), propuestos: r.cortes.propuestos || [],
-    puntos: r.cortes.puntos || [], marca: null, hayNuevo: r.hay_nuevo, nombre: tituloDe(r.ruta)});
+  Object.assign(ED, {id, nada: false, dur: r.dur || 0, t0: 0, de: "o", cortes: (r.cortes.cortes || []).map(x => [...x]), propuestos: r.cortes.propuestos || [],
+    puntos: r.cortes.puntos || [], marca: null, hayNuevo: r.hay_nuevo, nombre: r.ruta.split("/").pop()});
   modal(`<div class="editor"><div class="t-cab"><div class="lista-txt"><h3>${ico("tijera")} ${esc(ED.nombre)}</h3><small class="tenue">${t("editor.ayuda")}</small></div><button class="btn btn-icono" onclick="cerrarEditor()">${ico("x")}</button></div>
-    <div class="ed-video"><video id="ed-v" autoplay playsinline controls></video><span id="ed-hora" class="ed-hora mono"></span>
+    <div class="ed-video"><video id="ed-v" autoplay playsinline onclick="edPlay()"></video><span id="ed-hora" class="ed-hora mono"></span>
       ${ED.hayNuevo ? `<div class="ed-de"><button class="btn activo" id="ed-de-o" onclick="edDe('o')">${t("panel.antes")}</button><button class="btn" id="ed-de-n" onclick="edDe('n')">${t("panel.ahora")}</button></div>` : ""}</div>
     <div class="ed-barra" id="ed-barra"><div class="ed-tira" id="ed-tira"></div><div id="ed-capas"></div><div class="ed-cabezal" id="ed-cab"></div></div>
     <div class="botones ed-herr">
@@ -1352,7 +1352,7 @@ function edPintar() {
     (ED.cortes.length ? `<table class="ed-tabla"><tbody>${ED.cortes.map((c, k) => `<tr><td>${k + 1}</td>
       <td><input class="mono" value="${hms(c[0])}" onchange="ED.cortes[${k}][0]=leerHms(this.value);edPintar()"> <button class="btn btn-icono" onclick="edIr(ED.cortes[${k}][0]-3)" title="${t("editor.ver")}">${ico("play")}</button></td>
       <td><input class="mono" value="${hms(c[1])}" onchange="ED.cortes[${k}][1]=leerHms(this.value);edPintar()"> <button class="btn btn-icono" onclick="edIr(ED.cortes[${k}][1]-1)" title="${t("editor.ver")}">${ico("play")}</button></td>
-      <td class="tenue">${hms(c[1] - c[0])}</td><td><button class="btn btn-icono" onclick="ED.cortes.splice(${k},1);edPintar()">${ico("borrar")}</button></td></tr>`).join("")}</tbody></table>` : `<p class="ayuda">${t("editor.sin_cortes")}</p>`);
+      <td class="tenue">${hms(c[1] - c[0])}</td><td><button class="btn btn-icono" onclick="ED.cortes.splice(${k},1);edPintar()">${ico("borrar")}</button></td></tr>`).join("")}</tbody></table>` : `<p class="ayuda">${t(ED.nada ? "editor.ninguno" : "editor.sin_cortes")}</p>`);
 }
 function edAceptar(k) { const libres = ED.propuestos.filter(p => !ED.cortes.some(c => c[0] < p[1] && p[0] < c[1])); ED.cortes.push([...libres[k]]); edPintar(); }
 function edAceptarTodos() { ED.propuestos.forEach(p => { if (!ED.cortes.some(c => c[0] < p[1] && p[0] < c[1])) ED.cortes.push([...p]); }); edPintar(); }
@@ -1371,13 +1371,13 @@ async function edVigilar() {
   if (e.fase === "detectando") { bt.disabled = true; bt.querySelector("span").textContent = t("editor.detectando", {p: e.pct || 0}); ED.vig = setTimeout(edVigilar, 2000); return; }
   bt.disabled = false; bt.querySelector("span").textContent = t("editor.detectar");
   if (ED.detectando) {
-    ED.detectando = false; ED.propuestos = r.cortes.propuestos || []; ED.puntos = r.cortes.puntos || []; edPintar();
-    toast(e.fase === "error" ? e.error : t("editor.detectados", {n: ED.propuestos.length}), e.fase === "error" ? "mal" : "");
+    ED.detectando = false; ED.propuestos = r.cortes.propuestos || []; ED.nada = e.fase !== "error" && !ED.propuestos.length; ED.puntos = r.cortes.puntos || []; edPintar();
+    if (e.fase === "error" || ED.propuestos.length) toast(e.fase === "error" ? e.error : t("editor.detectados", {n: ED.propuestos.length}), e.fase === "error" ? "mal" : "");
   }
 }
 async function edGuardar(aplicar) {
   if (aplicar && !ED.cortes.length) return toast(t("editor.sin_cortes"), "mal");
-  if (aplicar && !confirm(t("editor.aplicar_seguro", {n: ED.cortes.length, q: hms(ED.cortes.reduce((a, c) => a + c[1] - c[0], 0))}))) return;
+  if (aplicar && !await dialogo(t("editor.aplicar_seguro", {n: ED.cortes.length, q: hms(ED.cortes.reduce((a, c) => a + c[1] - c[0], 0))}))) return;
   const r = await api("/api/editor", {id: ED.id, accion: aplicar ? "aplicar" : "guardar", cortes: ED.cortes});
   ED.cortes = r.cortes || ED.cortes; edPintar();
   toast(t(aplicar ? "editor.aplicando" : "comun.guardado")); if (aplicar) cerrarEditor();
