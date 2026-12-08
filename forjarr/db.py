@@ -89,7 +89,8 @@ def preparar():
     CREATE TABLE IF NOT EXISTS restos(dir TEXT PRIMARY KEY, desde REAL);
     """)
     for col in ("salud TEXT", "salud_msg TEXT", "salud_fecha TEXT",     # comprobación de salud (2026-12)
-                "ajustes TEXT"):                                                # opciones propias de un archivo (sueltos)
+                "ajustes TEXT",                                                 # opciones propias de un archivo (sueltos)
+                "cortes TEXT", "revisar INTEGER DEFAULT 0", "espera TEXT"):      # editor de cortes y cola «Revisar»
         try:
             c.execute(f"ALTER TABLE archivos ADD COLUMN {col}")
         except sqlite3.OperationalError:

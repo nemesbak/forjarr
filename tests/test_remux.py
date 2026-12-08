@@ -157,3 +157,13 @@ class Estadisticas(unittest.TestCase):
     def test_sin_recodificar_no_toca_el_video(self):
         c = e.comando("a.mkv", "b.mkv", self.p(), "copiar", "cpu", prf(), "-")[0]
         self.assertNotIn(("-metadata:s:v:0", "BPS="), self.quitadas(c))
+
+
+class SinIdioma(unittest.TestCase):
+    def test_und_pasa_a_castellano(self):
+        p = {"streams": [V, A(1, "ac3", "und", 1), A(2, "ac3", "eng"), dict(S(3, "subrip", ""), tags={})], "format": {"duration": "60"}}
+        c = e.comando("a.mkv", "b.mkv", p, "copiar", "cpu", prf({"id": "idioma_sin", "idioma": "es", "subs": True}), "x")[0]
+        self.assertIn("-metadata:s:a:0", c)
+        self.assertEqual(c[c.index("-metadata:s:a:0") + 1], "language=spa")
+        self.assertNotIn("-metadata:s:a:1", c)                    # la inglesa ya tenía idioma
+        self.assertEqual(c[c.index("-metadata:s:s:0") + 1], "language=spa")

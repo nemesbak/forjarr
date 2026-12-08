@@ -18,7 +18,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import cola, discovery, encoders, modulos, plugins, rar
+from . import cola, discovery, editor, encoders, modulos, plugins, rar
 from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, ffmpeg_bin, gb, huella, log, t
 from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
 
@@ -615,6 +615,12 @@ def resultado(n, d):
         if not os.path.isfile(parte) or (d.get("nuevo") and os.path.getsize(parte) != int(d["nuevo"])):
             cola.devolver(fid, motivo="entrega incompleta")
             return {"ok": False, "error": "entrega incompleta"}
+        if a_revisar(f):              # alguien quiere verlo antes: espera en «Revisar» con el convertido aparte
+            fotogramas(fid, f["ruta"], parte, f["dur"])
+            cola.marcar(fid, "revisar", nuevo=d.get("nuevo"), vmaf=d.get("vmaf"), seg=d.get("seg"),
+                        espera=json.dumps({"parte": parte, "nodo": {"id": n["id"], "nombre": n["nombre"]}, "d": d}))
+            evento("info", t("ev.revisar", L(), nombre=nombre), n["nombre"], {"ruta": f["ruta"]})
+            return {"ok": True}
         cola.marcar(fid, "cambiando")
         threading.Thread(target=cambiar, args=(fid, parte, n, d), daemon=True).start()
     elif est == "saltado":
@@ -630,6 +636,115 @@ def resultado(n, d):
         final = i >= int(ajuste("max_intentos") or 2) or not os.path.exists(f["ruta"])
         cola.marcar(fid, "error" if final else "pendiente", intentos=i, motivo=motivo, nodo=None)
         evento("error", t("ev.error", L(), nombre=nombre, motivo=motivo[:300]), n["nombre"], {"ruta": f["ruta"]})
+    return {"ok": True}
+
+
+def a_revisar(f):
+    """El archivo está marcado para revisar, o su perfil revisa todo antes de cambiar."""
+    if f["revisar"]:
+        return True
+    b = db().execute("SELECT perfil FROM bibliotecas WHERE id=?", (f["biblioteca"],)).fetchone()
+    return bool(b and (perfil(b["perfil"]) or {}).get("revisar"))
+
+
+EDITOR = {}            # fid -> {"fase": tira|detectando|recortando, "pct", "error"}: lo que el editor está haciendo
+
+
+def _editor_fase(fid, fase, **kw):
+    if fase:
+        EDITOR[fid] = {"fase": fase, **kw}
+    else:
+        EDITOR.pop(fid, None)
+
+
+def editor_tira(fid):
+    f = db().execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
+    from .common import config_dir
+    dst = os.path.join(config_dir(), "fotos", f"tira-{fid}.jpg")
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    _editor_fase(fid, "tira")
+    try:
+        editor.tira(f["ruta"], f["dur"] or 60, dst, hdr=bool(json.loads(f["info"] or "{}").get("hdr")))
+        _editor_fase(fid, None)
+    except Exception as e:
+        _editor_fase(fid, "error", error=str(e)[:200])
+
+
+def editor_detectar(fid):
+    f = db().execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
+    _editor_fase(fid, "detectando", pct=0)
+    try:
+        pts, prop = editor.detectar(f["ruta"], f["dur"] or 0, lambda x: EDITOR.get(fid, {}).update(pct=round(x)))
+        g = json.loads(f["cortes"] or "{}") if (f["cortes"] or "").startswith("{") else {}
+        g.update(puntos=pts, propuestos=prop)
+        db().execute("UPDATE archivos SET cortes=? WHERE id=?", (json.dumps(g), fid))
+        _editor_fase(fid, None)
+    except Exception as e:
+        _editor_fase(fid, "error", error=str(e)[:200])
+
+
+def editor_recortar(fid, cortes):
+    """Quita los tramos del original (sin recodificar), lo pone en su sitio como hace cambiar() (papelera incluida)
+    y el archivo vuelve a la cola con su nueva duración. Un convertido que esperaba revisión ya no vale: se borra."""
+    c = db()
+    f = c.execute("SELECT a.*, b.perfil AS bperfil FROM archivos a JOIN bibliotecas b ON b.id=a.biblioteca WHERE a.id=?", (fid,)).fetchone()
+    ruta = f["ruta"]
+    fmt = "mp4" if ruta.lower().endswith((".mp4", ".m4v", ".mov")) else "matroska"
+    tmp = os.path.join(os.path.dirname(ruta), f".forjarr-corte-{fid}.tmp")
+    _editor_fase(fid, "recortando")
+    cola.marcar(fid, "recortando")
+    try:
+        esperado = editor.recortar(ruta, cortes, f["dur"], tmp, fmt)
+        nueva = encoders.resumen(encoders.probe(tmp), os.path.getsize(tmp))["dur"]
+        if abs(nueva - esperado) > 3 + 2 * len(cortes):
+            raise RuntimeError(f"duración {nueva:.0f} s, se esperaban {esperado:.0f} s")
+        st = os.stat(ruta)
+        os.chmod(tmp, st.st_mode & 0o7777)
+        try:
+            os.chown(tmp, st.st_uid, st.st_gid)
+        except (AttributeError, OSError):
+            pass
+        papelera = ajuste("papelera") if ajuste("original") == "papelera" else ""
+        if papelera:
+            destino = os.path.join(papelera, time.strftime("%Y%m%d"), os.path.relpath(ruta, "/").lstrip("./"))
+            os.makedirs(os.path.dirname(destino), exist_ok=True)
+            shutil.copy2(ruta, destino)
+        os.replace(tmp, ruta)
+    except Exception as e:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        cola.marcar(fid, "pendiente", motivo=f"recortar: {e}"[:300])
+        _editor_fase(fid, "error", error=str(e)[:200])
+        return
+    espera = json.loads(f["espera"] or "{}")
+    if espera.get("parte") and os.path.exists(espera["parte"]):
+        os.remove(espera["parte"])
+    c.execute("UPDATE archivos SET espera=NULL, cortes=NULL WHERE id=?", (fid,))
+    bib = c.execute("SELECT * FROM bibliotecas WHERE id=?", (f["biblioteca"],)).fetchone()
+    alta(c, bib, ruta, perfil(f["bperfil"]) or dict(PERFILES[0]))
+    _editor_fase(fid, None)
+    evento("info", t("ev.recortado", L(), nombre=os.path.basename(ruta), n=len(cortes),
+                     s=int(f["dur"] - esperado)), None, {"ruta": ruta})
+
+
+def revision(fid, accion):
+    """Aprobar (se cambia como siempre) o quedarse el original (el convertido se borra y no se vuelve a intentar)."""
+    f = db().execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
+    if not f or f["estado"] != "revisar":
+        return {"ok": False}
+    e = json.loads(f["espera"] or "{}")
+    parte = e.get("parte") or ""
+    if accion == "aprobar":
+        if not os.path.isfile(parte):
+            cola.marcar(fid, "pendiente", espera=None, motivo="revisar: el convertido ya no está")
+            return {"ok": False}
+        cola.marcar(fid, "cambiando", espera=None, revisar=0)
+        threading.Thread(target=cambiar, args=(fid, parte, e.get("nodo") or {"id": None, "nombre": "?"}, e.get("d") or {}),
+                         daemon=True).start()
+    else:
+        if os.path.isfile(parte):
+            os.remove(parte)
+        cola.marcar(fid, "ignorado", espera=None, revisar=0, motivo=t("motivo.revisado", L()))
     return {"ok": True}
 
 
@@ -1202,11 +1317,61 @@ class H(BaseHTTPRequestHandler):
                 return
             if p == "/api/archivo":
                 r = db().execute("SELECT * FROM archivos WHERE id=?", (int(q["id"]),)).fetchone()
-                return self._json(dict(r) | {"info": json.loads(r["info"] or "{}")} if r else {})
+                if not r:
+                    return self._json({})
+                cortes = json.loads(r["cortes"]) if (r["cortes"] or "").startswith("{") else {}
+                return self._json(dict(r) | {"info": json.loads(r["info"] or "{}"), "cortes": cortes, "espera": None,
+                                             "editor": EDITOR.get(r["id"]), "hay_nuevo": bool(r["espera"])})
+            if p == "/api/previa":
+                return self._previa(int(q["id"]), float(q.get("t") or 0), q.get("de") or "o")
+            if p == "/api/tira":
+                return self._tira(int(q["id"]))
             return self._json({"error": "no existe"}, 404)
         except Exception as e:
             traceback.print_exc()
             return self._json({"error": str(e)[:300]}, 500)
+
+    def _previa(self, fid, t0, de):
+        """Vídeo de vista previa desde t0 (original, o el convertido que espera revisión), generado al vuelo."""
+        f = db().execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
+        src = (json.loads(f["espera"] or "{}").get("parte") if de == "n" else f["ruta"]) if f else None
+        if not src or not os.path.isfile(src):
+            return self._json({"error": "no"}, 404)
+        hdr = bool(json.loads(f["info"] or "{}").get("hdr"))
+        proc = subprocess.Popen(editor.previa_cmd(src, t0, hdr=hdr), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            while True:
+                b = proc.stdout.read(65536)
+                if not b:
+                    break
+                self.wfile.write(b)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass                         # el navegador saltó a otro punto o cerró: se para ffmpeg
+        finally:
+            proc.kill()
+            proc.wait()
+        self.close_connection = True
+
+    def _tira(self, fid):
+        from .common import config_dir
+        f = db().execute("SELECT ruta FROM archivos WHERE id=?", (fid,)).fetchone()
+        dst = os.path.join(config_dir(), "fotos", f"tira-{fid}.jpg")
+        if f and os.path.isfile(dst) and os.path.isfile(f["ruta"]) and os.path.getmtime(dst) >= os.path.getmtime(f["ruta"]):
+            b = open(dst, "rb").read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+            return
+        if f and (EDITOR.get(fid) or {}).get("fase") != "tira":
+            threading.Thread(target=editor_tira, args=(fid,), daemon=True).start()
+        return self._json({"esperar": True}, 202)
 
     def _cuenta(self, bid):
         return {r["estado"]: r["n"] for r in db().execute(
@@ -1561,6 +1726,25 @@ class H(BaseHTTPRequestHandler):
                     continue
                 poner(k, v)
             return {"ok": True}
+        if p == "/api/editor":
+            fid, acc = int(d["id"]), d.get("accion")
+            f = c.execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
+            if not f:
+                return {"error": "no existe"}
+            if acc == "detectar":
+                if not EDITOR.get(fid) or EDITOR[fid].get("fase") == "error":
+                    threading.Thread(target=editor_detectar, args=(fid,), daemon=True).start()
+                return {"ok": True}
+            g = json.loads(f["cortes"]) if (f["cortes"] or "").startswith("{") else {}
+            g["cortes"] = editor.limpiar(d.get("cortes") or [], f["dur"] or 0)
+            c.execute("UPDATE archivos SET cortes=? WHERE id=?", (json.dumps(g), fid))
+            if acc == "aplicar" and g["cortes"]:
+                if f["estado"] in ("en_curso", "cambiando", "troceando", "equipo", "recortando"):
+                    return {"error": t("editor.ocupado", L())}
+                threading.Thread(target=editor_recortar, args=(fid, g["cortes"]), daemon=True).start()
+            return {"ok": True, "cortes": g["cortes"]}
+        if p == "/api/revision":
+            return revision(int(d["id"]), d.get("accion"))
         if p == "/api/cola/accion":
             ids = [int(x) for x in d.get("ids") or []]
             acc = d.get("accion")
@@ -1573,6 +1757,8 @@ class H(BaseHTTPRequestHandler):
                 elif acc == "ignorar":
                     c.execute("UPDATE archivos SET estado='ignorado', motivo=? WHERE id=? AND estado='pendiente'",
                               (t("motivo.a_mano", L()), fid))
+                elif acc in ("revisar", "no_revisar"):
+                    c.execute("UPDATE archivos SET revisar=? WHERE id=?", (1 if acc == "revisar" else 0, fid))
                 elif acc == "solo_cpu":
                     c.execute("UPDATE archivos SET solo_cpu=1 WHERE id=?", (fid,))
             return {"ok": True, "n": len(ids)}

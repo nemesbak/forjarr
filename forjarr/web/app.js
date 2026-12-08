@@ -12,6 +12,7 @@ const dur = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = M
 
 /* ───────────── iconos (trazos estilo Lucide) ───────────── */
 const P = {
+  tijera: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/>',
   panel: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   cola: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
   bibliotecas: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>',
@@ -453,9 +454,9 @@ VISTAS.panel = function () {
 
 /* ───────────── COLA ───────────── */
 let COLA = {estado: "pendiente", q: "", pag: 0, sel: new Set()};
-const ESTADO_CHIP = {hecho: "ok", saltado: "", error: "mal", ignorado: "", pendiente: "ascua", en_curso: "aviso", cambiando: "aviso", equipo: "aviso", troceando: "aviso"};
+const ESTADO_CHIP = {hecho: "ok", saltado: "", error: "mal", ignorado: "", pendiente: "ascua", en_curso: "aviso", cambiando: "aviso", equipo: "aviso", troceando: "aviso", revisar: "ascua", recortando: "aviso"};
 VISTAS.cola = async function () {
-  const ests = ["pendiente", "en_curso", "hecho", "saltado", "error", "ignorado", "todos"];
+  const ests = ["pendiente", "en_curso", "revisar", "hecho", "saltado", "error", "ignorado", "todos"];
   const d = await api(`/api/cola?estado=${COLA.estado}&q=${encodeURIComponent(COLA.q)}&pag=${COLA.pag}`);
   const pe = EST?.totales.por_estado || {};
   const filas = d.filas.map(f => `<tr>
@@ -600,6 +601,7 @@ function editarPerfil(p) {
       ${campo("texto", "c_solo_codecs", c.solo_codecs || "", t("cond.solo_codecs"), {ph: "h264, mpeg2video, vc1", ayuda: t("cond.solo_codecs_ayuda")})}
       ${campo("texto", "c_excluir", c.excluir || "", t("cond.excluir"), {ph: "/anime/, remux", ayuda: t("cond.excluir_ayuda")})}</div>`) +
     panel("extras", `<div class="form">${campo("bool", "conservar_nombre", p.conservar_nombre, t("prf.conservar_nombre"), {ayuda: t("prf.conservar_nombre_ayuda"), ancho: 1})}
+      ${campo("bool", "revisar", p.revisar, t("rev.marcar"), {ayuda: t("prf.revisar_ayuda"), ancho: 1})}
       ${campo("bool", "etiqueta", p.etiqueta, t("prf.etiqueta"), {ayuda: t("prf.etiqueta_ayuda"), ancho: 1})}</div>
       <div class="seccion-t prf-sep">${t("prf.pasos_video")}</div><p class="ayuda">${t("prf.pasos_video_ayuda")}</p><div class="pasos-zona" data-grupos="video,otros"></div>
       ${mas(campo("texto", "preset_cpu", (p.preset_cpu || {})[p.codec] || "", t("prf.preset_cpu"), {ayuda: t("prf.preset_cpu_ayuda"), ph: "medium"}))}`);
@@ -774,7 +776,7 @@ function datosPerfil() {
   const d = {id: temp.id || undefined, nombre: leer("nombre") || t("prf.sin_nombre"), codec, contenedor: leer("contenedor"), audio: leer("audio"), bits10: leer("bits10", "bool"),
     max_alto: leer("max_alto", "numero"), motores: PRF_MOT.filter(x => x.on).map(x => x.m), calidad: temp.calidad, vmaf: leer("vmaf", "bool"),
     vmaf_gpu: leer("vmaf_gpu", "numero"), vmaf_cpu: leer("vmaf_cpu", "numero"), vmaf_trozos: leer("vmaf_trozos", "numero"),
-    max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), prueba: leer("prueba", "bool"), calidad_auto: leer("calidad_auto", "bool"), recomprimir: leer("recomprimir", "bool"), etiqueta: leer("etiqueta", "bool"), conservar_nombre: leer("conservar_nombre", "bool"),
+    max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), prueba: leer("prueba", "bool"), calidad_auto: leer("calidad_auto", "bool"), recomprimir: leer("recomprimir", "bool"), etiqueta: leer("etiqueta", "bool"), conservar_nombre: leer("conservar_nombre", "bool"), revisar: leer("revisar", "bool"),
     idiomas_audio: leer("idiomas_audio") || "", idiomas_subs: leer("idiomas_subs") || "", quitar_comentarios: leer("quitar_comentarios", "bool"), quitar_subs: leer("quitar_subs", "bool"),
     preset_cpu: Object.assign({}, temp.preset_cpu || {}, leer("preset_cpu") ? {[codec]: leer("preset_cpu")} : {}),
     extras: temp.extras || [],
@@ -1274,7 +1276,111 @@ async function ficha(id) {
       ${fila(t("ficha.resolucion"), i.width ? `${i.width}×${i.height}` : "—", ok ? (i.width ? `${i.width}×${i.height}` : "—") : "—")}
       ${fila(t("ficha.bitrate"), i.kbps ? num(i.kbps) + " kbps" : "—", ok && i.dur ? num(Math.round(r.nuevo * 8 / i.dur / 1000)) + " kbps" : "—")}
       ${fila(t("ficha.pistas"), `${i.audios || 0} · ${i.subs || 0}`, "")}
-    </tbody></table>${r.motivo ? `<p class="ayuda">${esc(r.motivo)}</p>` : ""}</div>`);
+    </tbody></table>${r.motivo ? `<p class="ayuda">${esc(r.motivo)}</p>` : ""}
+    ${r.estado === "revisar" ? `<div class="revision"><b>${t("rev.titulo")}</b><p class="ayuda">${t("rev.ayuda")}</p>
+      ${r.estado === "revisar" ? `<div class="comparador" style="--x:50%"><img src="/api/foto/${r.id}/a" alt=""><img class="despues" src="/api/foto/${r.id}/d" alt=""><span class="et izq">${t("panel.antes")}</span><span class="et der">${t("panel.ahora")}</span><input type="range" min="0" max="100" value="50" oninput="this.parentNode.style.setProperty('--x', this.value + '%')"></div>` : ""}
+      <div class="botones"><button class="btn ascua" onclick="revisar(${r.id}, 'aprobar')">${ico("ok")}<span>${t("rev.aprobar")}</span></button>
+      <button class="btn" onclick="revisar(${r.id}, 'original')">${ico("prohibido")}<span>${t("rev.original")}</span></button>
+      <button class="btn" onclick="editorCortes(${r.id})">${ico("tijera")}<span>${t("rev.recortar")}</span></button></div></div>` : ""}
+    <div class="botones ficha-acc"><button class="btn" onclick="editorCortes(${r.id})">${ico("tijera")}<span>${t("editor.abrir")}</span></button>
+      ${["pendiente", "ignorado", "saltado", "error"].includes(r.estado) ? `<label class="chk-linea"><input type="checkbox" ${r.revisar ? "checked" : ""} onchange="api('/api/cola/accion', {ids: [${r.id}], accion: this.checked ? 'revisar' : 'no_revisar'}).then(() => toast(t('comun.guardado')))"> ${t("rev.marcar")}</label>` : ""}</div></div>`);
+}
+async function revisar(id, accion) {
+  if (accion === "original" && !confirm(t("rev.original_seguro"))) return;
+  await api("/api/revision", {id, accion}); toast(t(accion === "aprobar" ? "rev.aprobado" : "rev.descartado")); cerrar(); refrescar?.();
+}
+// ── editor de cortes: vista previa generada al vuelo, barra con miniaturas, tramos rojos que se arrastran
+const ED = {};
+const hms = s => { s = Math.max(0, s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = (s % 60).toFixed(1).padStart(4, "0"); return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + x; };
+const leerHms = v => String(v).split(":").reverse().reduce((a, x, k) => a + parseFloat(x || 0) * 60 ** k, 0);
+async function editorCortes(id) {
+  const r = await api(`/api/archivo?id=${id}`); if (!r.id) return;
+  Object.assign(ED, {id, dur: r.dur || 0, t0: 0, de: "o", cortes: (r.cortes.cortes || []).map(x => [...x]), propuestos: r.cortes.propuestos || [],
+    puntos: r.cortes.puntos || [], marca: null, hayNuevo: r.hay_nuevo, nombre: tituloDe(r.ruta)});
+  modal(`<div class="editor"><div class="t-cab"><div class="lista-txt"><h3>${ico("tijera")} ${esc(ED.nombre)}</h3><small class="tenue">${t("editor.ayuda")}</small></div><button class="btn btn-icono" onclick="cerrarEditor()">${ico("x")}</button></div>
+    <div class="ed-video"><video id="ed-v" autoplay playsinline controls></video><span id="ed-hora" class="ed-hora mono"></span>
+      ${ED.hayNuevo ? `<div class="ed-de"><button class="btn activo" id="ed-de-o" onclick="edDe('o')">${t("panel.antes")}</button><button class="btn" id="ed-de-n" onclick="edDe('n')">${t("panel.ahora")}</button></div>` : ""}</div>
+    <div class="ed-barra" id="ed-barra"><div class="ed-tira" id="ed-tira"></div><div id="ed-capas"></div><div class="ed-cabezal" id="ed-cab"></div></div>
+    <div class="botones ed-herr">
+      <button class="btn" onclick="edSalto(-10)" title="J">−10 s</button><button class="btn" onclick="edFot(-1)" title="←">◀︎ 1</button>
+      <button class="btn" onclick="edPlay()" title="Espacio">${ico("play")}</button><button class="btn" onclick="edFot(1)" title="→">1 ▶︎</button><button class="btn" onclick="edSalto(10)" title="L">+10 s</button>
+      <span class="sep"></span><button class="btn" onclick="edMarca('i')" title="I">[ ${t("editor.inicio")}</button><button class="btn" onclick="edMarca('o')" title="O">${t("editor.fin")} ]</button>
+      <span class="sep"></span><button class="btn" id="ed-det" onclick="edDetectar()">${ico("buscar")}<span>${t("editor.detectar")}</span></button></div>
+    <div id="ed-lista"></div>
+    <div class="modal-pie"><span class="tenue" id="ed-resumen"></span><button class="btn" onclick="edGuardar(false)">${t("comun.guardar")}</button><button class="btn ascua" onclick="edGuardar(true)">${ico("tijera")}<span>${t("editor.aplicar")}</span></button></div></div>`);
+  $("#modal .modal-caja").classList.add("ancha");
+  const v = $("#ed-v"); v.ontimeupdate = edPintarCabezal;
+  const barra = $("#ed-barra");
+  barra.onclick = e => { if (e.target.closest(".ed-asa")) return; const b = barra.getBoundingClientRect(); edIr((e.clientX - b.left) / b.width * ED.dur); };
+  document.addEventListener("keydown", edTeclas);
+  edTira(); edIr(0); edPintar(); edVigilar();
+}
+function cerrarEditor() { document.removeEventListener("keydown", edTeclas); clearTimeout(ED.vig); const v = $("#ed-v"); if (v) { v.pause(); v.removeAttribute("src"); v.load(); } cerrar(); }
+function edTeclas(e) {
+  if (!$("#ed-v") || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase(), acc = {i: () => edMarca("i"), o: () => edMarca("o"), " ": edPlay, arrowleft: () => edFot(-1), arrowright: () => edFot(1), j: () => edSalto(-10), l: () => edSalto(10)}[k];
+  if (acc) { e.preventDefault(); acc(); }
+}
+async function edTira() {
+  const r = await fetch(`/api/tira?id=${ED.id}`);
+  if (r.status === 202) { ED.tiraT = setTimeout(edTira, 3000); return; }
+  if (r.ok && $("#ed-tira")) $("#ed-tira").style.backgroundImage = `url(${URL.createObjectURL(await r.blob())})`;
+}
+const edAhora = () => ED.t0 + ($("#ed-v")?.currentTime || 0);
+function edIr(s) { ED.t0 = Math.max(0, Math.min(ED.dur - 1, s)); const v = $("#ed-v"); v.src = `/api/previa?id=${ED.id}&t=${ED.t0.toFixed(2)}&de=${ED.de}`; edPintarCabezal(); }
+function edDe(de) { const s = edAhora(); ED.de = de; $("#ed-de-o").classList.toggle("activo", de === "o"); $("#ed-de-n").classList.toggle("activo", de === "n"); edIr(s); }
+function edSalto(d) { const v = $("#ed-v"), s = v.currentTime + d; if (s >= 0 && v.buffered.length && s <= v.buffered.end(v.buffered.length - 1)) v.currentTime = s; else edIr(edAhora() + d); }
+function edFot(n) { const v = $("#ed-v"); v.pause(); v.currentTime = Math.max(0, v.currentTime + n / 24); }
+function edPlay() { const v = $("#ed-v"); v.paused ? v.play() : v.pause(); }
+function edMarca(cual) {
+  const s = edAhora();
+  if (cual === "i") { ED.marca = s; toast(t("editor.inicio_en", {t: hms(s)})); }
+  else if (ED.marca !== null && s > ED.marca) { ED.cortes.push([ED.marca, s]); ED.marca = null; edPintar(); }
+  else toast(t("editor.falta_inicio"), "mal");
+}
+function edPintarCabezal() { const c = $("#ed-cab"); if (c && ED.dur) { c.style.left = (edAhora() / ED.dur * 100) + "%"; $("#ed-hora").textContent = hms(edAhora()) + " / " + hms(ED.dur); } }
+function edPintar() {
+  ED.cortes.sort((a, b) => a[0] - b[0]);
+  const pc = s => (s / ED.dur * 100) + "%";
+  $("#ed-capas").innerHTML = ED.propuestos.filter(p => !ED.cortes.some(c => c[0] < p[1] && p[0] < c[1])).map((p, k) =>
+      `<div class="ed-prop" style="left:${pc(p[0])};width:${pc(p[1] - p[0])}" title="${t("editor.propuesto")}" onclick="event.stopPropagation();edAceptar(${k})"></div>`).join("") +
+    ED.puntos.map(x => `<div class="ed-punto" style="left:${pc(x)}"></div>`).join("") +
+    ED.cortes.map((c, k) => `<div class="ed-corte" style="left:${pc(c[0])};width:${pc(c[1] - c[0])}"><span class="ed-asa izq" onpointerdown="edArrastrar(event,${k},0)"></span><span class="ed-asa der" onpointerdown="edArrastrar(event,${k},1)"></span></div>`).join("");
+  const quita = ED.cortes.reduce((a, c) => a + c[1] - c[0], 0);
+  $("#ed-resumen").textContent = ED.cortes.length ? t("editor.resumen", {n: ED.cortes.length, q: hms(quita), d: hms(ED.dur - quita)}) : "";
+  $("#ed-lista").innerHTML = (ED.propuestos.length && ED.propuestos.some(p => !ED.cortes.some(c => c[0] < p[1] && p[0] < c[1])) ? `<p class="ayuda">${t("editor.hay_propuestos", {n: ED.propuestos.length})} <a href="#" onclick="edAceptarTodos();return false">${t("editor.aceptar_todos")}</a></p>` : "") +
+    (ED.cortes.length ? `<table class="ed-tabla"><tbody>${ED.cortes.map((c, k) => `<tr><td>${k + 1}</td>
+      <td><input class="mono" value="${hms(c[0])}" onchange="ED.cortes[${k}][0]=leerHms(this.value);edPintar()"> <button class="btn btn-icono" onclick="edIr(ED.cortes[${k}][0]-3)" title="${t("editor.ver")}">${ico("play")}</button></td>
+      <td><input class="mono" value="${hms(c[1])}" onchange="ED.cortes[${k}][1]=leerHms(this.value);edPintar()"> <button class="btn btn-icono" onclick="edIr(ED.cortes[${k}][1]-1)" title="${t("editor.ver")}">${ico("play")}</button></td>
+      <td class="tenue">${hms(c[1] - c[0])}</td><td><button class="btn btn-icono" onclick="ED.cortes.splice(${k},1);edPintar()">${ico("borrar")}</button></td></tr>`).join("")}</tbody></table>` : `<p class="ayuda">${t("editor.sin_cortes")}</p>`);
+}
+function edAceptar(k) { const libres = ED.propuestos.filter(p => !ED.cortes.some(c => c[0] < p[1] && p[0] < c[1])); ED.cortes.push([...libres[k]]); edPintar(); }
+function edAceptarTodos() { ED.propuestos.forEach(p => { if (!ED.cortes.some(c => c[0] < p[1] && p[0] < c[1])) ED.cortes.push([...p]); }); edPintar(); }
+function edArrastrar(e, k, lado) {
+  e.stopPropagation(); e.preventDefault();
+  const b = $("#ed-barra").getBoundingClientRect();
+  const mover = ev => { const s = Math.max(0, Math.min(ED.dur, (ev.clientX - b.left) / b.width * ED.dur)); ED.cortes[k][lado] = s; edPintar(); };
+  const soltar = () => { removeEventListener("pointermove", mover); removeEventListener("pointerup", soltar); const c = ED.cortes[k]; if (c[0] > c[1]) c.reverse(); edPintar(); edIr(c[lado] - (lado ? 1 : 3)); };
+  addEventListener("pointermove", mover); addEventListener("pointerup", soltar);
+}
+async function edDetectar() { await api("/api/editor", {id: ED.id, accion: "detectar"}); ED.detectando = true; edVigilar(); }
+async function edVigilar() {
+  if (!$("#ed-v")) return;
+  const r = await api(`/api/archivo?id=${ED.id}`), e = r.editor || {};
+  const bt = $("#ed-det");
+  if (e.fase === "detectando") { bt.disabled = true; bt.querySelector("span").textContent = t("editor.detectando", {p: e.pct || 0}); ED.vig = setTimeout(edVigilar, 2000); return; }
+  bt.disabled = false; bt.querySelector("span").textContent = t("editor.detectar");
+  if (ED.detectando) {
+    ED.detectando = false; ED.propuestos = r.cortes.propuestos || []; ED.puntos = r.cortes.puntos || []; edPintar();
+    toast(e.fase === "error" ? e.error : t("editor.detectados", {n: ED.propuestos.length}), e.fase === "error" ? "mal" : "");
+  }
+}
+async function edGuardar(aplicar) {
+  if (aplicar && !ED.cortes.length) return toast(t("editor.sin_cortes"), "mal");
+  if (aplicar && !confirm(t("editor.aplicar_seguro", {n: ED.cortes.length, q: hms(ED.cortes.reduce((a, c) => a + c[1] - c[0], 0))}))) return;
+  const r = await api("/api/editor", {id: ED.id, accion: aplicar ? "aplicar" : "guardar", cortes: ED.cortes});
+  ED.cortes = r.cortes || ED.cortes; edPintar();
+  toast(t(aplicar ? "editor.aplicando" : "comun.guardado")); if (aplicar) cerrarEditor();
 }
 // ── aviso del sistema cuando termina un archivo arrastrado y la web no está a la vista
 let ULT_EV = null;

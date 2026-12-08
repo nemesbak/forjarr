@@ -1,7 +1,7 @@
 """Pasos de audio: quitar, elegir, ordenar, convertir y añadir pistas. Las reglas de formato están en encoders."""
 from .. import encoders as E
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 VOL = ["", "normalizado", "nocturno"]
 
@@ -63,6 +63,20 @@ def _defecto(x, ctx):
     return [] if k is None else _disp(len(ctx["audios"]), k)
 
 
+def _sin_idioma(x, ctx):
+    """Pistas sin idioma («und»): se les pone el elegido. Emby/Jellyfin eligen mal el audio cuando no lo saben."""
+    cod = (E._IDIOMAS.get(x.get("idioma") or "es") or x.get("idioma") or "spa").split()[0]
+    out = []
+    for i, s in enumerate(ctx["audios"]):
+        if E._lang(s) in E._SIN_IDIOMA:
+            out += [f"-metadata:s:a:{i}", f"language={cod}"]
+    if x.get("subs"):
+        for i, s in enumerate(ctx.get("subs") or []):
+            if E._lang(s) in E._SIN_IDIOMA:
+                out += [f"-metadata:s:s:{i}", f"language={cod}"]
+    return out
+
+
 PASOS = [
     {"id": "audio_anadir", "grupo": "audio", "repetible": True, "anadir": _anadir,
      "opciones": [["idioma", "idi", "es"], ["formatos", "fmt", []], ["criterio", "sel", ["mejor", "primera"]],
@@ -75,6 +89,7 @@ PASOS = [
     {"id": "audio_uno_por_idioma", "grupo": "audio", "opciones": [], "pistas": _uno_por_idioma},
     {"id": "audio_ordenar", "grupo": "audio", "opciones": [["idioma", "idi", "es"]], "pistas": _ordenar, "final": _ordenar_final},
     {"id": "idioma_defecto", "grupo": "audio", "opciones": [["idioma", "idi", "es"]], "final": _defecto},
+    {"id": "idioma_sin", "grupo": "audio", "opciones": [["idioma", "idi", "es"], ["subs", "bool", False]], "final": _sin_idioma},
     {"id": "estereo", "grupo": "audio", "opciones": [["kbps", "num", 192]], "anadir": _estereo},
 ]
 

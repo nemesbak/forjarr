@@ -334,3 +334,4 @@ def recuperar():
     """Al arrancar el servidor: lo que se estaba cortando se deshace (sus nodos siguen, el corte no)."""
     for r in db().execute("SELECT id FROM archivos WHERE estado='troceando'").fetchall():
         deshacer_equipo(r["id"])
+    db().execute("UPDATE archivos SET estado='pendiente', motivo='recortar: se reinició a medias' WHERE estado='recortando'")
