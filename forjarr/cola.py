@@ -15,7 +15,7 @@ import shutil
 import threading
 import time
 
-from .db import ahora, db
+from .db import ahora, ajuste, db
 
 FALTAN = ("pendiente", "en_curso", "equipo", "troceando")          # lo que aún está por hacer
 EN_MARCHA = ("en_curso", "equipo", "troceando", "cambiando")       # la pestaña «En curso» de la cola
@@ -200,7 +200,8 @@ def progreso(nodo, trabajos):
                 base = {"fichero": os.path.basename(r["ruta"]), "size": r["size"]}
             v = _vivos.setdefault(j.id, {"fid": j.id, "motor": r["motor"], "nodo": nodo["id"], "nombre_nodo": nodo["nombre"],
                                          "desde": time.time() - (x.get("seg") or 0), **base})
-            if x.get("pct") != v.get("pct") or x.get("pausado") or v.get("pausado"):
+            # cambiar de fase también cuenta como avance: la medida de calidad previa puede tardar más de media hora
+            if x.get("pct") != v.get("pct") or x.get("pausado") or v.get("pausado") or x.get("fase", v.get("fase")) != v.get("fase"):
                 v["mov"] = time.time()
             v.update({k: x[k] for k in ("pct", "fps", "pausado", "fase") if k in x}, t=time.time())
             if atascado(v, atasco_seg) and not j.es_trozo:     # ffmpeg colgado (GPU, red…): se cancela y vuelve a la cola
@@ -208,7 +209,8 @@ def progreso(nodo, trabajos):
     for j, pct in parados:
         cancelar.append(j.id)
         f = c.execute("SELECT intentos FROM archivos WHERE id=?", (j.fid,)).fetchone()
-        marcar(j.fid, "pendiente", nodo=None, intentos=(f["intentos"] or 0) + 1,
+        i = (f["intentos"] or 0) + 1                       # como cualquier fallo: al llegar al máximo, a error
+        marcar(j.fid, "error" if i >= int(ajuste("max_intentos") or 2) else "pendiente", nodo=None, intentos=i,
                motivo=f"atascado {atasco_seg // 60} min en {pct:.0f} %")
     with _lock:
         for k in [k for k, v in _vivos.items() if v["nodo"] == nodo["id"] and k not in dice and time.time() - v["desde"] > 60]:

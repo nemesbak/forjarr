@@ -789,13 +789,14 @@ class Trabajo:
             if not bien:
                 raise RuntimeError(f"fotogramas {pb} vs {pa}")
             if not trozo:       # que se pueda ver: descodificar 3 trozos de 10 s (principio, mitad, final)
-                ok, msg = encoders.salud(out, fo["dur"], rapido=True)
+                ok, msg = encoders.salud(out, fo["dur"], rapido=True, solo_video=True)
                 if not ok and ("rror" in msg or msg.startswith("ffmpeg")):
                     raise RuntimeError(f"no se descodifica bien: {msg[-150:]}")
         except Exception as e:
             if os.path.exists(out):
                 os.remove(out)
-            v = None if trozo else veredicto.tras_fallo(prf, motor, f"comprobación: {e}")
+            # un trozo o una unión no se repiten con CPU: el servidor lo rehace entero en un equipo
+            v = None if (trozo or unir) else veredicto.tras_fallo(prf, motor, f"comprobación: {e}")
             if v:               # lo que sale mal con la gráfica se repite con el procesador
                 return self.resultado(**v)
             raise

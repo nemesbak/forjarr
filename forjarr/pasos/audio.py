@@ -3,11 +3,12 @@ import re
 
 from .. import encoders as E
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 VOL = ["", "normalizado", "nocturno"]
-# para «solo si falta», AC3 y EAC3 valen lo mismo: los dos los reproduce casi cualquier tele sin transcodificar
-IGUALES = {"ac3": {"ac3", "eac3"}, "eac3": {"ac3", "eac3"}}
+# para «solo si falta»: si se pide EAC3, un AC3 ya vale (lo reproduce todo lo que reproduce EAC3). Al revés no:
+# quien pide AC3 suele tener un amplificador o un navegador que no entiende EAC3
+IGUALES = {"eac3": {"ac3", "eac3"}}
 
 
 def _quitar(audios, x, ctx):
@@ -72,13 +73,15 @@ _TITULO = [(re.compile(r, re.I), c) for r, c in (
     (r"(?<![a-z])(castellano|espa[nñ]ol|spanish|latino|esp|spa)(?![a-z])", "spa"), (r"(?<![a-z])(english|ingl[eé]s|eng)(?![a-z])", "eng"),
     (r"(?<![a-z])(japanese|japon[eé]s|jpn|jap)(?![a-z])", "jpn"), (r"(?<![a-z])(french|franc[eé]s|fre|fra)(?![a-z])", "fre"),
     (r"(?<![a-z])(italian|italiano|ita)(?![a-z])", "ita"), (r"(?<![a-z])(german|alem[aá]n|deutsch|ger|deu)(?![a-z])", "ger"),
-    (r"(?<![a-z])(portuguese|portugu[eé]s|por)(?![a-z])", "por"), (r"(?<![a-z])(catal[aà]n?|cat)(?![a-z])", "cat"),
-    (r"(?<![a-z])(korean|coreano|kor)(?![a-z])", "kor"), (r"(?<![a-z])(chinese|chino|chi|zho)(?![a-z])", "chi"))]
+    (r"(?<![a-z])(portuguese|portugu[eé]s)(?![a-z])", "por"), (r"(?<![a-z])(catal[aà]n?)(?![a-z])", "cat"),
+    (r"(?<![a-z])(korean|coreano|kor)(?![a-z])", "kor"), (r"(?<![a-z])(chinese|chino|zho)(?![a-z])", "chi"))]
+# sin «por», «cat», «chi»: son palabras normales («Comentarios por el director»)
 
 
 def por_titulo(s):
     t = (s.get("tags") or {}).get("title") or ""
-    return next((c for r, c in _TITULO if r.search(t)), None)
+    hay = [(m.start(), c) for r, c in _TITULO for m in [r.search(t)] if m]
+    return min(hay)[1] if hay else None          # el primero que aparece en el título
 
 
 def _sin_idioma(x, ctx):
@@ -120,5 +123,5 @@ RECETAS = {
     "limpio": {"id": "audio_uno_por_idioma"},
     # solo DTS/TrueHD: muchas teles no los decodifican y el servidor tiene que transcodificar el audio
     "compatible": {"id": "audio_anadir", "idioma": "", "criterio": "mejor", "formatos": ["dts", "dts-hd", "truehd"], "a": "eac3",
-                   "canales": "6", "kbps": "", "volumen": "", "si_falta": True},
+                   "canales": "", "kbps": "", "volumen": "", "si_falta": True},
 }

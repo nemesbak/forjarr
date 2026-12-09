@@ -36,7 +36,9 @@ def sobra(info):
         return None
     if any(k in (d.get("side_data_type") or "") for k in ("DOVI", "Dolby") for d in v.get("side_data_list") or []):
         return None
-    n = justo(info)
+    # no se baja de 5.1: es lo que aceptan las teles con problemas y deja margen a picos de bitrate y fotogramas de
+    # referencia que la media del contenedor no ve (un 4.1 demasiado justo puede dar tirones en decodificadores estrictos)
+    n = max(justo(info), 153, key=ORDEN.index)
     return n if int(v.get("level") or 0) > n else None
 
 

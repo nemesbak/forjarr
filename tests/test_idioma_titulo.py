@@ -22,5 +22,12 @@ class Titulo(unittest.TestCase):
         self.assertEqual(out, ["-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=spa"])
 
 
+class Revision(unittest.TestCase):
+    def test_palabras_normales_no_son_idioma(self):
+        from forjarr.pasos.audio import por_titulo
+        self.assertIsNone(por_titulo({"tags": {"title": "Comentarios por el director"}}))
+        self.assertEqual(por_titulo({"tags": {"title": "English (con comentarios en castellano)"}}), "eng")
+
+
 if __name__ == "__main__":
     unittest.main()

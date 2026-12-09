@@ -1010,7 +1010,7 @@ def vigilar():
                 freno = plugins.llamar(m, "ocupado", opts)
                 if freno:
                     break
-            if freno != estado_srv["freno"]:
+            if bool(freno) != bool(estado_srv["freno"]):     # solo al empezar y al acabar (no por cada espectador más)
                 evento("info", freno if freno else t("ev.sin_freno", L()))
             estado_srv["freno"] = freno
             hoy = time.strftime("%Y-%m-%d")

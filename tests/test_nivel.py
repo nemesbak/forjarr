@@ -56,11 +56,11 @@ class Repaso(unittest.TestCase):
 
     def test_que_se_corrige(self):
         from forjarr import nivel
-        self.assertEqual(nivel.sobra(self.info(156)), 123)
-        self.assertIsNone(nivel.sobra(self.info(120)))                  # 4.0 ya vale
+        self.assertEqual(nivel.sobra(self.info(156)), 153)      # nunca por debajo de 5.1
+        self.assertIsNone(nivel.sobra(self.info(153)))                  # 5.1 ya vale
         self.assertIsNone(nivel.sobra(self.info(156, h=2160)))          # 4K: no se toca
         self.assertIsNone(nivel.sobra(self.info(156, dv=True)))         # Dolby Vision: no se toca
-        self.assertEqual(nivel.sobra(self.info(156, br=30000000)), 153)  # mucho bitrate: el level que lo cubre
+        self.assertEqual(nivel.sobra(self.info(186, br=50000000)), 156)  # mucho bitrate: el level que lo cubre
 
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "sin ffmpeg")
@@ -74,10 +74,10 @@ class RepasoReal(unittest.TestCase):
                         "-metadata:s:a:0", "language=spa", a], check=True)
         info = e.probe(a)
         n = nivel.sobra(info)
-        self.assertEqual(n, 123)
+        self.assertEqual(n, 153)
         nivel.arreglar(a, info, n)
         despues = e.probe(a)
-        self.assertEqual(despues["streams"][0]["level"], 123)
+        self.assertEqual(despues["streams"][0]["level"], 153)
         self.assertEqual(despues["streams"][1]["tags"].get("language"), "spa")
         self.assertEqual(os.listdir(d), ["a.mkv"])
         shutil.rmtree(d)

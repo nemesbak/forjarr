@@ -25,6 +25,8 @@ Un arreglo de un fallo lleva su prueba en `tests/` que fallaba antes del arreglo
 ## No hacer
 
 - No tocar las bases de datos de Jellyfin/Emby ni borrar originales fuera del flujo `cambiar()` (hay papelera).
+  Única excepción: `nivel.py` reescribe solo la etiqueta de level (remux idéntico comprobado con `huella`); guardar copia
+  de toda la biblioteca no cabe.
 - No meter datos personales, IPs, dominios ni claves: el repositorio es público.
 - No añadir dependencias de Python: la imagen solo lleva la biblioteca estándar y ffmpeg.
 - No silenciar errores con `except: pass` donde se pierden archivos; en conversión, ante la duda, el original se queda.

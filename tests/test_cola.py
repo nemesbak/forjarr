@@ -90,6 +90,25 @@ class TestArchivo(BaseCola):
         self.assertEqual((f["estado"], f["intentos"]), ("pendiente", 1))
         self.assertIn("atascado", f["motivo"])
 
+    def test_atascado_siempre_acaba_en_error(self):
+        fid, ruta = self.archivo()
+        db.db().execute("UPDATE archivos SET intentos=1 WHERE id=?", (fid,))
+        cola.asignar(fid, ODIN, "nvenc", ruta, 1000)
+        cola.progreso(ODIN, [{"fid": fid, "pct": 40, "fase": "convirtiendo"}])
+        cola._vivos[fid]["mov"] -= cola.ATASCO_SEG + 1
+        cola.progreso(ODIN, [{"fid": fid, "pct": 40, "fase": "convirtiendo"}])
+        f = db.db().execute("SELECT estado FROM archivos WHERE id=?", (fid,)).fetchone()
+        self.assertEqual(f["estado"], "error")
+
+    def test_medir_mucho_rato_no_es_atasco(self):
+        """Una 4K pasa >30 min midiendo calidad con pct 0; al empezar a convertir no se debe cancelar."""
+        fid, ruta = self.archivo()
+        cola.asignar(fid, ODIN, "nvenc", ruta, 1000)
+        cola.progreso(ODIN, [{"fid": fid, "pct": 0, "fase": "probando"}])
+        cola._vivos[fid]["mov"] -= cola.ATASCO_SEG + 1
+        cola._vivos[fid]["desde"] -= cola.ATASCO_SEG + 1
+        self.assertEqual(cola.progreso(ODIN, [{"fid": fid, "pct": 0, "fase": "convirtiendo"}]), [])
+
     def test_no_atascado_si_avanza_o_mide(self):
         self.assertFalse(cola.atascado({"pct": 40, "mov": 0, "fase": "comprobando"}, 60, ahora=10 ** 6))
         self.assertFalse(cola.atascado({"pct": 40, "mov": 0, "pausado": True, "fase": "convirtiendo"}, 60, ahora=10 ** 6))
