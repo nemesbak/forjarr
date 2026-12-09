@@ -9,7 +9,8 @@ COPY --from=ff8 /usr/local /opt/ff8
 # el 8 se compiló para Ubuntu 24.04: lleva consigo las pocas librerías del sistema que cambian en la 26.04
 COPY --from=ff8 /usr/lib/x86_64-linux-gnu/libxml2.so.2* /usr/lib/x86_64-linux-gnu/libicuuc.so.74* /usr/lib/x86_64-linux-gnu/libicudata.so.74* /opt/ff8/lib/
 RUN for b in ffmpeg ffprobe; do printf '#!/bin/sh\nLD_LIBRARY_PATH=/opt/ff8/lib exec /opt/ff8/bin/%s "$@"\n' "$b" > /opt/ff8/$b; chmod +x /opt/ff8/$b; done
-RUN apt-get update && apt-get install -y --no-install-recommends python3 procps unar mkvtoolnix && rm -rf /var/lib/apt/lists/*
+# los espejos de Ubuntu a veces publican el índice antes que los paquetes (404 pasajero): se reintenta unas veces
+RUN for i in 1 2 3 4 5; do apt-get update -o Acquire::Retries=3       && apt-get install -y --no-install-recommends -o Acquire::Retries=3 python3 procps unar mkvtoolnix && break;       echo "apt falló (intento $i), se reintenta en 30 s"; sleep 30; done     && command -v python3 && command -v mkvpropedit && rm -rf /var/lib/apt/lists/*
 COPY forjarr /app/forjarr
 WORKDIR /app
 ENV FORJARR_CONFIG=/config FORJARR_MODE=server FORJARR_PORT=8108 FORJARR_TMP=/tmp/forjarr \
