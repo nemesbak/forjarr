@@ -23,6 +23,9 @@ PLUGIN = {
          "label": {"es": "Rutas distintas (ruta en *arr=ruta en Forjarr, separadas por comas)",
                    "en": "Path mappings (*arr path=Forjarr path, comma separated)"}},
         {"k": "heredar", "tipo": "bool", "def": True, "label": {"es": "Heredar grupo e indexerFlags", "en": "Keep group and indexer flags"}},
+        {"k": "renombrar", "tipo": "bool", "def": False,
+         "label": {"es": "Renombrar con el formato de Sonarr/Radarr (el códec del nombre pasa a ser el nuevo)",
+                   "en": "Rename with Sonarr/Radarr naming (the codec in the name becomes the new one)"}},
     ],
 }
 
@@ -93,15 +96,33 @@ def despues_de_cambiar(ctx, opts):
         pedir(f"{url}/api/v3/command", "POST", {"name": "RescanSeries", "seriesId": iid}, cab)
     else:
         pedir(f"{url}/api/v3/command", "POST", {"name": "RescanMovie", "movieId": iid}, cab)
-    if not opts.get("heredar", True) or (a.get("flags") is None and not a.get("grupo")):
+    heredar = opts.get("heredar", True) and (a.get("flags") is not None or a.get("grupo"))
+    if not heredar and not opts.get("renombrar"):
         return
     for _ in range(30):            # el reescaneo tarda unos segundos
         time.sleep(4)
         for f in _archivos(a["d"]):
             if _a_forjarr(f.get("path") or "", opts) == ctx["nuevo"]:
-                if a.get("flags") is not None:
-                    f["indexerFlags"] = a["flags"]
-                if a.get("grupo"):
-                    f["releaseGroup"] = a["grupo"]
-                pedir(f"{url}/api/v3/{cosa}/{f['id']}", "PUT", f, cab)
+                if heredar:
+                    if a.get("flags") is not None:
+                        f["indexerFlags"] = a["flags"]
+                    if a.get("grupo"):
+                        f["releaseGroup"] = a["grupo"]
+                    pedir(f"{url}/api/v3/{cosa}/{f['id']}", "PUT", f, cab)
+                if opts.get("renombrar"):
+                    _renombrar(ctx, opts, a["d"], f["id"])
                 return
+
+
+def _renombrar(ctx, opts, d, fid):
+    """RenameFiles del propio *arr; Forjarr apunta la ruta nueva en ctx["renombrado"] para no perder el historial."""
+    app, url, cab, cosa, iid = d
+    campo = "seriesId" if app == "sonarr" else "movieId"
+    pedir(f"{url}/api/v3/command", "POST", {"name": "RenameFiles", campo: iid, "files": [fid]}, cab)
+    for _ in range(15):
+        time.sleep(4)
+        f = pedir(f"{url}/api/v3/{cosa}/{fid}", cabeceras=cab, timeout=30) or {}
+        p = _a_forjarr(f.get("path") or "", opts)
+        if p and p != ctx["nuevo"]:
+            ctx["renombrado"] = p
+            return

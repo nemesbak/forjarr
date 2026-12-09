@@ -945,6 +945,13 @@ def cambiar(fid, parte, n, d):
            {"ruta": nuevo, "original": viejo, "antes": f["size"], "despues": tam, "vmaf": d.get("vmaf")})
     for m, opts in activos("despues_de_cambiar"):
         plugins.llamar(m, "despues_de_cambiar", ctx, opts)
+    if ctx.get("renombrado") and os.path.isfile(ctx["renombrado"]):     # Sonarr/Radarr le puso el nombre con el códec nuevo
+        c = db()
+        c.execute("DELETE FROM archivos WHERE ruta=? AND id<>?", (ctx["renombrado"], fid))     # si el escaneo se adelantó
+        c.execute("UPDATE archivos SET ruta=? WHERE id=?", (ctx["renombrado"], fid))
+        for m, opts in activos("despues_de_cambiar"):
+            if m.PLUGIN["id"] == "servidor_multimedia":
+                plugins.llamar(m, "despues_de_cambiar", dict(ctx, viejo=ctx["nuevo"], nuevo=ctx["renombrado"]), opts)
 
 
 def vigilar():
