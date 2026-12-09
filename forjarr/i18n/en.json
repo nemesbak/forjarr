@@ -769,5 +769,7 @@
  "paso.idioma_sin": "Set language on untagged tracks",
  "paso.idioma_sin_ayuda": "Audio tracks tagged «und» (no language) get the chosen language, so Emby and Jellyfin pick the right one.",
  "paso.o_subs": "Subtitles too",
- "ev.nivel": "HEVC level fixed in {n} files (Android TVs now accept them)"
+ "ev.nivel": "HEVC level fixed in {n} files (Android TVs now accept them)",
+ "est.forzados": "With forced image subtitles ({n})",
+ "est.forzados_txt": "Forced PGS/VobSub subtitles: Emby and Jellyfin must burn them in and transcode the video. Better get them as SRT."
 }

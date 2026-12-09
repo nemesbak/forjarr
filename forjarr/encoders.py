@@ -243,6 +243,9 @@ def resumen(p, size=None):
         "dv": "DOVI" in sides.upper() or "dolby" in sides.lower(),
         "audios": sum(1 for s in p.get("streams", []) if s.get("codec_type") == "audio"),
         "subs": sum(1 for s in p.get("streams", []) if s.get("codec_type") == "subtitle"),
+        # forzados en imagen (PGS/VobSub): Emby/Jellyfin tienen que quemarlos y transcodificar el vídeo para casi todos
+        "forzado_img": any(s.get("codec_type") == "subtitle" and s.get("codec_name") in ("hdmv_pgs_subtitle", "dvd_subtitle")
+                           and (s.get("disposition") or {}).get("forced") for s in p.get("streams", [])),
     }
 
 

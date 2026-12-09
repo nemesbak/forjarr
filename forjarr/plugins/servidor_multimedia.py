@@ -26,6 +26,9 @@ PLUGIN = {
          "label": {"es": "Rutas distintas solo para Plex", "en": "Path mappings for Plex only"}},
         {"k": "ceder", "tipo": "bool", "def": True,
          "label": {"es": "Congelar mientras alguien ve algo transcodificado", "en": "Pause while someone watches a transcode"}},
+        {"k": "ceder_viendo", "tipo": "num", "def": 0,
+         "label": {"es": "Congelar también con tantas personas viendo algo (0 = no)",
+                   "en": "Also pause with this many people watching (0 = off)"}},
     ],
 }
 
@@ -72,14 +75,20 @@ def despues_de_cambiar(ctx, opts):
 def ocupado(opts):
     if not opts.get("ceder", True):
         return None
+    tope, viendo = int(opts.get("ceder_viendo") or 0), 0
     for n, url, cab in _mb(opts):
         try:
             for s in pedir(f"{url}/Sessions", cabeceras=cab, timeout=8) or []:
+                if not s.get("NowPlayingItem"):
+                    continue
+                viendo += 1
                 ti = s.get("TranscodingInfo")
-                if s.get("NowPlayingItem") and ti and not ti.get("IsVideoDirect", True):
+                if ti and not ti.get("IsVideoDirect", True):
                     return f"{n}: {s.get('UserName', '?')} viendo algo transcodificado"
         except Exception:
             pass
+    if tope and viendo >= tope:      # muchas a la vez leen del disco y tiran de red aunque no se transcodifique
+        return f"{viendo} personas viendo algo"
     url, tok = (opts.get("plex_url") or "").rstrip("/"), opts.get("plex_token")
     if url and tok:
         try:

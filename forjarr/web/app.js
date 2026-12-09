@@ -1173,6 +1173,8 @@ async function verEstadisticas(id, nombre) {
       ${bloque(t("est.contenedor"), e.contenedor, k => k.toUpperCase())}${bloque(t("est.salud"), e.salud, k => t("salud." + k))}</div>
     ${e.rotos.length ? `<div class="seccion"><div class="seccion-t">${t("salud.rotos", {n: num(e.rotos.length)})}</div><div class="rotos">${e.rotos.map(r =>
       `<div><span class="mono" title="${esc(r.ruta)}">${esc(r.ruta.split("/").pop())}</span><small>${esc(r.msg || "")}</small></div>`).join("")}</div></div>` : ""}
+    ${(e.forzados || []).length ? `<div class="seccion"><div class="seccion-t" title="${t("est.forzados_txt")}">${t("est.forzados", {n: num(e.forzados.length)})}</div><div class="rotos">${e.forzados.map(r =>
+      `<div><span class="mono" title="${esc(r)}">${esc(r.split("/").pop())}</span></div>`).join("")}</div></div>` : ""}
     <div class="modal-pie">${c ? `<span class="tenue">${t("salud.en_curso", {n: num(c.hechos), total: num(c.total), mal: num(c.mal)})}</span>
       <button class="btn peligro" onclick="pararSalud(${id});cerrar()">${ico("pausa")}<span>${t("salud.parar")}</span></button>`
       : `<button class="btn" onclick="comprobarSalud(${id},false,true);cerrar()" title="${t("salud.todo_txt")}">${ico("refrescar")}<span>${t("salud.todo")}</span></button>

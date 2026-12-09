@@ -413,6 +413,7 @@ def estadisticas(bid):
             "contenedor": cuenta(lambda f: os.path.splitext(f["ruta"])[1].lower().lstrip(".") or "?"), "hdr": cuenta(hdr),
             "salud": cuenta(lambda f: f["salud"] or "sin"),
             "rotos": [{"ruta": f["ruta"], "msg": f["salud_msg"]} for f in filas if f["salud"] == "mal"][:200],
+            "forzados": [f["ruta"] for f in filas if json.loads(f["info"] or "{}").get("forzado_img")][:200],
             "comprobando": estado_srv["salud"].get(bid)}
 
 
