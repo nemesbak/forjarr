@@ -274,6 +274,41 @@ def descodificados(f):
         return -1
 
 
+def desintercalado(f, dur=0):
+    """MB que separan en el archivo el vídeo y la pista de audio más alejada del mismo instante (a mitad). Un MKV con
+    un audio en bloque (al principio o al final) da DirectPlayError en ExoPlayer (Emby/Jellyfin en Android TV): lee en
+    orden y no llega. Cada audio se mira por separado: en un montaje el original va bien y el añadido no."""
+    try:
+        p = probe(f)
+    except Exception:
+        return 0
+    dur = dur or float((p.get("format") or {}).get("duration") or 0)
+    audios = {s["index"] for s in p.get("streams", []) if s.get("codec_type") == "audio"}
+    video = next((s["index"] for s in p.get("streams", []) if s.get("codec_type") == "video"
+                  and not (s.get("disposition") or {}).get("attached_pic")), None)
+    if not audios or video is None:
+        return 0
+    # una sola lectura de todas las pistas desde mitad (saltar con solo el audio puede obligar a leer el archivo entero)
+    try:
+        r = run([ffmpeg_bin("ffprobe"), "-v", "error", "-read_intervals", f"{max(0, dur / 2):.0f}%+#600",
+                 "-show_entries", "packet=stream_index,pos", "-of", "csv=p=0", f], timeout=120)
+    except Exception:
+        return 0
+    pos = {}
+    for linea in (r.stdout or "").splitlines():
+        k, _, x = linea.partition(",")
+        if k.isdigit() and int(k) not in pos and x.strip().isdigit():
+            pos[int(k)] = int(x)
+    if video not in pos:
+        return 0
+    if audios - set(pos):                  # 600 paquetes seguidos sin esa pista: está en otra parte del archivo
+        return 1 << 20
+    return max(abs(pos[video] - pos[a]) for a in audios) >> 20
+
+
+INTERCALADO_MB = 64        # más separación que esto entre audio y vídeo = mal intercalado
+
+
 def cuadran_fotogramas(src, out, margen=2):
     """(bien, fotogramas del convertido, del original). Si los paquetes no cuadran, se cuenta lo que el original
     da al descodificarlo: si el convertido tiene esos, no falta nada."""
@@ -727,14 +762,18 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
             aa += [f"-metadata:s:a:{i}", "title=DTS"]
         salen.append((sale_como(s, regla), _lang(s), s.get("channels") or 0))
     vind = vs.get("index", 0)
-    e = "1" if unir else "0"           # índice de entrada del original
+    # original con el audio en bloque: se abre dos veces (vídeo de una entrada, lo demás de otra) para que salga intercalado
+    doble = bool(p.get("_desintercalado")) and not unir
+    e = "1" if (unir or doble) else "0"           # índice de entrada del original (audio, subtítulos…)
     smap = [x.replace("0:", e + ":", 1) if x.startswith("0:") else x for x in smap]
     cmd = [ffmpeg_bin(), "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-nostats", "-progress", progreso]
     amap = [x for s in audios for x in ("-map", f"{e}:{s['index']}")]
     if unir:
         cmd += ["-f", "concat", "-safe", "0", "-i", unir, "-i", src, "-map", "0:v:0"] + amap + smap
     else:
-        cmd += ([] if copia else _hw_in(engine)) + ["-i", src, "-map", f"0:{vind}"] + amap + smap
+        cmd += ([] if copia else _hw_in(engine)) + ["-i", src] + (["-i", src] if doble else []) + ["-map", f"0:{vind}"] + amap + smap
+    if doble:
+        cmd += ["-max_interleave_delta", "0"]
     if not (mp4 or webm):
         cmd += ["-map", f"{e}:t?"]
     cmd += ["-map_chapters", e, "-map_metadata", e, "-fps_mode", "passthrough", "-max_muxing_queue_size", "4096"]

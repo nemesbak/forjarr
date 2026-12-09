@@ -740,6 +740,9 @@ class Trabajo:
         if d.get("equipo") and not trozo and not unir:     # hay más equipos con este motor: el servidor lo reparte en trozos
             log(f"[{self.fid}] largo: se reparte en trozos entre los equipos")
             return self.resultado(estado="trocear", perfil=prf, motor=motor, codec=d["codec"])
+        if not trozo and not unir and fi.get("audios") and encoders.desintercalado(src, fi["dur"]) > encoders.INTERCALADO_MB:
+            p["_desintercalado"] = True
+            log(f"[{self.fid}] el original tiene el audio en bloque: se intercala al convertir")
         cmd, n_subs, n_audios = encoders.comando(src, out, p, d["codec"], motor, prf, self.prog, solo_video=bool(trozo), unir=lista)
         # el muxer elige formato por la extensión: .part no la tiene
         cmd.insert(-1, "-f")
@@ -788,6 +791,8 @@ class Trabajo:
             bien, pb, pa = encoders.cuadran_fotogramas(src, out)
             if not bien:
                 raise RuntimeError(f"fotogramas {pb} vs {pa}")
+            if not trozo and fo["audios"] and encoders.desintercalado(out, fo["dur"]) > encoders.INTERCALADO_MB:
+                raise RuntimeError("audio sin intercalar con el vídeo (las teles Android no lo reproducen)")
             if not trozo:       # que se pueda ver: descodificar 3 trozos de 10 s (principio, mitad, final)
                 ok, msg = encoders.salud(out, fo["dur"], rapido=True, solo_video=True)
                 if not ok and ("rror" in msg or msg.startswith("ffmpeg")):
