@@ -236,6 +236,9 @@ def resumen(p, size=None):
     size = size or int((p.get("format") or {}).get("size") or 0)
     sides = json.dumps(v.get("side_data_list") or [])
     return {
+        # pistas que ffmpeg no sabe leer (DTS:X, vídeo cifrado «encv»…): no se pueden copiar ni convertir
+        "raras": [s.get("codec_tag_string") or s.get("codec_type") for s in p.get("streams", [])
+                  if s.get("codec_type") in ("video", "audio", "subtitle") and s.get("codec_name") in (None, "", "none", "unknown")],
         "codec": v.get("codec_name"), "width": v.get("width"), "height": v.get("height"),
         "fps": _fps(v),
         "pix": v.get("pix_fmt"), "dur": dur, "kbps": int(size * 8 / dur / 1000) if dur else 0,
@@ -361,8 +364,9 @@ def sacar_portadas(src, p, carpeta):
         ext = "png" if x.get("codec_name") == "png" else "jpg"
         nombre = tags.get("filename") or f"cover.{ext}"
         ruta = os.path.join(carpeta, f"portada-{len(out)}-{re.sub(r'[^A-Za-z0-9_.-]', '', nombre)}")
-        r = run([ffmpeg_bin(), "-v", "error", "-y", "-i", src, "-map", f"0:{x['index']}", "-c", "copy", "-frames:v", "1",
-                 "-f", "image2", ruta], timeout=300)
+        # descodificar, no «-c copy»: con copia ffmpeg lee el archivo entero (minutos por la red); así, 2 s
+        r = run([ffmpeg_bin(), "-v", "error", "-y", "-i", src, "-map", f"0:{x['index']}", "-frames:v", "1",
+                 "-c:v", "png" if ext == "png" else "mjpeg", "-q:v", "2", "-f", "image2", ruta], timeout=300)
         if r.returncode == 0 and os.path.isfile(ruta) and os.path.getsize(ruta) > 0:
             out.append({"ruta": ruta, "mime": tags.get("mimetype") or f"image/{'png' if ext == 'png' else 'jpeg'}",
                         "nombre": nombre})

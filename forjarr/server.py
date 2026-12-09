@@ -130,6 +130,8 @@ def condiciones(ruta, inf, prf):
 
 
 def decidir(bib, ruta, inf, prf, p=None):
+    if inf.get("raras"):                       # ffmpeg no las conoce: el original se queda tal cual, sin reintentar
+        return "saltado", t("motivo.pista_rara", L(), pistas=", ".join(inf["raras"]))
     if not inf.get("codec"):
         return "error", "sin vídeo"
     cond = condiciones(ruta, inf, prf)
