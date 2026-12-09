@@ -33,6 +33,16 @@ Los tres son buenos proyectos. Forjarr existe porque:
 
 Además, Forjarr es exigente con la calidad. La mayoría de herramientas convierten y cruzan los dedos; Forjarr mide y, si hay dudas, se queda con el original.
 
+| | Forjarr | Tdarr | Unmanic | FileFlows |
+|---|---|---|---|---|
+| Código abierto | ✅ GPL-3.0 | ❌ | ✅ | ❌ |
+| Varios equipos | ✅ gratis, sin límite | ✅ | ❌ | ✅ (de pago) |
+| Equipos sin carpetas compartidas | ✅ sin límite de tamaño | de pago | — | ✅ |
+| VMAF antes de sustituir | ✅ el peor de 3 trozos | plugin | ❌ | plugin |
+| Repetir con CPU si la GPU no da la calidad | ✅ | ❌ | ❌ | ❌ |
+| Se aparta si alguien ve algo o juega | ✅ | ❌ | ❌ | ❌ |
+| Sonarr/Radarr: reescaneo y renombrado | ✅ | plugin | plugin | ✅ |
+
 ## Qué hace
 
 - **Los nodos encuentran el servidor solos.** Arranca un nodo en cualquier equipo de tu red y aparecerá en la interfaz esperando a que lo aceptes. Si no ve tus carpetas, descarga el archivo y sube el resultado, sin límite de tamaño.
@@ -167,6 +177,10 @@ def filtro(path, info, opts):
 ## API
 
 Todo lo que hace la interfaz pasa por una API JSON. Envía la clave de **Ajustes** en la cabecera `X-Api-Key`. Por ejemplo: `GET /api/estado`, `GET /api/cola?estado=pendiente`, `POST /api/pausa {"pausa": true}`.
+
+## Colaborar
+
+Fallos e ideas en [Issues](https://github.com/nemesbak/forjarr/issues) y [Discussions](https://github.com/nemesbak/forjarr/discussions). Antes de un pull request, lee [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licencia
 

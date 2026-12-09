@@ -33,6 +33,16 @@ All three are good projects. Forjarr exists because:
 
 Forjarr is also opinionated about quality. Most tools convert and hope; Forjarr measures and keeps the original when in doubt.
 
+| | Forjarr | Tdarr | Unmanic | FileFlows |
+|---|---|---|---|---|
+| Open source | ✅ GPL-3.0 | ❌ | ✅ | ❌ |
+| Several machines | ✅ free, unlimited | ✅ | ❌ | ✅ (paid tiers) |
+| Nodes without shared storage | ✅ no size cap | paid | — | ✅ |
+| VMAF check before replacing | ✅ worst of 3 segments | plugin | ❌ | plugin |
+| GPU → CPU retry when quality falls short | ✅ | ❌ | ❌ | ❌ |
+| Pauses while someone streams / games | ✅ | ❌ | ❌ | ❌ |
+| Sonarr/Radarr rescan and rename | ✅ | plugin | plugin | ✅ |
+
 ## What it does
 
 - **Nodes find the server on their own.** Start a node anywhere on your LAN and it shows up in the UI waiting for you to accept it. A node that can't see your shares downloads the file and uploads the result, with no size limit.
@@ -88,7 +98,7 @@ services:
 
 ## Unraid
 
-Copy [`unraid/forjarr.xml`](unraid/forjarr.xml) for the server, or [`unraid/forjarr-node.xml`](unraid/forjarr-node.xml) for a node, into `/boot/config/plugins/dockerMan/templates-user/` and add it from **Docker → Add Container**. A Community Applications listing is on the way.
+Copy [`unraid/forjarr.xml`](unraid/forjarr.xml) for the server, or [`unraid/forjarr-node.xml`](unraid/forjarr-node.xml) for a node, into `/boot/config/plugins/dockerMan/templates-user/` and add it from **Docker → Add Container**. A Community Applications listing has been requested.
 
 For NVIDIA cards, install the *Nvidia Driver* plugin; the template already includes `--runtime=nvidia`.
 
@@ -167,6 +177,10 @@ def filtro(path, info, opts):
 ## API
 
 Everything the UI does goes through a JSON API. Send the key from **Settings** in the `X-Api-Key` header. For example: `GET /api/estado`, `GET /api/cola?estado=pendiente`, `POST /api/pausa {"pausa": true}`.
+
+## Contributing
+
+Bug reports and ideas are welcome in [Issues](https://github.com/nemesbak/forjarr/issues) and [Discussions](https://github.com/nemesbak/forjarr/discussions). See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## License
 

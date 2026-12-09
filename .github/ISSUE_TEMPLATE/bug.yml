@@ -1,0 +1,16 @@
+name: Bug report / Fallo
+description: Something doesn't work / Algo no funciona
+labels: [bug]
+body:
+  - type: input
+    attributes: {label: Forjarr version / versión, description: "Bottom of the Settings screen / Abajo en Ajustes"}
+    validations: {required: true}
+  - type: dropdown
+    attributes: {label: Where / Dónde, options: [Server, Linux/Unraid node, Windows node]}
+  - type: input
+    attributes: {label: Hardware (GPU / CPU)}
+  - type: textarea
+    attributes: {label: What happened / Qué pasó, description: "Steps, expected vs actual / Pasos, qué esperabas y qué ocurrió"}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: Log, description: "Events screen or `docker logs forjarr` (remove paths you don't want to share)", render: text}
