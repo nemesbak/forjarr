@@ -165,12 +165,23 @@ def devolver_del_nodo(nid, mas_viejos_que=None, salvo=()):
     return devueltos
 
 
+ATASCO_SEG = 30 * 60     # sin avanzar el porcentaje durante media hora mientras convierte = colgado
+
+
+def atascado(v, seg, ahora=None):
+    """Solo mientras convierte y sin pausa: VMAF, subida, prueba o unión pueden ir sin porcentaje."""
+    if v.get("fase") != "convirtiendo" or v.get("pausado") or (v.get("pct") or 0) >= 100:
+        return False
+    return (ahora or time.time()) - v.get("mov", v.get("desde", time.time())) > seg
+
+
 def progreso(nodo, trabajos):
     """Latido de un nodo: actualiza su directo, devuelve a la cola lo que dejó de nombrar y dice qué debe cancelar."""
     dice = {int(x["fid"]) for x in trabajos}
     devolver_del_nodo(nodo["id"], mas_viejos_que=120, salvo=dice)
     c = db()
     cancelar = []
+    atasco_seg, parados = ATASCO_SEG, []
     for x in trabajos:
         j = Trabajo.de_id(x["fid"])
         if j.es_trozo:
@@ -189,7 +200,16 @@ def progreso(nodo, trabajos):
                 base = {"fichero": os.path.basename(r["ruta"]), "size": r["size"]}
             v = _vivos.setdefault(j.id, {"fid": j.id, "motor": r["motor"], "nodo": nodo["id"], "nombre_nodo": nodo["nombre"],
                                          "desde": time.time() - (x.get("seg") or 0), **base})
+            if x.get("pct") != v.get("pct") or x.get("pausado") or v.get("pausado"):
+                v["mov"] = time.time()
             v.update({k: x[k] for k in ("pct", "fps", "pausado", "fase") if k in x}, t=time.time())
+            if atascado(v, atasco_seg) and not j.es_trozo:     # ffmpeg colgado (GPU, red…): se cancela y vuelve a la cola
+                parados.append((j, v.get("pct") or 0))
+    for j, pct in parados:
+        cancelar.append(j.id)
+        f = c.execute("SELECT intentos FROM archivos WHERE id=?", (j.fid,)).fetchone()
+        marcar(j.fid, "pendiente", nodo=None, intentos=(f["intentos"] or 0) + 1,
+               motivo=f"atascado {atasco_seg // 60} min en {pct:.0f} %")
     with _lock:
         for k in [k for k, v in _vivos.items() if v["nodo"] == nodo["id"] and k not in dice and time.time() - v["desde"] > 60]:
             _vivos.pop(k, None)

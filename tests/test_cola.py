@@ -80,6 +80,21 @@ class TestArchivo(BaseCola):
         self.assertEqual(cola.progreso(ODIN, [{"fid": fid, "pct": 40}]), [fid])
         self.assertIsNone(cola.vivo(fid))
 
+    def test_atascado_vuelve_a_la_cola(self):
+        fid, ruta = self.archivo()
+        cola.asignar(fid, ODIN, "nvenc", ruta, 1000)
+        self.assertEqual(cola.progreso(ODIN, [{"fid": fid, "pct": 40, "fase": "convirtiendo"}]), [])
+        cola._vivos[fid]["mov"] -= cola.ATASCO_SEG + 1                  # media hora sin moverse del 40 %
+        self.assertEqual(cola.progreso(ODIN, [{"fid": fid, "pct": 40, "fase": "convirtiendo"}]), [fid])
+        f = db.db().execute("SELECT estado, intentos, motivo FROM archivos WHERE id=?", (fid,)).fetchone()
+        self.assertEqual((f["estado"], f["intentos"]), ("pendiente", 1))
+        self.assertIn("atascado", f["motivo"])
+
+    def test_no_atascado_si_avanza_o_mide(self):
+        self.assertFalse(cola.atascado({"pct": 40, "mov": 0, "fase": "comprobando"}, 60, ahora=10 ** 6))
+        self.assertFalse(cola.atascado({"pct": 40, "mov": 0, "pausado": True, "fase": "convirtiendo"}, 60, ahora=10 ** 6))
+        self.assertTrue(cola.atascado({"pct": 40, "mov": 0, "fase": "convirtiendo"}, 60, ahora=10 ** 6))
+
     def test_latido_devuelve_lo_olvidado(self):
         fid, ruta = self.archivo()
         cola.asignar(fid, ODIN, "nvenc", ruta, 1000)

@@ -607,6 +607,8 @@ def coger(n, libres):
                 continue
             if libres.get(cola.hueco(motor), 0) < 1:
                 continue
+            if not hay_sitio(f["ruta"], f["size"]):      # el convertido se escribe junto al original (como «cache full» de Tdarr)
+                continue
             if not cola.asignar(f["id"], n, motor, f["ruta"], f["size"]):
                 break
             return {"fid": f["id"], "ruta": f["ruta"], "size": f["size"], "dur": f["dur"], "motor": motor, "codec": prf["codec"],
@@ -622,6 +624,14 @@ def coger(n, libres):
 # servidor los une con el audio, subtítulos y capítulos del original y pasa las mismas comprobaciones y VMAF de siempre.
 # Mismo motor en todos los trozos: mezclar NVENC con AMF o CPU daría trozos que no se pueden unir.
 SEG_TROZO = 600
+
+
+def hay_sitio(ruta, size, minimo_gb=20):
+    """¿Cabe el convertido junto al original? Peor caso: tan grande como el original, más un margen."""
+    try:
+        return shutil.disk_usage(os.path.dirname(ruta)).free > (size or 0) + minimo_gb * 1e9
+    except OSError:
+        return True                    # sin poder medirlo no se bloquea: el nodo fallará y lo dirá
 
 
 def vale_equipo(n, f, aj, codec, motor):
@@ -954,6 +964,20 @@ def cambiar(fid, parte, n, d):
                 plugins.llamar(m, "despues_de_cambiar", dict(ctx, viejo=ctx["nuevo"], nuevo=ctx["renombrado"]), opts)
 
 
+def copia_bd(quedan=7):
+    """Copia diaria de la base (API de copia de SQLite: coherente aunque se esté escribiendo). Se guardan 7 días."""
+    import sqlite3
+    d = os.path.join(config_dir(), "copias")
+    os.makedirs(d, exist_ok=True)
+    destino = sqlite3.connect(os.path.join(d, time.strftime("forjarr-%Y%m%d.db")))
+    try:
+        db().backup(destino)
+    finally:
+        destino.close()
+    for viejo in sorted(x for x in os.listdir(d) if x.startswith("forjarr-") and x.endswith(".db"))[:-quedan]:
+        os.remove(os.path.join(d, viejo))
+
+
 def vigilar():
     """Nodos sin latido -> lo suyo a la cola. Plugins «ocupado» -> freno. Resumen diario."""
     # Los que ya llevaban tiempo apagados al arrancar no se vuelven a anunciar en cada reinicio
@@ -991,6 +1015,9 @@ def vigilar():
             if time.localtime().tm_hour >= int(ajuste("resumen_hora") or 9) and ajuste("resumen_dia") != hoy:
                 poner("resumen_dia", hoy)
                 evento("resumen", "<b>" + t("res.titulo", L()) + "</b>\n" + "\n".join(resumen_txt()))
+            if ajuste("copia_dia") != hoy:
+                poner("copia_dia", hoy)
+                copia_bd()
             c.execute("DELETE FROM eventos WHERE fecha < ?", (time.strftime("%Y-%m-%d", time.localtime(time.time() - 30 * 86400)),))
             cola.barrer_restos()
         except Exception:
