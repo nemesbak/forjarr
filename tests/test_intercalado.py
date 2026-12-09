@@ -21,6 +21,11 @@ class Comando(unittest.TestCase):
         self.assertIn("1:1", cmd)
         self.assertIn("-max_interleave_delta", cmd)
 
+    def test_unir_trozos_intercala(self):
+        """Star Wars VII: 14 trozos unidos con el audio del original salieron con el audio en bloque."""
+        cmd = e.comando("a.mkv", "b.mkv", self.p(), "hevc", "cpu", {}, "pipe:1", unir="lista.txt")[0]
+        self.assertIn("-max_interleave_delta", cmd)
+
     def test_normal_una_entrada(self):
         cmd = e.comando("a.mkv", "b.mkv", self.p(), "hevc", "cpu", {}, "pipe:1")[0]
         self.assertEqual(cmd.count("-i"), 1)

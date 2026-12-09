@@ -772,7 +772,7 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
         cmd += ["-f", "concat", "-safe", "0", "-i", unir, "-i", src, "-map", "0:v:0"] + amap + smap
     else:
         cmd += ([] if copia else _hw_in(engine)) + ["-i", src] + (["-i", src] if doble else []) + ["-map", f"0:{vind}"] + amap + smap
-    if doble:
+    if doble or unir:       # dos entradas que se leen a ritmos distintos: sin esto el audio puede salir en bloque
         cmd += ["-max_interleave_delta", "0"]
     if not (mp4 or webm):
         cmd += ["-map", f"{e}:t?"]
