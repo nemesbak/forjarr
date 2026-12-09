@@ -62,6 +62,7 @@ class Arreglar(unittest.TestCase):
 
 
 
+@unittest.skipUnless(shutil.which("ffmpeg"), "sin ffmpeg")
 class Intercalar(unittest.TestCase):
     def test_remux_deja_pistas_y_no_deja_restos(self):
         d = tempfile.mkdtemp()
