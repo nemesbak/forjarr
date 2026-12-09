@@ -1,9 +1,9 @@
 [
  {
   "id": "audio",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "api": 1,
-  "sha256": "5fb1e9f2eaa66e6269adc3a25b183788cff9a380c3fb5329e6e552f1eeee5a5d",
+  "sha256": "e893af0036342186968c630f4b30f004b7c2a9e4f9343cda93e5a763b46ca6c2",
   "url": "https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/pasos/audio.py"
  },
  {

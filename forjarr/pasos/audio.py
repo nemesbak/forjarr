@@ -1,9 +1,11 @@
 """Pasos de audio: quitar, elegir, ordenar, convertir y añadir pistas. Las reglas de formato están en encoders."""
 from .. import encoders as E
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 VOL = ["", "normalizado", "nocturno"]
+# para «solo si falta», AC3 y EAC3 valen lo mismo: los dos los reproduce casi cualquier tele sin transcodificar
+IGUALES = {"ac3": {"ac3", "eac3"}, "eac3": {"ac3", "eac3"}}
 
 
 def _quitar(audios, x, ctx):
@@ -34,7 +36,7 @@ def _anadir(x, ctx):
     if x.get("si_falta", True) and x.get("criterio") is not None:     # «solo si no hay ya una así» (como Tdarr)
         a = x.get("a") or "aac"
         ch = int(x.get("canales") or 0) or min(src.get("channels") or 2, E.AUDIO_MAX_CANALES.get(a, 8))
-        if any(f == a and (not x.get("idioma") or lg in E.idiomas(x["idioma"])) and c >= ch for f, lg, c in ctx["salen"]):
+        if any(f in IGUALES.get(a, {a}) and (not x.get("idioma") or lg in E.idiomas(x["idioma"])) and c >= ch for f, lg, c in ctx["salen"]):
             return []
     return [{"de": src, "regla": x, "titulo": x.get("titulo") or E.nombre_audio(x, src)}]
 
@@ -99,4 +101,7 @@ RECETAS = {
     "nucleo": {"id": "audio_convertir", "formatos": ["dts-hd"], "idioma": "", "a": "nucleo", "canales": "", "kbps": "", "volumen": ""},
     "ligero": {"id": "audio_convertir", "formatos": ["truehd", "dts-hd", "flac", "pcm"], "idioma": "", "a": "eac3", "canales": "", "kbps": "", "volumen": ""},
     "limpio": {"id": "audio_uno_por_idioma"},
+    # solo DTS/TrueHD: muchas teles no los decodifican y el servidor tiene que transcodificar el audio
+    "compatible": {"id": "audio_anadir", "idioma": "", "criterio": "mejor", "formatos": ["dts", "dts-hd", "truehd"], "a": "eac3",
+                   "canales": "6", "kbps": "", "volumen": "", "si_falta": True},
 }
