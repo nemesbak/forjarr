@@ -1,7 +1,9 @@
 """Pasos de audio: quitar, elegir, ordenar, convertir y añadir pistas. Las reglas de formato están en encoders."""
+import re
+
 from .. import encoders as E
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 VOL = ["", "normalizado", "nocturno"]
 # para «solo si falta», AC3 y EAC3 valen lo mismo: los dos los reproduce casi cualquier tele sin transcodificar
@@ -65,17 +67,32 @@ def _defecto(x, ctx):
     return [] if k is None else _disp(len(ctx["audios"]), k)
 
 
+# idioma deducido del título de la pista (como «Set Language From Title» de FileFlows): «Castellano», «English [VO]»…
+_TITULO = [(re.compile(r, re.I), c) for r, c in (
+    (r"(?<![a-z])(castellano|espa[nñ]ol|spanish|latino|esp|spa)(?![a-z])", "spa"), (r"(?<![a-z])(english|ingl[eé]s|eng)(?![a-z])", "eng"),
+    (r"(?<![a-z])(japanese|japon[eé]s|jpn|jap)(?![a-z])", "jpn"), (r"(?<![a-z])(french|franc[eé]s|fre|fra)(?![a-z])", "fre"),
+    (r"(?<![a-z])(italian|italiano|ita)(?![a-z])", "ita"), (r"(?<![a-z])(german|alem[aá]n|deutsch|ger|deu)(?![a-z])", "ger"),
+    (r"(?<![a-z])(portuguese|portugu[eé]s|por)(?![a-z])", "por"), (r"(?<![a-z])(catal[aà]n?|cat)(?![a-z])", "cat"),
+    (r"(?<![a-z])(korean|coreano|kor)(?![a-z])", "kor"), (r"(?<![a-z])(chinese|chino|chi|zho)(?![a-z])", "chi"))]
+
+
+def por_titulo(s):
+    t = (s.get("tags") or {}).get("title") or ""
+    return next((c for r, c in _TITULO if r.search(t)), None)
+
+
 def _sin_idioma(x, ctx):
-    """Pistas sin idioma («und»): se les pone el elegido. Emby/Jellyfin eligen mal el audio cuando no lo saben."""
+    """Pistas sin idioma («und»): el del título si lo dice («Castellano», «English»…); si no, el elegido.
+    Emby/Jellyfin eligen mal el audio cuando no lo saben."""
     cod = (E._IDIOMAS.get(x.get("idioma") or "es") or x.get("idioma") or "spa").split()[0]
     out = []
     for i, s in enumerate(ctx["audios"]):
         if E._lang(s) in E._SIN_IDIOMA:
-            out += [f"-metadata:s:a:{i}", f"language={cod}"]
+            out += [f"-metadata:s:a:{i}", f"language={por_titulo(s) or cod}"]
     if x.get("subs"):
         for i, s in enumerate(ctx.get("subs") or []):
             if E._lang(s) in E._SIN_IDIOMA:
-                out += [f"-metadata:s:s:{i}", f"language={cod}"]
+                out += [f"-metadata:s:s:{i}", f"language={por_titulo(s) or cod}"]
     return out
 
 
