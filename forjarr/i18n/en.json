@@ -768,5 +768,6 @@
  "prf.revisar_ayuda": "Every converted file waits in «Review» for your approval (compare it, cut it or keep the original).",
  "paso.idioma_sin": "Set language on untagged tracks",
  "paso.idioma_sin_ayuda": "Audio tracks tagged «und» (no language) get the chosen language, so Emby and Jellyfin pick the right one.",
- "paso.o_subs": "Subtitles too"
+ "paso.o_subs": "Subtitles too",
+ "ev.nivel": "HEVC level fixed in {n} files (Android TVs now accept them)"
 }

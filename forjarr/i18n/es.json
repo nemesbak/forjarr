@@ -768,5 +768,6 @@
  "prf.revisar_ayuda": "Cada archivo convertido espera en «Revisar» a que lo apruebes (compararlo, recortarlo o quedarte el original).",
  "paso.idioma_sin": "Poner idioma a las pistas sin él",
  "paso.idioma_sin_ayuda": "Las pistas de audio marcadas «und» (sin idioma) pasan a llevar el idioma elegido, para que Emby y Jellyfin escojan bien.",
- "paso.o_subs": "También los subtítulos"
+ "paso.o_subs": "También los subtítulos",
+ "ev.nivel": "Level HEVC corregido en {n} archivos (las teles Android ya los aceptan)"
 }

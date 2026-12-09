@@ -46,5 +46,42 @@ class Real(unittest.TestCase):
         shutil.rmtree(d)
 
 
+
+class Repaso(unittest.TestCase):
+    """El repaso nocturno de archivos ya hechos: qué se toca y qué no."""
+    def info(self, level, h=1080, br=6000000, dv=False):
+        v = {"codec_type": "video", "codec_name": "hevc", "width": 1920, "height": h, "avg_frame_rate": "24000/1001",
+             "level": level, "side_data_list": [{"side_data_type": "DOVI configuration record"}] if dv else []}
+        return {"streams": [v], "format": {"bit_rate": str(br), "duration": "100"}}
+
+    def test_que_se_corrige(self):
+        from forjarr import nivel
+        self.assertEqual(nivel.sobra(self.info(156)), 123)
+        self.assertIsNone(nivel.sobra(self.info(120)))                  # 4.0 ya vale
+        self.assertIsNone(nivel.sobra(self.info(156, h=2160)))          # 4K: no se toca
+        self.assertIsNone(nivel.sobra(self.info(156, dv=True)))         # Dolby Vision: no se toca
+        self.assertEqual(nivel.sobra(self.info(156, br=30000000)), 153)  # mucho bitrate: el level que lo cubre
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "sin ffmpeg")
+class RepasoReal(unittest.TestCase):
+    def test_arreglar_cambia_el_level_y_deja_pistas(self):
+        from forjarr import nivel
+        d = tempfile.mkdtemp()
+        a = os.path.join(d, "a.mkv")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=d=2:s=1920x1080:r=24", "-f", "lavfi",
+                        "-i", "sine=d=2", "-c:v", "libx265", "-x265-params", "level-idc=52:log-level=error", "-c:a", "aac",
+                        "-metadata:s:a:0", "language=spa", a], check=True)
+        info = e.probe(a)
+        n = nivel.sobra(info)
+        self.assertEqual(n, 123)
+        nivel.arreglar(a, info, n)
+        despues = e.probe(a)
+        self.assertEqual(despues["streams"][0]["level"], 123)
+        self.assertEqual(despues["streams"][1]["tags"].get("language"), "spa")
+        self.assertEqual(os.listdir(d), ["a.mkv"])
+        shutil.rmtree(d)
+
+
 if __name__ == "__main__":
     unittest.main()

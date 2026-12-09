@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import cola, discovery, editor, encoders, modulos, plugins, rar
 from . import estadisticas as bps
+from . import nivel as niv
 from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, ffmpeg_bin, gb, huella, log, t
 from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
 
@@ -471,6 +472,67 @@ def bucle_estadisticas():
             evento("info", t("ev.estadisticas", L(), n=hechos))
             hechos = 0
         time.sleep(5 if filas else 300)
+
+
+def de_noche():
+    """Horas para trabajos que reescriben archivos enteros (ajuste «noche», p. ej. «1-9»)."""
+    try:
+        a, b = (int(x) for x in str(ajuste("noche") or "1-9").split("-"))
+    except ValueError:
+        a, b = 1, 9
+    h = time.localtime().tm_hour
+    return a <= h < b if a <= b else (h >= a or h < b)
+
+
+def avisar_servidor(ruta):
+    """Emby/Jellyfin/Plex releen el archivo (solo el plugin del servidor multimedia: no es una conversión)."""
+    for m, opts in activos("despues_de_cambiar"):
+        if m.PLUGIN["id"] == "servidor_multimedia":
+            plugins.llamar(m, "despues_de_cambiar", {"viejo": ruta, "nuevo": ruta, "info": {}, "datos": {}}, opts)
+
+
+def corregir_nivel(f):
+    """nivel: 1 = bien, 2 = arreglado, 3 = falló (se queda el original), 4 = no se toca (no está, enlace duro)."""
+    c, ruta = db(), f["ruta"]
+    if not os.path.isfile(ruta) or os.stat(ruta).st_nlink > 1:     # enlazado con una descarga que siembra: no
+        c.execute("UPDATE archivos SET nivel=4 WHERE id=?", (f["id"],))
+        return False
+    try:
+        info = encoders.probe(ruta)
+        n = niv.sobra(info)
+        if not n:
+            c.execute("UPDATE archivos SET nivel=1 WHERE id=?", (f["id"],))
+            return False
+        niv.arreglar(ruta, info, n)
+    except Exception as e:
+        log(f"level {os.path.basename(ruta)}: {e}")
+        c.execute("UPDATE archivos SET nivel=3 WHERE id=?", (f["id"],))
+        return False
+    st = os.stat(ruta)
+    c.execute("UPDATE archivos SET nivel=2, stats=0, mtime=?, size=?, nuevo=CASE WHEN nuevo IS NULL THEN NULL ELSE ? END "
+              "WHERE id=?", (st.st_mtime, st.st_size, st.st_size, f["id"]))
+    avisar_servidor(ruta)
+    return True
+
+
+def bucle_nivel():
+    """De noche, sin pausa y sin nadie viendo algo transcodificado: un archivo cada vez."""
+    hechos = 0
+    while True:
+        try:
+            f = None
+            if de_noche() and not ajuste("pausa") and not estado_srv["freno"]:
+                f = db().execute("SELECT id, ruta FROM archivos WHERE codec='hevc' AND estado IN ('hecho','ignorado','saltado') "
+                                 "AND COALESCE(nivel,0)=0 AND lower(ruta) LIKE '%.mkv' AND COALESCE(alto,0)<=1088 "
+                                 "ORDER BY fecha DESC LIMIT 1").fetchone()
+            if f:
+                hechos += corregir_nivel(f)
+            elif hechos:
+                evento("info", t("ev.nivel", L(), n=hechos))
+                hechos = 0
+        except Exception:
+            traceback.print_exc()
+        time.sleep(2 if f else 300)
 
 
 def bucle_escaneo():
@@ -1830,7 +1892,7 @@ def main():
     log(f"Forjarr {VERSION} — servidor en :{HTTP_PORT}")
     discovery.anunciar(lambda: ajuste("nombre") or "Forjarr")
     cola.recuperar()
-    for f in (bucle_escaneo, vigilar, bucle_estadisticas):
+    for f in (bucle_escaneo, vigilar, bucle_estadisticas, bucle_nivel):
         threading.Thread(target=f, daemon=True, name=f.__name__).start()
     threading.Thread(target=modulos.bucle, args=(lambda x: evento("info", x),), daemon=True, name="modulos").start()
     srv = Servidor(("0.0.0.0", HTTP_PORT), H)
