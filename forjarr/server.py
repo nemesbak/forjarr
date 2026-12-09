@@ -503,10 +503,12 @@ def corregir_nivel(f):
     try:
         info = encoders.probe(ruta)
         n = niv.sobra(info)
-        if not n:
+        dur = float((info.get("format") or {}).get("duration") or 0)
+        mal = encoders.desintercalado(ruta, dur) > encoders.INTERCALADO_MB    # audio en bloque: Android TV no lo reproduce
+        if not n and not mal:
             c.execute("UPDATE archivos SET nivel=1 WHERE id=?", (f["id"],))
             return False
-        niv.arreglar(ruta, info, n)
+        niv.arreglar(ruta, info, n, intercalar=mal)
     except Exception as e:
         log(f"level {os.path.basename(ruta)}: {e}")
         c.execute("UPDATE archivos SET nivel=3 WHERE id=?", (f["id"],))
@@ -520,13 +522,18 @@ def corregir_nivel(f):
 
 def bucle_nivel():
     """De noche, sin pausa y sin nadie viendo algo transcodificado: un archivo cada vez."""
+    from .db import poner
+    if not ajuste("repaso_intercalado"):     # lo ya repasado (solo level) se vuelve a mirar por el intercalado
+        db().execute("UPDATE archivos SET nivel=0 WHERE nivel IN (1,2)")
+        poner("repaso_intercalado", True)
     hechos = 0
     while True:
         try:
             f = None
             if de_noche() and not ajuste("pausa") and not estado_srv["freno"]:
-                f = db().execute("SELECT id, ruta FROM archivos WHERE codec='hevc' AND estado IN ('hecho','ignorado','saltado') "
-                                 "AND COALESCE(nivel,0)=0 AND lower(ruta) LIKE '%.mkv' AND COALESCE(alto,0)<=1088 "
+                # todo MKV terminado: el level solo se toca en HEVC ≤1080p (nivel.sobra), el intercalado en cualquiera
+                f = db().execute("SELECT id, ruta FROM archivos WHERE estado IN ('hecho','ignorado','saltado') "
+                                 "AND COALESCE(nivel,0)=0 AND lower(ruta) LIKE '%.mkv' "
                                  "ORDER BY fecha DESC LIMIT 1").fetchone()
             if f:
                 hechos += corregir_nivel(f)

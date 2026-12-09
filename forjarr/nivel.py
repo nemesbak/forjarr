@@ -42,19 +42,35 @@ def sobra(info):
     return n if int(v.get("level") or 0) > n else None
 
 
-def arreglar(ruta, info, n):
-    """Remux con el level nuevo junto al original; solo si cuadra se sustituye (mismo disco: rename atómico)."""
+def arreglar(ruta, info, n=None, intercalar=False):
+    """Remux (level nuevo y/o audio intercalado) junto al original; solo si cuadra se sustituye (mismo disco: rename
+    atómico). intercalar: el archivo se abre dos veces (vídeo de una entrada, lo demás de otra) para que el muxer
+    reparta el audio a lo largo del archivo."""
     i, _ = _video(info)
     tmp = ruta + ".forjarr-nivel.part"
+    if intercalar:      # salida: primero los vídeos de la entrada 0, luego todo lo demás de la 1 (mismo orden que antes)
+        vids = [s["index"] for s in info.get("streams") or [] if s.get("codec_type") == "video"]
+        mapa = ["-i", ruta, "-map", "0:v", "-map", "1", "-map", "-1:v", "-map_metadata", "1", "-map_chapters", "1",
+                "-max_interleave_delta", "0"]
+        k = vids.index(i)
+    else:
+        mapa, k = ["-map", "0", "-map_metadata", "0", "-map_chapters", "0"], i
+    bsf = [f"-bsf:{k}", f"hevc_metadata=level={n}"] if n else []
     try:
-        r = subprocess.run([ffmpeg_bin("ffmpeg"), "-v", "error", "-nostdin", "-y", "-i", ruta, "-map", "0", "-c", "copy",
-                            "-map_metadata", "0", "-map_chapters", "0", f"-bsf:{i}", f"hevc_metadata=level={n}",
-                            "-f", "matroska", tmp], capture_output=True, text=True, timeout=3600)
+        r = subprocess.run([ffmpeg_bin("ffmpeg"), "-v", "error", "-nostdin", "-y", "-i", ruta] + mapa + ["-c", "copy"] + bsf
+                           + ["-f", "matroska", tmp], capture_output=True, text=True, timeout=3600)
         if r.returncode:
             raise RuntimeError((r.stderr or "ffmpeg").strip()[-200:])
         nuevo = encoders.probe(tmp)
-        if huella(nuevo) != huella(info) or int(_video(nuevo)[1].get("level") or 0) != n:
+        hn, hi = huella(nuevo), huella(info)
+        if intercalar:      # mismas pistas y duración aunque los vídeos pasen delante
+            iguales = sorted(hn[0], key=str) == sorted(hi[0], key=str) and hn[1] == hi[1]
+        else:
+            iguales = hn == hi
+        if not iguales or (n and int(_video(nuevo)[1].get("level") or 0) != n):
             raise RuntimeError("tras el remux no cuadra")
+        if intercalar and encoders.desintercalado(tmp) > encoders.INTERCALADO_MB:
+            raise RuntimeError("sigue sin intercalar")
         st = os.stat(ruta)
         shutil.copymode(ruta, tmp)
         if hasattr(os, "chown"):                       # Windows no tiene dueños: solo en Linux
