@@ -258,6 +258,31 @@ def paquetes(f):
         return -1
 
 
+def descodificados(f):
+    """Fotogramas que de verdad salen al descodificar (más lento que contar paquetes). Hay originales con paquetes que
+    no se pueden descodificar (p. ej. antes del primer fotograma clave): el convertido tendrá esos pocos de menos."""
+    r = run([ffmpeg_bin("ffmpeg"), "-nostdin", "-v", "error", "-stats_period", "3600", "-i", f, "-map", "0:v:0",
+             "-f", "null", "-progress", "pipe:1", "-"], timeout=7200)
+    v = [x.split("=", 1)[1] for x in (r.stdout or "").splitlines() if x.startswith("frame=")]
+    try:
+        return int(v[-1])
+    except (IndexError, ValueError):
+        return -1
+
+
+def cuadran_fotogramas(src, out, margen=2):
+    """(bien, fotogramas del convertido, del original). Si los paquetes no cuadran, se cuenta lo que el original
+    da al descodificarlo: si el convertido tiene esos, no falta nada."""
+    pa, pb = paquetes(src), paquetes(out)
+    if pa <= 0 or abs(pa - pb) <= margen:
+        return True, pb, pa
+    if pb < pa:
+        d = descodificados(src)
+        if d > 0 and abs(d - pb) <= margen:
+            return True, pb, d
+    return False, pb, pa
+
+
 # ───────────────────────── comando ─────────────────────────
 # ── pasos extra de un perfil (como los plugins de Tdarr, pero con nombre claro y sin programar)
 def extras(perfil, paso):

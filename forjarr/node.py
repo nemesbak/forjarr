@@ -785,8 +785,8 @@ class Trabajo:
                 raise RuntimeError(f"duración distinta ({fo['dur']:.0f} s vs {fi['dur']:.0f} s)")
             if fo["audios"] != n_audios or fo["subs"] != n_subs:
                 raise RuntimeError(f"pistas distintas (audio {fo['audios']}/{n_audios}, subs {fo['subs']}/{n_subs})")
-            pa, pb = encoders.paquetes(src), encoders.paquetes(out)
-            if pa > 0 and abs(pa - pb) > 2:
+            bien, pb, pa = encoders.cuadran_fotogramas(src, out)
+            if not bien:
                 raise RuntimeError(f"fotogramas {pb} vs {pa}")
             if not trozo:       # que se pueda ver: descodificar 3 trozos de 10 s (principio, mitad, final)
                 ok, msg = encoders.salud(out, fo["dur"], rapido=True)
