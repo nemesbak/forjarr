@@ -792,7 +792,9 @@ class Trabajo:
             if not bien:
                 raise RuntimeError(f"fotogramas {pb} vs {pa}")
             if not trozo and fo["audios"] and encoders.desintercalado(out, fo["dur"]) > encoders.INTERCALADO_MB:
-                raise RuntimeError("audio sin intercalar con el vídeo (las teles Android no lo reproducen)")
+                log(f"[{self.fid}] audio sin intercalar: se remuxa la salida")      # como el «remux final» de Tdarr
+                if not encoders.intercalar(out, fo["dur"]):
+                    raise RuntimeError("audio sin intercalar con el vídeo (las teles Android no lo reproducen)")
             if not trozo:       # que se pueda ver: descodificar 3 trozos de 10 s (principio, mitad, final)
                 ok, msg = encoders.salud(out, fo["dur"], rapido=True, solo_video=True)
                 if not ok and ("rror" in msg or msg.startswith("ffmpeg")):

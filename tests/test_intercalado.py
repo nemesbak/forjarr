@@ -61,5 +61,31 @@ class Arreglar(unittest.TestCase):
         shutil.rmtree(d)
 
 
+
+class Intercalar(unittest.TestCase):
+    def test_remux_deja_pistas_y_no_deja_restos(self):
+        d = tempfile.mkdtemp()
+        a = os.path.join(d, "a.mkv")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=d=3:s=640x360:r=24", "-f", "lavfi",
+                        "-i", "sine=d=3", "-c:v", "libx264", "-c:a", "ac3", "-metadata:s:a:0", "language=spa", a], check=True)
+        self.assertTrue(e.intercalar(a))
+        despues = e.probe(a)
+        self.assertEqual([s["codec_type"] for s in despues["streams"]], ["video", "audio"])
+        self.assertEqual(despues["streams"][1]["tags"].get("language"), "spa")
+        self.assertEqual(os.listdir(d), ["a.mkv"])
+        shutil.rmtree(d)
+
+    def test_si_falla_el_original_se_queda(self):
+        d = tempfile.mkdtemp()
+        a = os.path.join(d, "a.mkv")
+        with open(a, "wb") as fh:
+            fh.write(b"no es un video")
+        self.assertFalse(e.intercalar(a))
+        with open(a, "rb") as fh:
+            self.assertEqual(fh.read(), b"no es un video")
+        self.assertEqual(os.listdir(d), ["a.mkv"])
+        shutil.rmtree(d)
+
+
 if __name__ == "__main__":
     unittest.main()

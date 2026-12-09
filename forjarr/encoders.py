@@ -309,6 +309,31 @@ def desintercalado(f, dur=0):
 INTERCALADO_MB = 64        # más separación que esto entre audio y vídeo = mal intercalado
 
 
+def intercalar(f, dur=0):
+    """Remux sin recodificar que reparte el audio a lo largo del archivo (lo abre dos veces: vídeo de una entrada,
+    lo demás de otra). Solo sustituye si salen las mismas pistas, la misma duración y ya intercalado."""
+    tmp = f + ".intercalar.part"
+    fmt = "mp4" if f.lower().endswith((".mp4", ".m4v")) else "matroska"
+    try:
+        r = subprocess.run([ffmpeg_bin("ffmpeg"), "-v", "error", "-nostdin", "-y", "-i", f, "-i", f, "-map", "0:v",
+                            "-map", "1", "-map", "-1:v", "-map_metadata", "1", "-map_chapters", "1", "-c", "copy",
+                            "-max_interleave_delta", "0", "-f", fmt, tmp], capture_output=True, text=True, timeout=3600)
+        if r.returncode:
+            return False
+        a, b = resumen(probe(f), 0), resumen(probe(tmp), 0)
+        if (a["audios"], a["subs"]) != (b["audios"], b["subs"]) or abs(a["dur"] - b["dur"]) > 1:
+            return False
+        if desintercalado(tmp, dur or b["dur"]) > INTERCALADO_MB:
+            return False
+        os.replace(tmp, f)
+        return True
+    except Exception:
+        return False
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def cuadran_fotogramas(src, out, margen=2):
     """(bien, fotogramas del convertido, del original). Si los paquetes no cuadran, se cuenta lo que el original
     da al descodificarlo: si el convertido tiene esos, no falta nada."""
