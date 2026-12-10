@@ -204,8 +204,9 @@ def escanear(bid):
     estado_srv["escaneando"][bid] = {"vistos": 0, "nuevos": 0}
     c.execute("UPDATE bibliotecas SET escaneando=1 WHERE id=?", (bid,))
     try:
-        conocidos = {r["ruta"]: (r["mtime"], r["size"], r["estado"]) for r in
-                     c.execute("SELECT ruta, mtime, size, estado FROM archivos WHERE biblioteca=?", (bid,))}
+        conocidos = {r["ruta"]: (r["mtime"], r["size"], r["estado"], r["motivo"]) for r in
+                     c.execute("SELECT ruta, mtime, size, estado, motivo FROM archivos WHERE biblioteca=?", (bid,))}
+        enlazado = t("motivo.cond_enlazado", L())
         vistos = set()
         nuevos = 0
         for raiz, dirs, fichs in os.walk(bib["ruta"]):
@@ -224,7 +225,8 @@ def escanear(bid):
                 if reciente(st):
                     continue                    # aún se está copiando o importando: la próxima pasada lo coge
                 k = conocidos.get(ruta)
-                if k and abs((k[0] or 0) - st.st_mtime) < 2 and (k[2] == "hecho" or k[1] == st.st_size):
+                suelto = k and k[2] == "ignorado" and k[3] == enlazado and st.st_nlink == 1   # ya no siembra: se decide otra vez
+                if k and not suelto and abs((k[0] or 0) - st.st_mtime) < 2 and (k[2] == "hecho" or k[1] == st.st_size):
                     continue
                 if k and k[2] in ("en_curso", "cambiando"):
                     continue
@@ -608,6 +610,13 @@ def max_dias():
     return m
 
 
+def enlazado_ahora(ruta):
+    try:
+        return os.stat(ruta).st_nlink > 1
+    except OSError:
+        return False
+
+
 def resolver_original(prf, ruta):
     """«original» en los idiomas de audio -> el idioma original según Sonarr/Radarr. Si no se sabe, se deja «original»
     y encoders.pistas conserva todos los audios (ante la duda, no se pierde ninguno)."""
@@ -664,6 +673,9 @@ def coger(n, libres):
         if aj:
             prf = perfil_archivo(prf, aj)
         prf = resolver_original(prf, f["ruta"])
+        if (prf.get("condiciones") or {}).get("saltar_enlazados") and enlazado_ahora(f["ruta"]):
+            cola.marcar(f["id"], "ignorado", motivo=t("motivo.cond_enlazado", L()))     # el escaneo lo retoma al soltarse
+            continue
         if espera_dias(prf, f["mtime"]) and not f["prioridad"]:     # subido de prioridad a mano: no espera
             continue
         copia = prf["codec"] == "copiar"

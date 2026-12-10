@@ -20,5 +20,18 @@ class Enlazados(unittest.TestCase):
         shutil.rmtree(d)
 
 
+class Suelto(unittest.TestCase):
+    def test_enlazado_ahora(self):
+        d = tempfile.mkdtemp()
+        a = os.path.join(d, "a.mkv")
+        open(a, "wb").close()
+        self.assertFalse(server.enlazado_ahora(a))
+        os.link(a, os.path.join(d, "b.mkv"))
+        self.assertTrue(server.enlazado_ahora(a))
+        os.remove(os.path.join(d, "b.mkv"))
+        self.assertFalse(server.enlazado_ahora(a))
+        shutil.rmtree(d)
+
+
 if __name__ == "__main__":
     unittest.main()
