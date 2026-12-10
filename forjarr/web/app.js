@@ -208,17 +208,18 @@ $("#modal")?.addEventListener("mousedown", e => { if (e.target.id === "modal") c
 document.addEventListener("keydown", e => { if (e.key === "Escape") cerrar(); });
 const cabModal = (titulo, sub) => `<div class="modal-cab"><div><h3>${esc(titulo)}</h3>${sub ? `<p>${esc(sub)}</p>` : ""}</div><button class="btn btn-icono plano" onclick="cerrar()" title="${t("comun.cerrar")}">${ico("x")}</button></div>`;
 const pieModal = accion => `<div class="modal-pie"><button class="btn plano" onclick="cerrar()">${t("comun.cancelar")}</button><button class="btn ascua" onclick="${accion}">${ico("ok")}<span>${t("comun.guardar")}</span></button></div>`;
-const seccion = (titulo, cuerpo) => `<div class="seccion"><div class="seccion-t">${esc(titulo)}</div><div class="form">${cuerpo}</div></div>`;
+const seccion = (titulo, cuerpo, sub = "") => `<div class="seccion"><div class="seccion-t">${esc(titulo)}${sub ? `<small>${esc(sub)}</small>` : ""}</div><div class="form">${cuerpo}</div></div>`;
 
 /* ───────────── campos de formulario ───────────── */
 function campo(tipo, k, v, label, extra = {}) {
   const id = "f_" + k, ay = extra.ayuda ? `<div class="ayuda">${esc(extra.ayuda)}</div>` : "";
-  if (tipo === "bool") return `<div class="campo interruptor-campo ${extra.ancho ? "ancho" : ""}"><label class="interruptor"><input type="checkbox" class="sw" id="${id}" ${v ? "checked" : ""}><span>${esc(label)}</span></label>${ay}</div>`;
+  const fila = (ctl, cls = "") => `<div class="campo fila ${cls}"><div class="fila-t"><label for="${id}">${esc(label)}</label>${ay}</div><div class="fila-c">${ctl}</div></div>`;
+  if (tipo === "bool") return fila(`<input type="checkbox" class="sw" id="${id}" ${v ? "checked" : ""}>`, "fila-sw");
   let inp;
   if (tipo === "seleccion") inp = `<select id="${id}">${extra.valores.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(v) ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
   else if (tipo === "area") inp = `<textarea id="${id}" ${extra.ph ? `placeholder="${esc(extra.ph)}"` : ""}>${esc(v)}</textarea>`;
   else inp = `<input id="${id}" type="${tipo === "numero" ? "number" : tipo === "clave" ? "password" : "text"}" value="${esc(v)}" ${extra.step ? `step="${extra.step}"` : ""} ${extra.ph ? `placeholder="${esc(extra.ph)}"` : ""} autocomplete="off">`;
-  return `<div class="campo ${extra.ancho ? "ancho" : ""}"><label for="${id}">${esc(label)}</label>${inp}${ay}</div>`;
+  return fila(inp, tipo === "area" ? "fila-larga" : "");
 }
 function leer(k, tipo) { const e = document.getElementById("f_" + k); if (!e) return undefined;
   if (tipo === "bool") return e.checked; if (tipo === "numero") return e.value === "" ? 0 : Number(e.value); return e.value; }
@@ -546,18 +547,30 @@ VISTAS.perfiles = async function () {
   $("#vista").innerHTML = `<div class="barra-herr derecha"><button class="btn ascua" onclick="plantillasPerfil()">${ico("mas")}<span>${t("prf.nuevo")}</span></button></div>
   <div class="tarjetas">${PERFILES.map(p => `<div class="tarjeta">
     <div class="cab-tarjeta"><div class="titulo-ico"><span class="kpi-ico violeta">${ico("perfiles")}</span><div><b>${esc(p.nombre)}</b><small>${esc(p.codec.toUpperCase())}${p.bits10 && p.codec !== "h264" ? " · 10 bits" : ""} · ${esc(p.contenedor.toUpperCase())}</small></div></div></div>
-    <div class="motores-mini">${p.motores.map((m, i) => `<span class="chip">${i + 1}. ${m} <b>${p.calidad?.[m] ?? ""}</b></span>`).join("")}</div>
-    <div class="datos">
-      <div><small>VMAF</small><b>${p.vmaf ? `≥ ${p.vmaf_gpu} / ${p.vmaf_cpu}` : t("comun.no")}</b></div>
-      <div><small>${t("prf.max_tam")}</small><b>${Math.round(p.max_ratio * 100)} %</b></div>
-      <div><small>${t("prf.audio")}</small><b>${t("prf.audio_" + p.audio)}</b></div>
+    <div class="kv-perfil">
+      <span>${t("prf.k_equipos")}</span><b>${p.codec === "copiar" ? "—" : esc(nomMotores(p.motores))}</b>
+      <span>${t("prf.k_calidad")}</span><b>${p.codec === "copiar" ? "—" : p.vmaf ? (Number(p.vmaf_gpu) || Number(p.vmaf_cpu) || "—") : t("prf.k_sin_comprobar")}</b>
+      <span>${t("prf.k_tam")}</span><b>${Math.round(p.max_ratio * 100)} %</b>
+      <span>${t("prf.audio")}</span><b>${p.idiomas_audio ? esc(p.idiomas_audio) : t("prf.k_todos")}</b>
     </div>
-    ${(p.extras || []).filter(x => x.on !== false).length || resumenCond(p) ? `<div class="pasos-mini">${(p.extras || []).filter(x => x.on !== false).map(x => `<span class="chip violeta">${t("paso." + x.id)}</span>`).join("")}${resumenCond(p) ? `<span class="chip" title="${esc(resumenCond(p))}">${ico("buscar")} ${esc(resumenCond(p))}</span>` : ""}</div>` : ""}
+    ${chipsPerfil(p).length ? `<div class="pasos-mini">${chipsPerfil(p).map(x => `<span class="chip ${x[1] || ""}">${esc(x[0])}</span>`).join("")}</div>` : ""}
     <div class="pie-tarjeta"><span></span><div class="grupo-btn">
       <button class="btn btn-icono plano" title="${t("comun.editar")}" onclick='editarPerfil(${j(p)})'>${ico("editar")}</button>
       <button class="btn btn-icono plano" title="${t("comun.duplicar")}" onclick='editarPerfil(Object.assign(${j(p)},{id:0,nombre:${JSON.stringify(p.nombre + " (2)").replace(/'/g, "&#39;")}}))'>${ico("copiar")}</button>
       <button class="btn btn-icono plano peligro" title="${t("comun.borrar")}" onclick="borrarPerfil(${p.id})">${ico("borrar")}</button></div></div></div>`).join("")}</div>`;
 };
+// lo que hace el perfil además de convertir, en frases cortas
+function chipsPerfil(p) {
+  const c = p.condiciones || {}, r = (p.extras || []).filter(x => x.on !== false).map(x => [t("paso." + x.id), "violeta"]);
+  if (Number(c.min_dias)) r.push([t("prf.c_espera", {n: c.min_dias})]);
+  if (c.saltar_enlazados) r.push([t("prf.c_enlaces")]);
+  if (Number(c.min_alto)) r.push([t("prf.c_min_alto", {a: c.min_alto >= 2160 ? "4K" : c.min_alto + "p"})]);
+  if (Number(c.max_alto_src)) r.push([t("prf.c_max_alto", {a: c.max_alto_src >= 2160 ? "4K" : c.max_alto_src + "p"})]);
+  if (Number(c.min_gb)) r.push([t("prf.c_min_gb", {n: c.min_gb})]);
+  if (c.solo_codecs) r.push([t("prf.c_solo", {c: c.solo_codecs})]);
+  if (c.excluir) r.push([t("prf.c_excluir", {c: c.excluir.length > 40 ? c.excluir.slice(0, 40) + "…" : c.excluir})]);
+  return r;
+}
 let PRF_MOT = [];
 // ── editor de perfiles: cinco etapas a la izquierda, una a la vista; todo sigue en el formulario (se guarda de una vez)
 const ETAPAS_PRF = [["basico", "editar"], ["calidad", "estrella"], ["audio", "actividad"], ["archivos", "carpeta"], ["extras", "ajustes"]];
@@ -609,7 +622,7 @@ function editarPerfil(p) {
       <div class="seccion-t prf-sep">${t("prf.pasos_video")}</div><p class="ayuda">${t("prf.pasos_video_ayuda")}</p><div class="pasos-zona" data-grupos="video,otros"></div>
       ${mas(campo("texto", "preset_cpu", (p.preset_cpu || {})[p.codec] || "", t("prf.preset_cpu"), {ayuda: t("prf.preset_cpu_ayuda"), ph: "medium"}))}`);
   modal(`<div class="prf-ed">${cabModal(p.id ? p.nombre : t("prf.nuevo"), t("prf.modal_sub2"))}
-    <div class="prf-cuerpo"><nav class="prf-rail">${ETAPAS_PRF.map(([k, ic], n) => `<button class="prf-et" data-n="${n}" onclick="irEtapa(${n})"><span class="prf-num">${n + 1}</span><span><b>${t("prf.e_" + k)}</b><small class="prf-et-res" id="res-${k}"></small></span></button>`).join("")}</nav>
+    <div class="prf-cuerpo"><nav class="prf-rail">${ETAPAS_PRF.map(([k, ic], n) => `<button class="prf-et" data-n="${n}" onclick="irEtapa(${n})"><span class="prf-num">${n + 1}</span><span><b>${t("prf.e_" + k)}</b><small class="prf-et-res" id="res-${k}"></small></span></button>`).join("")}<div class="prf-frase"><b>${t("prf.que_hara")}</b><p id="prf-frase"></p></div></nav>
     <div class="prf-paneles">${cuerpo}</div></div>
     <div class="modal-pie prf-pie"><button class="btn plano" onclick="cerrar()">${t("comun.cancelar")}</button><span class="hueco"></span>
       <button class="btn plano" id="prf-ant" onclick="irEtapa(ETAPA_PRF-1)">${t("prf.anterior")}</button><button class="btn plano" id="prf-sig" onclick="irEtapa(ETAPA_PRF+1)">${t("prf.siguiente")}</button>
@@ -649,12 +662,15 @@ function resumenEtapas() {
   const v = k => leer(k), b = k => leer(k, "bool"), pon = (k, x) => { const e = document.getElementById("res-" + k); if (e) e.textContent = x; };
   const cod = {hevc: "HEVC", av1: "AV1", h264: "H.264", copiar: t("prf.codec_copiar")}[v("codec")] || "";
   pon("basico", [cod, (v("contenedor") || "").toUpperCase(), v("codec") !== "copiar" && Number(v("max_alto")) ? v("max_alto") + "p" : "", v("codec") !== "copiar" && b("bits10") ? "10 bits" : ""].filter(Boolean).join(" · "));
-  if (v("codec") === "copiar") pon("calidad", t("prf.no_aplica")); else pon("calidad", [PRF_MOT.filter(m => m.on).map(m => m.m.toUpperCase()).join(" › "), b("vmaf") ? "VMAF " + (v("vmaf_gpu") || "") : t("prf.sin_vmaf")].filter(Boolean).join(" · "));
+  if (v("codec") === "copiar") pon("calidad", t("prf.no_aplica")); else pon("calidad", [PRF_MOT.filter(m => m.on).map(m => t("motor." + m.m)).join(" › "), b("vmaf") ? "VMAF " + (v("vmaf_gpu") || "") : t("prf.sin_vmaf")].filter(Boolean).join(" · "));
   const na = (temp.extras || []).filter(x => x.on !== false && grupoPaso(x.id) === "audio").length;
   pon("audio", [v("idiomas_audio") || t("prf.todos_idiomas"), na ? t(na === 1 ? "prf.un_paso" : "prf.n_pasos", {n: na}) : ""].filter(Boolean).join(" · "));
   const cs = [Number(v("c_min_alto")) ? "≥ " + v("c_min_alto") + "p" : "", Number(v("c_min_gb")) ? "> " + v("c_min_gb") + " GB" : "", v("c_solo_codecs"), v("c_excluir") ? "− " + v("c_excluir") : ""].filter(Boolean);
   pon("archivos", cs.length ? cs.join(" · ") : t("prf.todos_archivos"));
   const nv = (temp.extras || []).filter(x => x.on !== false && grupoPaso(x.id) !== "audio").length;
+  const f = document.getElementById("prf-frase");
+  if (f) f.textContent = frasePerfil({codec: v("codec"), contenedor: v("contenedor"), bits10: b("bits10"), motores: PRF_MOT.filter(m => m.on).map(m => m.m), vmaf: b("vmaf"),
+    vmaf_gpu: v("vmaf_gpu"), max_ratio: Number(v("max_ratio")) / 100, idiomas_audio: v("idiomas_audio"), condiciones: {min_dias: v("c_min_dias"), saltar_enlazados: b("c_saltar_enlazados"), solo_codecs: v("c_solo_codecs")}});
   pon("extras", [b("conservar_nombre") ? t("prf.mismo_nombre") : "", nv ? t(nv === 1 ? "prf.un_paso" : "prf.n_pasos", {n: nv}) : ""].filter(Boolean).join(" · ") || "—");
 }
 // ── pasos extra: se añaden con un clic, cada uno con su nombre, una frase y sus opciones a la vista.
@@ -734,6 +750,19 @@ function pintarPasos() {
 function anadirPaso(id) { const x = {id, on: true}; (PASOS[id] || []).forEach(([k, tp, def]) => x[k] = tp === "sel" ? def[0] : Array.isArray(def) ? [...def] : def); temp.extras.push(x); pintarPasos(); }
 function anadirReceta(k) { temp.extras.push(Object.assign({on: true}, JSON.parse(JSON.stringify(RECETAS[k])))); pintarPasos(); }
 function moverPaso(i, d) { const g = grupoPaso(temp.extras[i].id); let j = i + d; while (j >= 0 && j < temp.extras.length && grupoPaso(temp.extras[j].id) !== g) j += d; if (j < 0 || j >= temp.extras.length) return; [temp.extras[i], temp.extras[j]] = [temp.extras[j], temp.extras[i]]; pintarPasos(); }
+// el perfil en una o dos frases normales: lo que va a pasar, sin siglas
+const nomMotores = l => l.map(m => t("motor." + m)).join(" → ");
+function frasePerfil(p) {
+  const c = p.condiciones || {};
+  if (p.codec === "copiar") return t("prf.fr_copiar", {c: (p.contenedor || "").toUpperCase()});
+  const r = [t("prf.fr_convierte", {f: [{hevc: "HEVC", av1: "AV1", h264: "H.264"}[p.codec], p.bits10 && p.codec !== "h264" ? "10 bits" : ""].filter(Boolean).join(" "), c: (p.contenedor || "").toUpperCase(), m: p.motores.length ? nomMotores(p.motores) : "—"})];
+  r.push(p.vmaf ? t("prf.fr_seguro", {q: p.vmaf_gpu, p: Math.round((p.max_ratio || .85) * 100)}) : t("prf.fr_sin_vmaf", {p: Math.round((p.max_ratio || .85) * 100)}));
+  r.push(p.idiomas_audio ? t("prf.fr_audios", {i: p.idiomas_audio}) : t("prf.fr_todos_audios"));
+  if (Number(c.min_dias)) r.push(t("prf.fr_espera", {n: c.min_dias}));
+  if (c.solo_codecs) r.push(t("prf.fr_solo", {c: c.solo_codecs}));
+  if (c.saltar_enlazados) r.push(t("prf.fr_enlaces"));
+  return r.join(" ");
+}
 function resumenCond(p) {
   const c = p.condiciones || {}, r = [];
   if (Number(c.min_gb)) r.push("> " + c.min_gb + " GB");
@@ -762,14 +791,16 @@ function usarPlantilla(k) {
   delete b.solo_gpu;
   editarPerfil(Object.assign({id: 0, nombre: t("plt." + k), motores: mot, calidad: {}, vmaf_trozos: 3, idiomas_audio: "", idiomas_subs: ""}, b));
 }
+const QMIN = 10, QMAX = 45;
 const DEF_Q = {hevc: {nvenc: 28, amf: 23, qsv: 24, vaapi: 24, cpu: 21}, av1: {nvenc: 32, amf: 30, qsv: 28, vaapi: 30, cpu: 30}, h264: {nvenc: 23, amf: 20, qsv: 22, vaapi: 22, cpu: 20}};
 function pintarMotores() {
   const cod = document.getElementById("f_codec")?.value || temp.codec;
   if (cod === "copiar") { $("#motores").innerHTML = ""; return; }      // sin recodificar no hay motores ni calidad
   $("#motores").innerHTML = PRF_MOT.map((x, i) => `<div class="motor ${x.on ? "" : "apagado"}">
     <span class="orden">${i + 1}</span>
-    <label class="interruptor"><input type="checkbox" class="sw" ${x.on ? "checked" : ""} onchange="PRF_MOT[${i}].on=this.checked;this.closest('.motor').classList.toggle('apagado',!this.checked)"><span><b>${x.m}</b> <small>${t("motor." + x.m)}</small></span></label>
-    <label class="q"><span>${t("prf.calidad_" + x.m)}</span><input type="number" id="q_${x.m}" value="${temp.calidad?.[x.m] ?? DEF_Q[cod][x.m]}"></label>
+    <label class="interruptor"><input type="checkbox" class="sw" ${x.on ? "checked" : ""} onchange="PRF_MOT[${i}].on=this.checked;this.closest('.motor').classList.toggle('apagado',!this.checked);resumenEtapas()"><span><b>${t("motor.n_" + x.m)}</b><small>${t("motor.d_" + x.m)}</small></span></label>
+    <div class="q"><input type="range" min="${QMIN}" max="${QMAX}" step="1" value="${temp.calidad?.[x.m] ?? DEF_Q[cod][x.m]}" oninput="this.closest('.motor').querySelector('.qn').value=this.value" title="${t("prf.calidad_" + x.m)}"><div class="q-esc"><span>${t("prf.mas_calidad")}</span><span>${t("prf.mas_ahorro")}</span></div></div>
+    <input type="number" class="qn" id="q_${x.m}" min="${QMIN}" max="${QMAX}" value="${temp.calidad?.[x.m] ?? DEF_Q[cod][x.m]}" oninput="this.closest('.motor').querySelector('input[type=range]').value=this.value" title="${t("prf.calidad_" + x.m)}">
     <span class="flechas"><button class="btn btn-icono peq plano" ${i ? "" : "disabled"} onclick="moverMotor(${i},-1)">${ico("arriba")}</button><button class="btn btn-icono peq plano" ${i < PRF_MOT.length - 1 ? "" : "disabled"} onclick="moverMotor(${i},1)">${ico("abajo")}</button></span></div>`).join("");
   if (document.querySelector(".prf-ed")) resumenEtapas();
 }
@@ -979,33 +1010,37 @@ async function guardarPlugin(id, aviso) {
 /* ───────────── AJUSTES ───────────── */
 VISTAS.ajustes = async function () {
   const a = await api("/api/ajustes");
-  $("#vista").innerHTML = `<div class="tarjeta ajustes">
+  $("#vista").innerHTML = `<div class="ajustes" id="aj">
     ${seccion(t("aj.sec_general"), `${campo("texto", "nombre", a.nombre, t("aj.nombre"))}
       ${campo("seleccion", "idioma", a.idioma, t("aj.idioma"), {valores: [["es", "Español"], ["en", "English"]]})}
-      ${campo("clave", "clave", a.clave, t("aj.clave"), {ayuda: t("aj.clave_ayuda")})}
+      ${campo("clave", "clave", a.clave, t("aj.clave"), {ayuda: t("aj.clave_ayuda"), ph: t("aj.sin_clave")})}
       ${campo("seleccion", "estilo_equipos", ESTILO.equipos, t("aj.estilo_equipos"), {valores: [["c", t("aj.estilo_c")], ["a", t("aj.estilo_a")], ["b", t("aj.estilo_b")]], ayuda: t("aj.estilo_panel_ayuda")})}`)}
     ${seccion(t("aj.sec_cola"), `${campo("seleccion", "orden", a.orden, t("aj.orden"), {valores: [["grande", t("aj.orden_grande")], ["pequeno", t("aj.orden_pequeno")], ["ruta", t("aj.orden_ruta")], ["antiguo", t("aj.orden_antiguo")]]})}
-      ${campo("numero", "max_intentos", a.max_intentos, t("aj.max_intentos"))}
       ${campo("seleccion", "original", a.original, t("aj.original"), {valores: [["borrar", t("aj.original_borrar")], ["papelera", t("aj.original_papelera")]]})}
       ${campo("texto", "papelera", a.papelera, t("aj.papelera"), {ayuda: t("aj.papelera_ayuda"), ph: "/mnt/user/forjarr-papelera"})}
       ${campo("bool", "descomprimir", a.descomprimir !== false, t("aj.descomprimir"), {ayuda: t("aj.descomprimir_ayuda")})}
       ${campo("bool", "rar_borrar", a.rar_borrar !== false, t("aj.rar_borrar"))}`)}
-    ${seccion(t("aj.sec_nodos"), `${campo("numero", "caduca_nodo", a.caduca_nodo, t("aj.caduca_nodo"), {ayuda: t("aj.caduca_nodo_ayuda")})}
-      ${campo("numero", "resumen_hora", a.resumen_hora, t("aj.resumen_hora"), {ayuda: t("aj.resumen_hora_ayuda")})}
-      ${campo("texto", "url_publica", a.url_publica || "", t("aj.url_publica"), {ayuda: t("aj.url_publica_ayuda"), ph: "https://forjarr.midominio.com"})}
-      ${campo("bool", "auto_aceptar", a.auto_aceptar, t("aj.auto_aceptar"), {ayuda: t("aj.auto_aceptar_ayuda")})}
+    ${seccion(t("aj.sec_nodos"), `${campo("bool", "auto_aceptar", a.auto_aceptar, t("aj.auto_aceptar"), {ayuda: t("aj.auto_aceptar_ayuda")})}
       ${campo("bool", "nodo_interno", a.nodo_interno, t("aj.nodo_interno"), {ayuda: t("aj.nodo_interno_ayuda")})}
-      ${campo("bool", "en_equipo", a.en_equipo !== false, t("aj.en_equipo"), {ayuda: t("aj.en_equipo_ayuda")})}
+      ${campo("bool", "en_equipo", a.en_equipo !== false, t("aj.en_equipo"), {ayuda: t("aj.en_equipo_ayuda")})}`)}
+    <details class="prf-mas aj-mas"><summary>${ico("chevron")}<span>${t("aj.mas")}</span></summary>
+    ${seccion(t("aj.sec_fuera"), `${campo("texto", "url_publica", a.url_publica || "", t("aj.url_publica"), {ayuda: t("aj.url_publica_ayuda"), ph: "https://forjarr.midominio.com"})}
       ${campo("texto", "headscale_url", a.headscale_url || "", t("aj.headscale_url"), {ayuda: t("aj.headscale_url_ayuda"), ph: "https://headscale.midominio.com"})}`)}
-    <div class="seccion"><div class="seccion-t">API</div><div class="con-boton"><input readonly id="api-key" value="${esc(a.api_key)}" class="mono"><button class="btn" onclick="copiar('api-key')">${ico("copiar")}<span>${t("comun.copiar")}</span></button></div><p class="ayuda">${t("aj.api_ayuda")}</p></div>
-    <div class="modal-pie"><button class="btn ascua" onclick="guardarAjustes()">${ico("ok")}<span>${t("comun.guardar")}</span></button></div></div>`;
+    ${seccion(t("aj.sec_avanzado"), `${campo("numero", "max_intentos", a.max_intentos, t("aj.max_intentos"))}
+      ${campo("numero", "caduca_nodo", a.caduca_nodo, t("aj.caduca_nodo"), {ayuda: t("aj.caduca_nodo_ayuda")})}
+      ${campo("numero", "resumen_hora", a.resumen_hora, t("aj.resumen_hora"), {ayuda: t("aj.resumen_hora_ayuda")})}
+      <div class="campo fila"><div class="fila-t"><label for="api-key">API</label><div class="ayuda">${t("aj.api_ayuda")}</div></div><div class="fila-c con-boton"><input readonly id="api-key" value="${esc(a.api_key)}" class="mono"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('api-key')">${ico("copiar")}</button></div></div>`)}
+    </details>
+    <div class="barra-guardar oculto" id="aj-barra"><span>${t("comun.sin_guardar")}</span><button class="btn plano" onclick="VISTAS.ajustes()">${t("comun.deshacer")}</button><button class="btn ascua" onclick="guardarAjustes()">${ico("ok")}<span>${t("comun.guardar")}</span></button></div></div>`;
+  const ver = () => $("#aj-barra").classList.remove("oculto");
+  $("#aj").addEventListener("input", ver); $("#aj").addEventListener("change", ver);
 };
 async function guardarAjustes() {
   const d = {};
   [["nombre"], ["idioma"], ["clave"], ["orden"], ["original"], ["papelera"], ["max_intentos", "numero"], ["resumen_hora", "numero"], ["caduca_nodo", "numero"],
     ["url_publica"], ["descomprimir", "bool"], ["rar_borrar", "bool"], ["auto_aceptar", "bool"], ["nodo_interno", "bool"], ["en_equipo", "bool"], ["headscale_url"]].forEach(([k, tp]) => d[k] = leer(k, tp));
   cambiarEstilo("equipos", leer("estilo_equipos"));
-  await api("/api/ajustes", d); toast(t("comun.guardado"));
+  await api("/api/ajustes", d); toast(t("comun.guardado")); $("#aj-barra")?.classList.add("oculto");
   if (d.idioma !== LANG) cambiarIdioma(d.idioma);
 }
 

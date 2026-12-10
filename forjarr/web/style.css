@@ -224,13 +224,17 @@ td.motivo{color:var(--suave);max-width:280px}
 .pildora:has(input:checked){border-color:var(--primario);background:color-mix(in srgb,var(--primario) 10%,transparent);color:var(--primario)}
 .pildora input{display:none}
 .motores{display:grid;gap:6px}
-.motor{display:grid;grid-template-columns:24px 1fr auto auto;gap:14px;align-items:center;padding:8px 10px 8px 12px;border:1px solid var(--borde);border-radius:12px;transition:opacity .15s}
+.motor{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(150px,220px) 56px auto;gap:14px;align-items:center;padding:8px 10px 8px 12px;border:1px solid var(--borde);border-radius:12px;transition:opacity .15s}
 .motor.apagado{opacity:.5}
 .motor .orden{color:var(--tenue);font-variant-numeric:tabular-nums;font-size:12px;text-align:center}
-.motor .q{display:flex;align-items:center;gap:8px;color:var(--tenue);font-size:12px}
-.motor .q input{width:68px;height:32px;text-align:center}
+
+
 .motor .flechas{display:flex;gap:2px}
-@media(max-width:620px){.motor{grid-template-columns:20px 1fr;}.motor .q,.motor .flechas{grid-column:2}}
+.motor .interruptor>span{display:flex;flex-direction:column}.motor .interruptor small{font-size:12px}
+.motor .q{display:flex;flex-direction:column;gap:2px}.motor .q input[type=range]{height:auto;padding:0;border:0;background:none;accent-color:var(--primario)}
+.q-esc{display:flex;justify-content:space-between;font-size:10.5px;color:var(--tenue)}
+.motor .qn{height:32px;padding:0 4px;text-align:center}
+@media(max-width:620px){.motor{grid-template-columns:20px minmax(0,1fr) 56px}.motor .q{grid-column:2}.motor .flechas{grid-column:3;grid-row:1}}
 details{margin-top:16px;border-top:1px solid var(--borde);padding-top:12px}
 summary{cursor:pointer;color:var(--suave);font-size:13px;font-weight:500;list-style:none;display:flex;align-items:center;gap:6px}
 summary::-webkit-details-marker{display:none}
@@ -1064,3 +1068,34 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .revision{margin-top:1rem;padding:.8rem;border:1px solid var(--ascua,#f80);border-radius:12px}
 .ficha-acc{margin-top:.8rem;align-items:center}
 .chk-linea{display:flex;gap:.4rem;align-items:center}
+
+/* ───────── formularios en filas (una misma estela en todas las pantallas) ─────────
+   Cada opción: a la izquierda qué es y para qué; a la derecha el control. Las secciones son tarjetas con cabecera. */
+.form{display:flex;flex-direction:column;gap:0;background:var(--panel);border:1px solid var(--borde);border-radius:14px;overflow:hidden}
+.form>.campo.fila{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,320px);gap:10px 22px;align-items:center;padding:13px 16px;border-top:1px solid var(--borde)}
+.form>.campo.fila:first-child{border-top:0}
+.campo.fila .fila-t{min-width:0}
+.campo.fila .fila-t>label{display:block;margin:0;color:var(--texto);font-size:13.5px;font-weight:500}
+.campo.fila .ayuda{margin:3px 0 0;font-size:12px}
+.campo.fila .fila-c{min-width:0;display:flex;justify-content:flex-end}
+.campo.fila .fila-c>*{width:100%}
+.campo.fila.fila-sw .fila-c>.sw{width:36px!important}
+.campo.fila.fila-larga{grid-template-columns:1fr}.campo.fila.fila-larga .fila-c textarea{min-height:90px}
+.seccion{padding:0;border:0;margin:0 0 18px}
+.seccion-t{font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--tenue);margin:0 0 8px 4px}
+.seccion-t small{display:block;text-transform:none;letter-spacing:0;font-weight:400;font-size:12.5px;margin-top:2px}
+.seccion:first-child,.modal-cab + .seccion{padding-top:0}
+details .form,.prf-mas>.form{margin-top:10px}
+@media(max-width:640px){.form>.campo.fila{grid-template-columns:1fr;gap:8px}.campo.fila .fila-c{justify-content:flex-start}.campo.fila.fila-sw{grid-template-columns:minmax(0,1fr) auto}.campo.fila.fila-sw .fila-c{justify-content:flex-end}}
+.prf-frase{margin-top:auto;padding:12px;border-radius:12px;background:var(--panel2);border:1px solid var(--borde);font-size:12.5px}
+.prf-frase b{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--tenue);margin-bottom:4px}
+.prf-frase p{margin:0;color:var(--suave);line-height:1.5}
+.kv-perfil{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;margin-top:14px;font-size:13px}
+.kv-perfil span{color:var(--tenue)}.kv-perfil b{font-weight:500;overflow-wrap:anywhere}
+.pasos-mini{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+@media(max-width:760px){.prf-frase{display:none}}
+.ajustes{max-width:860px;margin:0 auto}
+.aj-mas{margin:4px 0 18px;border-top:0;padding-top:0}.aj-mas>summary{margin:0 0 12px 4px}
+.barra-guardar{position:sticky;bottom:84px;display:flex;align-items:center;gap:10px;padding:10px 12px 10px 18px;border-radius:999px;background:var(--panel2);border:1px solid var(--borde2);box-shadow:var(--sombra-g);animation:entrar .2s ease;z-index:3}
+.barra-guardar>span{margin-right:auto;color:var(--suave);font-size:13px}
+.campo.fila .fila-c.con-boton{display:flex;gap:6px}.campo.fila .fila-c.con-boton>input{flex:1}.campo.fila .fila-c.con-boton>.btn{width:auto;flex:none}
