@@ -494,8 +494,10 @@ def avisar_servidor(ruta):
             plugins.llamar(m, "despues_de_cambiar", {"viejo": ruta, "nuevo": ruta, "info": {}, "datos": {}}, opts)
 
 
-def corregir_nivel(f):
-    """nivel: 1 = bien, 2 = arreglado, 3 = falló (se queda el original), 4 = no se toca (no está, enlace duro)."""
+def corregir_nivel(f, escribir=True):
+    """nivel: 1 = bien, 2 = arreglado, 3 = falló (se queda el original), 4 = no se toca (no está, enlace duro),
+    5 = hay que arreglarlo (visto de día, se arregla de noche), 6 = convertido por Forjarr que no se descodifica bien.
+    escribir=False (de día): solo se mira, no se reescribe nada."""
     c, ruta = db(), f["ruta"]
     if not os.path.isfile(ruta) or os.stat(ruta).st_nlink > 1:     # enlazado con una descarga que siembra: no
         c.execute("UPDATE archivos SET nivel=4 WHERE id=?", (f["id"],))
@@ -506,7 +508,15 @@ def corregir_nivel(f):
         dur = float((info.get("format") or {}).get("duration") or 0)
         mal = encoders.desintercalado(ruta, dur) > encoders.INTERCALADO_MB    # audio en bloque: Android TV no lo reproduce
         if not n and not mal:
+            ok, msg = encoders.salud(ruta, dur, rapido=True, solo_video=True) if f["estado"] == "hecho" and dur else (True, "")
+            if not ok and ("rror" in msg or msg.startswith("ffmpeg")):     # un tiempo agotado no cuenta
+                c.execute("UPDATE archivos SET nivel=6 WHERE id=?", (f["id"],))
+                evento("error", t("ev.salud_vieja", L(), f=os.path.basename(ruta)))
+                return False
             c.execute("UPDATE archivos SET nivel=1 WHERE id=?", (f["id"],))
+            return False
+        if not escribir:
+            c.execute("UPDATE archivos SET nivel=5 WHERE id=?", (f["id"],))
             return False
         niv.arreglar(ruta, info, n, intercalar=mal)
     except Exception as e:
@@ -520,29 +530,33 @@ def corregir_nivel(f):
     return True
 
 
+# de noche se arregla (primero lo que de día se vio mal); de día solo se mira. Primero lo convertido por Forjarr.
+SQL_NIVEL = ("SELECT id, ruta, estado FROM archivos WHERE estado IN ('hecho','ignorado','saltado') "
+             "AND COALESCE(nivel,0) IN ({}) AND lower(ruta) LIKE '%.mkv' "
+             "ORDER BY COALESCE(nivel,0)=5 DESC, estado='hecho' DESC, fecha DESC LIMIT 1")
+
+
 def bucle_nivel():
-    """De noche, sin pausa y sin nadie viendo algo transcodificado: un archivo cada vez."""
+    """Repaso de level, intercalado y descodificación: de noche arregla, de día solo mira (y más despacio)."""
     from .db import poner
     if not ajuste("repaso_intercalado"):     # lo ya repasado (solo level) se vuelve a mirar por el intercalado
         db().execute("UPDATE archivos SET nivel=0 WHERE nivel IN (1,2)")
         poner("repaso_intercalado", True)
     hechos = 0
     while True:
+        f, noche = None, False
         try:
-            f = None
-            if de_noche() and not ajuste("pausa") and not estado_srv["freno"]:
-                # todo MKV terminado: el level solo se toca en HEVC ≤1080p (nivel.sobra), el intercalado en cualquiera
-                f = db().execute("SELECT id, ruta FROM archivos WHERE estado IN ('hecho','ignorado','saltado') "
-                                 "AND COALESCE(nivel,0)=0 AND lower(ruta) LIKE '%.mkv' "
-                                 "ORDER BY fecha DESC LIMIT 1").fetchone()
+            if not ajuste("pausa") and not estado_srv["freno"]:
+                noche = de_noche()
+                f = db().execute(SQL_NIVEL.format("0,5" if noche else "0")).fetchone()
             if f:
-                hechos += corregir_nivel(f)
+                hechos += corregir_nivel(f, escribir=noche)
             elif hechos:
                 evento("info", t("ev.nivel", L(), n=hechos))
                 hechos = 0
         except Exception:
             traceback.print_exc()
-        time.sleep(2 if f else 300)
+        time.sleep((2 if noche else 15) if f else 300)
 
 
 def bucle_escaneo():
