@@ -529,6 +529,8 @@ def pistas(p, perfil):
     su = [s for s in p.get("streams", []) if s.get("codec_type") == "subtitle"]
     lang = lambda s: ((s.get("tags") or {}).get("language") or "").lower()
     ia, isub = idiomas(perfil.get("idiomas_audio")), idiomas(perfil.get("idiomas_subs"))
+    if "original" in ia:        # «original» sin resolver (sin Sonarr/Radarr o idioma desconocido): no se quita ningún audio
+        ia = set()
     a2 = [s for s in au if (not ia or lang(s) in _SIN_IDIOMA or lang(s) in ia)
           and not (perfil.get("quitar_comentarios") and _comentario(s))]
     if au and not a2:

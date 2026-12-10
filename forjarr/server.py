@@ -607,6 +607,22 @@ def max_dias():
     return m
 
 
+def resolver_original(prf, ruta):
+    """«original» en los idiomas de audio -> el idioma original según Sonarr/Radarr. Si no se sabe, se deja «original»
+    y encoders.pistas conserva todos los audios (ante la duda, no se pierde ninguno)."""
+    txt = str(prf.get("idiomas_audio") or "")
+    if "original" not in txt.lower():
+        return prf
+    cod = ""
+    for m, opts in activos("idioma_original"):
+        cod = plugins.llamar(m, "idioma_original", ruta, opts) or ""
+        if cod:
+            break
+    if not cod:
+        return prf
+    return dict(prf, idiomas_audio=re.sub(r"(?i)\boriginal\b", cod, txt))
+
+
 def coger(n, libres):
     """El primer trabajo que este nodo puede hacer con sus huecos libres: primero se acaban los trozos empezados."""
     if ajuste("pausa"):
@@ -646,6 +662,7 @@ def coger(n, libres):
             prf = perfil(int(aj["perfil"])) or prf
         if aj:
             prf = perfil_archivo(prf, aj)
+        prf = resolver_original(prf, f["ruta"])
         if espera_dias(prf, f["mtime"]) and not f["prioridad"]:     # subido de prioridad a mano: no espera
             continue
         copia = prf["codec"] == "copiar"

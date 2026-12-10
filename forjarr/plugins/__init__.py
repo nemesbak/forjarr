@@ -23,7 +23,7 @@ import traceback
 
 from ..common import AQUI, config_dir, log
 
-GANCHOS = ("filtro", "antes_de_cambiar", "despues_de_cambiar", "ocupado", "aviso")
+GANCHOS = ("filtro", "antes_de_cambiar", "despues_de_cambiar", "ocupado", "aviso", "idioma_original")
 _cache = {}
 
 

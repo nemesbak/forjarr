@@ -320,7 +320,7 @@
  "prf.etiqueta": "Añadir [h265] al nombre si no lleva códec",
  "prf.etiqueta_ayuda": "Si el nombre ya dice x264, se cambia por h265 de todos modos.",
  "prf.idiomas_audio": "Idiomas de audio que se quedan",
- "prf.idiomas_audio_ayuda": "Separados por comas (es, en, ja…). Vacío = todos. Las pistas sin idioma se quedan siempre y nunca se deja un vídeo sin audio.",
+ "prf.idiomas_audio_ayuda": "Separados por comas (es, en, ja…). Vacío = todos (lo normal: no se pierde ningún audio). «original» = el idioma en que se rodó, según Sonarr/Radarr; p. ej. «es, original». Si no se sabe cuál es, se quedan todos. Las pistas sin idioma se quedan siempre y nunca se deja un vídeo sin audio.",
  "prf.idiomas_subs": "Idiomas de subtítulos que se quedan",
  "prf.idiomas_subs_ayuda": "Separados por comas. Vacío = todos. Los subtítulos externos (.srt) no se tocan.",
  "prf.max_alto": "Altura máxima (píxeles)",

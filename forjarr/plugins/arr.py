@@ -71,6 +71,26 @@ def _dueno(ruta, opts):
     return mejor
 
 
+# nombre de Sonarr/Radarr -> código ISO 639-1 (los que más salen; el resto, sin saber -> no se quita ningún audio)
+ISO = {"english": "en", "spanish": "es", "japanese": "ja", "korean": "ko", "french": "fr", "german": "de",
+       "italian": "it", "portuguese": "pt", "chinese": "zh", "russian": "ru", "danish": "da", "swedish": "sv",
+       "norwegian": "no", "finnish": "fi", "dutch": "nl", "polish": "pl", "turkish": "tr", "hindi": "hi",
+       "thai": "th", "catalan": "ca", "greek": "el", "hebrew": "he", "arabic": "ar", "icelandic": "is",
+       "czech": "cs", "hungarian": "hu", "romanian": "ro", "ukrainian": "uk", "indonesian": "id", "tagalog": "tl",
+       "persian": "fa", "vietnamese": "vi", "malay": "ms", "tamil": "ta", "telugu": "te", "flemish": "nl"}
+
+
+def idioma_original(ruta, opts):
+    """Código ISO del idioma original de la serie o peli que contiene la ruta, o "" si no se sabe."""
+    d = _dueno(ruta, opts)
+    if not d:
+        return ""
+    for x in (_cache.get(d[1]) or (0, []))[1] or []:
+        if x.get("id") == d[4]:
+            return ISO.get(((x.get("originalLanguage") or {}).get("name") or "").lower(), "")
+    return ""
+
+
 def _archivos(d):
     app, url, cab, cosa, iid = d[:5]
     campo = "seriesId" if app == "sonarr" else "movieId"

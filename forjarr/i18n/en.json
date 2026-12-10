@@ -320,7 +320,7 @@
  "prf.etiqueta": "Add [h265] to the name if it has no codec tag",
  "prf.etiqueta_ayuda": "If the name already says x264, it's changed to h265 anyway.",
  "prf.idiomas_audio": "Audio languages to keep",
- "prf.idiomas_audio_ayuda": "Comma separated (en, es, ja…). Empty = all. Tracks without a language are always kept and a video is never left without audio.",
+ "prf.idiomas_audio_ayuda": "Comma separated (es, en, ja…). Empty = all (the usual: no audio is lost). «original» = the language it was shot in, from Sonarr/Radarr; e.g. «es, original». If unknown, all are kept. Tracks without a language are always kept and a video is never left without audio.",
  "prf.idiomas_subs": "Subtitle languages to keep",
  "prf.idiomas_subs_ayuda": "Comma separated. Empty = all. External subtitles (.srt) are not touched.",
  "prf.max_alto": "Maximum height (pixels)",
