@@ -667,7 +667,8 @@ tr.clicable:hover td{background:var(--hover)}
 #ultimas .ult-f{max-width:min(420px,40cqi)}
 @container (max-width:900px){table.ultimas th:nth-child(2),table.ultimas td:nth-child(2),table.ultimas th:nth-child(7),table.ultimas td:nth-child(7){display:none}}
 @container (max-width:620px){table.ultimas th:nth-child(3),table.ultimas td:nth-child(3),table.ultimas th:nth-child(4),table.ultimas td:nth-child(4),table.ultimas th:nth-child(8),table.ultimas td:nth-child(8){display:none}}
-.ficha{display:grid;gap:14px;min-width:min(720px,86vw)}
+.ficha{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;width:min(720px,100%);min-width:0;max-width:100%}
+.ficha>*{min-width:0}
 .ficha h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ficha .t-cab{margin:0;gap:12px}
 .ficha-chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -811,7 +812,7 @@ html{scroll-behavior:smooth}
   table.cola td:nth-child(2)>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   table.cola td{padding-top:9px;padding-bottom:9px}
   .guia-col pre,.guia-col textarea{font-size:10.5px}
-  .modal-caja,.modal>div{border-radius:18px 18px 0 0}
+  .modal-caja,.modal>div{border-radius:18px 18px 0 0;max-width:100vw;overflow-x:hidden}
 }
 /* PWA: respetar la muesca y la barra de inicio del móvil */
 #menu{bottom:max(14px,env(safe-area-inset-bottom))}
