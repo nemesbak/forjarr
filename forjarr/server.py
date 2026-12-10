@@ -122,6 +122,12 @@ def condiciones(ruta, inf, prf):
     for pal in [x.strip().lower() for x in str(c.get("excluir") or "").split(",") if x.strip()]:
         if pal in ruta.lower():
             return t("motivo.cond_texto", L(), txt=pal)
+    if c.get("saltar_enlazados"):          # enlace duro con una descarga que siembra: convertirlo duplicaría el espacio
+        try:
+            if os.stat(ruta).st_nlink > 1:
+                return t("motivo.cond_enlazado", L())
+        except OSError:
+            pass
     if c.get("solo_codecs"):
         quiere = {x.strip().lower() for x in str(c["solo_codecs"]).split(",") if x.strip()}
         if quiere and (inf.get("codec") or "").lower() not in quiere:
@@ -961,7 +967,8 @@ def cambiar(fid, parte, n, d):
             os.chown(parte, st.st_uid, st.st_gid)
         except (AttributeError, OSError):
             pass
-        os.utime(parte, None)
+        # «conservar fecha» (como Tdarr): Emby/Jellyfin no lo suben a «recién añadido» ni las *arr lo ven como nuevo
+        os.utime(parte, (st.st_atime, st.st_mtime) if prf.get("conservar_fecha") else None)
     except Exception as e:
         try:
             os.remove(parte)

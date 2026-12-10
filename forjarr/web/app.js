@@ -600,8 +600,10 @@ function editarPerfil(p) {
       ${campo("numero", "c_min_kbps", c.min_kbps || "", t("cond.min_kbps"), {ph: "0"})}
       ${campo("numero", "c_min_dias", c.min_dias || "", t("cond.min_dias"), {ph: "0", ayuda: t("cond.min_dias_ayuda")})}
       ${campo("texto", "c_solo_codecs", c.solo_codecs || "", t("cond.solo_codecs"), {ph: "h264, mpeg2video, vc1", ayuda: t("cond.solo_codecs_ayuda")})}
-      ${campo("texto", "c_excluir", c.excluir || "", t("cond.excluir"), {ph: "/anime/, remux", ayuda: t("cond.excluir_ayuda")})}</div>`) +
+      ${campo("texto", "c_excluir", c.excluir || "", t("cond.excluir"), {ph: "/anime/, remux", ayuda: t("cond.excluir_ayuda")})}
+      ${campo("bool", "c_saltar_enlazados", c.saltar_enlazados, t("cond.saltar_enlazados"), {ayuda: t("cond.saltar_enlazados_ayuda")})}</div>`) +
     panel("extras", `<div class="form">${campo("bool", "conservar_nombre", p.conservar_nombre, t("prf.conservar_nombre"), {ayuda: t("prf.conservar_nombre_ayuda"), ancho: 1})}
+      ${campo("bool", "conservar_fecha", p.conservar_fecha, t("prf.conservar_fecha"), {ayuda: t("prf.conservar_fecha_ayuda"), ancho: 1})}
       ${campo("bool", "revisar", p.revisar, t("rev.marcar"), {ayuda: t("prf.revisar_ayuda"), ancho: 1})}
       ${campo("bool", "etiqueta", p.etiqueta, t("prf.etiqueta"), {ayuda: t("prf.etiqueta_ayuda"), ancho: 1})}</div>
       <div class="seccion-t prf-sep">${t("prf.pasos_video")}</div><p class="ayuda">${t("prf.pasos_video_ayuda")}</p><div class="pasos-zona" data-grupos="video,otros"></div>
@@ -741,6 +743,7 @@ function resumenCond(p) {
   if (Number(c.min_dias)) r.push("⏳ " + c.min_dias + " d");
   if (c.solo_codecs) r.push(c.solo_codecs);
   if (c.excluir) r.push("− " + c.excluir);
+  if (c.saltar_enlazados) r.push("🔗✕");
   return r.join(" · ");
 }
 // ── nuevo perfil: se parte de una plantilla y se cambia lo que se quiera
@@ -778,12 +781,12 @@ function datosPerfil() {
   const d = {id: temp.id || undefined, nombre: leer("nombre") || t("prf.sin_nombre"), codec, contenedor: leer("contenedor"), audio: leer("audio"), bits10: leer("bits10", "bool"),
     max_alto: leer("max_alto", "numero"), motores: PRF_MOT.filter(x => x.on).map(x => x.m), calidad: temp.calidad, vmaf: leer("vmaf", "bool"),
     vmaf_gpu: leer("vmaf_gpu", "numero"), vmaf_cpu: leer("vmaf_cpu", "numero"), vmaf_trozos: leer("vmaf_trozos", "numero"),
-    max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), prueba: leer("prueba", "bool"), calidad_auto: leer("calidad_auto", "bool"), recomprimir: leer("recomprimir", "bool"), etiqueta: leer("etiqueta", "bool"), conservar_nombre: leer("conservar_nombre", "bool"), revisar: leer("revisar", "bool"),
+    max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), prueba: leer("prueba", "bool"), calidad_auto: leer("calidad_auto", "bool"), recomprimir: leer("recomprimir", "bool"), etiqueta: leer("etiqueta", "bool"), conservar_nombre: leer("conservar_nombre", "bool"), conservar_fecha: leer("conservar_fecha", "bool"), revisar: leer("revisar", "bool"),
     idiomas_audio: leer("idiomas_audio") || "", idiomas_subs: leer("idiomas_subs") || "", quitar_comentarios: leer("quitar_comentarios", "bool"), quitar_subs: leer("quitar_subs", "bool"),
     preset_cpu: Object.assign({}, temp.preset_cpu || {}, leer("preset_cpu") ? {[codec]: leer("preset_cpu")} : {}),
     extras: temp.extras || [],
     condiciones: {min_gb: leer("c_min_gb", "numero"), min_kbps: leer("c_min_kbps", "numero"), min_dias: leer("c_min_dias", "numero"), min_alto: Number(leer("c_min_alto")), max_alto_src: Number(leer("c_max_alto_src")),
-      solo_codecs: leer("c_solo_codecs").trim(), excluir: leer("c_excluir").trim()}};
+      solo_codecs: leer("c_solo_codecs").trim(), saltar_enlazados: leer("c_saltar_enlazados", "bool"), excluir: leer("c_excluir").trim()}};
   return d;
 }
 async function guardarPerfil() {
