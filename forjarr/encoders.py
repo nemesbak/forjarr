@@ -245,6 +245,8 @@ def resumen(p, size=None):
         "pix": v.get("pix_fmt"), "dur": dur, "kbps": int(size * 8 / dur / 1000) if dur else 0,
         "hdr": v.get("color_transfer") in ("smpte2084", "arib-std-b67"),
         "dv": "DOVI" in sides.upper() or "dolby" in sides.lower(),
+        # perfil 5: sin capa HDR10 (colores IPTPQc2); quitando el DV saldría morado/verde y el VMAF no lo ve
+        "dv_perfil": next((int(d.get("dv_profile") or 0) for d in (v.get("side_data_list") or []) if "dv_profile" in d), 0),
         "audios": sum(1 for s in p.get("streams", []) if s.get("codec_type") == "audio"),
         "subs": sum(1 for s in p.get("streams", []) if s.get("codec_type") == "subtitle"),
         # forzados en imagen (PGS/VobSub): Emby/Jellyfin tienen que quemarlos y transcodificar el vídeo para casi todos

@@ -781,5 +781,6 @@
  "est.forzados": "Con subtítulos forzados en imagen ({n})",
  "est.forzados_txt": "Subtítulos forzados PGS/VobSub: Emby y Jellyfin tienen que quemarlos y transcodificar el vídeo. Mejor conseguirlos en SRT.",
  "receta.compatible": "Pista EAC3 si solo hay DTS o TrueHD",
- "motivo.pista_rara": "Tiene pistas que ffmpeg no sabe leer ({pistas}: DTS:X, vídeo cifrado…); se deja como está"
+ "motivo.pista_rara": "Tiene pistas que ffmpeg no sabe leer ({pistas}: DTS:X, vídeo cifrado…); se deja como está",
+ "motivo.dv5": "Dolby Vision perfil 5 (sin capa HDR10): al convertirlo saldría con colores morados o verdes"
 }

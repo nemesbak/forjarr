@@ -140,6 +140,8 @@ def decidir(bib, ruta, inf, prf, p=None):
         return "saltado", t("motivo.pista_rara", L(), pistas=", ".join(inf["raras"]))
     if not inf.get("codec"):
         return "error", "sin vídeo"
+    if inf.get("dv_perfil") == 5:              # sin HDR10 debajo: convertido saldría con colores morados/verdes
+        return "saltado", t("motivo.dv5", L())
     cond = condiciones(ruta, inf, prf)
     if cond:
         return "ignorado", cond

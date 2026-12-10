@@ -781,5 +781,6 @@
  "est.forzados": "With forced image subtitles ({n})",
  "est.forzados_txt": "Forced PGS/VobSub subtitles: Emby and Jellyfin must burn them in and transcode the video. Better get them as SRT.",
  "receta.compatible": "EAC3 track if there is only DTS or TrueHD",
- "motivo.pista_rara": "Has tracks ffmpeg can't read ({pistas}: DTS:X, encrypted video…); left as is"
+ "motivo.pista_rara": "Has tracks ffmpeg can't read ({pistas}: DTS:X, encrypted video…); left as is",
+ "motivo.dv5": "Dolby Vision profile 5 (no HDR10 layer): converting it would come out purple/green"
 }
