@@ -598,6 +598,7 @@ function editarPerfil(p) {
       ${campo("seleccion", "c_max_alto_src", c.max_alto_src || 0, t("cond.max_alto"), {valores: [[0, t("cond.cualquiera")], [576, "SD"], [720, "720p"], [1080, "1080p"], [2160, "4K"]]})}
       ${campo("numero", "c_min_gb", c.min_gb || "", t("cond.min_gb"), {step: "0.1", ph: "0"})}
       ${campo("numero", "c_min_kbps", c.min_kbps || "", t("cond.min_kbps"), {ph: "0"})}
+      ${campo("numero", "c_min_dias", c.min_dias || "", t("cond.min_dias"), {ph: "0", ayuda: t("cond.min_dias_ayuda")})}
       ${campo("texto", "c_solo_codecs", c.solo_codecs || "", t("cond.solo_codecs"), {ph: "h264, mpeg2video, vc1", ayuda: t("cond.solo_codecs_ayuda")})}
       ${campo("texto", "c_excluir", c.excluir || "", t("cond.excluir"), {ph: "/anime/, remux", ayuda: t("cond.excluir_ayuda")})}</div>`) +
     panel("extras", `<div class="form">${campo("bool", "conservar_nombre", p.conservar_nombre, t("prf.conservar_nombre"), {ayuda: t("prf.conservar_nombre_ayuda"), ancho: 1})}
@@ -737,6 +738,7 @@ function resumenCond(p) {
   if (Number(c.min_kbps)) r.push("> " + c.min_kbps + " kbps");
   if (Number(c.min_alto)) r.push("≥ " + c.min_alto + "p");
   if (Number(c.max_alto_src)) r.push("≤ " + c.max_alto_src + "p");
+  if (Number(c.min_dias)) r.push("⏳ " + c.min_dias + " d");
   if (c.solo_codecs) r.push(c.solo_codecs);
   if (c.excluir) r.push("− " + c.excluir);
   return r.join(" · ");
@@ -780,7 +782,7 @@ function datosPerfil() {
     idiomas_audio: leer("idiomas_audio") || "", idiomas_subs: leer("idiomas_subs") || "", quitar_comentarios: leer("quitar_comentarios", "bool"), quitar_subs: leer("quitar_subs", "bool"),
     preset_cpu: Object.assign({}, temp.preset_cpu || {}, leer("preset_cpu") ? {[codec]: leer("preset_cpu")} : {}),
     extras: temp.extras || [],
-    condiciones: {min_gb: leer("c_min_gb", "numero"), min_kbps: leer("c_min_kbps", "numero"), min_alto: Number(leer("c_min_alto")), max_alto_src: Number(leer("c_max_alto_src")),
+    condiciones: {min_gb: leer("c_min_gb", "numero"), min_kbps: leer("c_min_kbps", "numero"), min_dias: leer("c_min_dias", "numero"), min_alto: Number(leer("c_min_alto")), max_alto_src: Number(leer("c_max_alto_src")),
       solo_codecs: leer("c_solo_codecs").trim(), excluir: leer("c_excluir").trim()}};
   return d;
 }

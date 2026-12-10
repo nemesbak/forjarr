@@ -453,6 +453,8 @@
  "prf.sec_cuando": "Cuándo se usa",
  "cond.min_gb": "Solo si pesa más de (GB)",
  "cond.min_kbps": "Solo si su bitrate supera (kbps)",
+ "cond.min_dias": "Esperar días desde que llega",
+ "cond.min_dias_ayuda": "Lo recién bajado no se convierte hasta que pasen estos días (por si Sonarr/Radarr lo cambian por otra versión). Vacío = enseguida.",
  "cond.min_alto": "Resolución mínima",
  "cond.max_alto": "Resolución máxima",
  "cond.cualquiera": "Cualquiera",

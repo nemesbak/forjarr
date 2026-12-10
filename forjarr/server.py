@@ -581,6 +581,24 @@ def nodo_cfg(n):
     return cfg
 
 
+def espera_dias(prf, mtime, ahora=None):
+    """«Esperar N días» del perfil (como el filtro de antigüedad de Tdarr): lo recién llegado no se convierte aún, por si
+    Sonarr/Radarr lo cambian por otra versión o alguien lo está viendo. True = todavía no."""
+    d = float((prf.get("condiciones") or {}).get("min_dias") or 0)
+    return bool(d) and (ahora or time.time()) - (mtime or 0) < d * 86400
+
+
+def max_dias():
+    """Los días de espera más largos de todos los perfiles: lo que aún espera se pone al final del reparto."""
+    m = 0.0
+    for r in db().execute("SELECT datos FROM perfiles"):
+        try:
+            m = max(m, float((json.loads(r[0]).get("condiciones") or {}).get("min_dias") or 0))
+        except (ValueError, TypeError, AttributeError):
+            pass
+    return m
+
+
 def coger(n, libres):
     """El primer trabajo que este nodo puede hacer con sus huecos libres: primero se acaban los trozos empezados."""
     if ajuste("pausa"):
@@ -594,9 +612,11 @@ def coger(n, libres):
         return tr
     c = db()
     perfiles = {}
-    filas = c.execute(f"""SELECT a.id, a.ruta, a.size, a.dur, a.info, a.solo_cpu, a.biblioteca, a.ajustes, b.perfil FROM archivos a
-                          JOIN bibliotecas b ON b.id=a.biblioteca WHERE a.estado='pendiente' AND b.activa=1
-                          ORDER BY a.prioridad DESC, b.prioridad DESC, {ORDEN.get(ajuste('orden'), 'a.size DESC')} LIMIT 300""").fetchall()
+    tope = time.time() - max_dias() * 86400      # lo que aún espera sus días va detrás: no tapa a lo que ya puede ir
+    filas = c.execute(f"""SELECT a.id, a.ruta, a.size, a.dur, a.info, a.solo_cpu, a.biblioteca, a.ajustes, a.mtime, a.prioridad, b.perfil
+                          FROM archivos a JOIN bibliotecas b ON b.id=a.biblioteca WHERE a.estado='pendiente' AND b.activa=1
+                          ORDER BY a.prioridad DESC, COALESCE(a.mtime,0) > ?, b.prioridad DESC,
+                          {ORDEN.get(ajuste('orden'), 'a.size DESC')} LIMIT 300""", (tope,)).fetchall()
     for f in filas:
         if bibs and f["biblioteca"] not in bibs:
             continue
@@ -618,6 +638,8 @@ def coger(n, libres):
             prf = perfil(int(aj["perfil"])) or prf
         if aj:
             prf = perfil_archivo(prf, aj)
+        if espera_dias(prf, f["mtime"]) and not f["prioridad"]:     # subido de prioridad a mano: no espera
+            continue
         copia = prf["codec"] == "copiar"
         if copia:               # sin recodificar: casi no gasta; vale cualquier hueco libre (GPU o CPU) de cualquier equipo
             gpus = [m for m in encoders.ENGINES if m != "cpu" and m in permitidos and any(m in v for v in caps.values())]

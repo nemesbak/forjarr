@@ -453,6 +453,8 @@
  "prf.sec_cuando": "When it applies",
  "cond.min_gb": "Only if larger than (GB)",
  "cond.min_kbps": "Only if bitrate above (kbps)",
+ "cond.min_dias": "Wait days after it arrives",
+ "cond.min_dias_ayuda": "New downloads are not converted until this many days have passed (in case Sonarr/Radarr replace them). Empty = right away.",
  "cond.min_alto": "Minimum resolution",
  "cond.max_alto": "Maximum resolution",
  "cond.cualquiera": "Any",
