@@ -1,6 +1,10 @@
 """Capitana Marvel (DTS:X, ffmpeg no lo conoce) fallaba en cada intento con «Invalid argument»; dos Arrow con vídeo
 cifrado («encv») quedaban en error «sin vídeo». Ahora se apartan con su motivo. Y la portada se descodifica: copiarla
 obligaba a ffmpeg a leer el archivo entero (más de 5 min por la red)."""
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 from unittest import mock
 
@@ -34,6 +38,25 @@ class Portada(unittest.TestCase):
             r.return_value = mock.Mock(returncode=1)
             e.sacar_portadas("a.mkv", p, "/tmp")
         self.assertNotIn("copy", r.call_args[0][0])
+
+    def test_primero_dump_attachment(self):
+        p = {"streams": [{"index": 3, "codec_type": "video", "codec_name": "mjpeg", "disposition": {"attached_pic": 1}}]}
+        with mock.patch.object(e, "run") as r:
+            r.return_value = mock.Mock(returncode=1)
+            e.sacar_portadas("a.mkv", p, "/tmp/no-existe")
+        self.assertIn("-dump_attachment:3", r.call_args_list[0][0][0])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "sin ffmpeg")
+    def test_real_mkv_con_portada(self):
+        d = tempfile.mkdtemp()
+        img, mkv = os.path.join(d, "cover.jpg"), os.path.join(d, "a.mkv")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=64x64", "-frames:v", "1", img], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=d=2:s=320x240", "-attach", img,
+                        "-metadata:s:t", "mimetype=image/jpeg", "-metadata:s:t", "filename=cover.jpg", "-c:v", "libx264", mkv], check=True)
+        sal = e.sacar_portadas(mkv, e.probe(mkv), d)
+        self.assertEqual(len(sal), 1)
+        self.assertGreater(os.path.getsize(sal[0]["ruta"]), 0)
+        shutil.rmtree(d)
 
 
 if __name__ == "__main__":

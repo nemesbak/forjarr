@@ -427,10 +427,16 @@ def sacar_portadas(src, p, carpeta):
         ext = "png" if x.get("codec_name") == "png" else "jpg"
         nombre = tags.get("filename") or f"cover.{ext}"
         ruta = os.path.join(carpeta, f"portada-{len(out)}-{re.sub(r'[^A-Za-z0-9_.-]', '', nombre)}")
-        # descodificar, no «-c copy»: con copia ffmpeg lee el archivo entero (minutos por la red); así, 2 s
-        r = run([ffmpeg_bin(), "-v", "error", "-y", "-i", src, "-map", f"0:{x['index']}", "-frames:v", "1",
+        # MKV: el adjunto está en la cabecera; -dump_attachment lo escribe sin leer el resto (Resident Evil y Warcraft
+        # 4K por la red: descodificarlo tardaba más de 5 min). ffmpeg sale con error por no tener salida: da igual.
+        try:
+            run([ffmpeg_bin(), "-v", "error", "-y", f"-dump_attachment:{x['index']}", ruta, "-i", src], timeout=120)
+        except Exception:
+            pass
+        if not (os.path.isfile(ruta) and os.path.getsize(ruta) > 0):   # MP4: la carátula es una pista de vídeo de verdad
+            run([ffmpeg_bin(), "-v", "error", "-y", "-i", src, "-map", f"0:{x['index']}", "-frames:v", "1",
                  "-c:v", "png" if ext == "png" else "mjpeg", "-q:v", "2", "-f", "image2", ruta], timeout=300)
-        if r.returncode == 0 and os.path.isfile(ruta) and os.path.getsize(ruta) > 0:
+        if os.path.isfile(ruta) and os.path.getsize(ruta) > 0:
             out.append({"ruta": ruta, "mime": tags.get("mimetype") or f"image/{'png' if ext == 'png' else 'jpeg'}",
                         "nombre": nombre})
     return out
