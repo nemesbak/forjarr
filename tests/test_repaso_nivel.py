@@ -40,6 +40,17 @@ class Repaso(unittest.TestCase):
         args, _ = self._correr(False)
         self.assertIn("nivel=1", args[0])
 
+    def test_original_danado_tambien_se_avisa(self):
+        with mock.patch.object(server.encoders, "salud", return_value=(False, "Error while decoding")), \
+                mock.patch.object(server, "evento") as ev, \
+                mock.patch.object(server, "t", side_effect=lambda k, *a, **kw: k), \
+                mock.patch.object(server, "L", return_value="es"):
+            c = mock.MagicMock()
+            with mock.patch.object(server, "db", return_value=c), mock.patch.object(server.niv, "sobra", return_value=None):
+                server.corregir_nivel({"id": 1, "ruta": self.f, "estado": "ignorado"}, escribir=False)
+        self.assertIn("nivel=6", c.execute.call_args[0][0])
+        self.assertEqual(ev.call_args[0][1], "ev.salud_original")
+
     def test_no_descodifica_marca_6(self):
         with mock.patch.object(server.encoders, "salud", return_value=(False, "Error while decoding")), \
                 mock.patch.object(server, "evento") as ev, mock.patch.object(server, "t", return_value="x"), \

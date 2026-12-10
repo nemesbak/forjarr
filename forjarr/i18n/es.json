@@ -778,6 +778,7 @@
  "paso.o_subs": "También los subtítulos",
  "ev.nivel": "Level HEVC corregido en {n} archivos (las teles Android ya los aceptan)",
  "ev.salud_vieja": "{f}: convertido por Forjarr y ahora no se descodifica bien (revísalo o vuelve a bajarlo)",
+ "ev.salud_original": "{f}: el archivo está dañado (no se descodifica bien); conviene volver a bajarlo",
  "est.forzados": "Con subtítulos forzados en imagen ({n})",
  "est.forzados_txt": "Subtítulos forzados PGS/VobSub: Emby y Jellyfin tienen que quemarlos y transcodificar el vídeo. Mejor conseguirlos en SRT.",
  "receta.compatible": "Pista EAC3 si solo hay DTS o TrueHD",

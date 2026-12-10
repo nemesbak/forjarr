@@ -516,10 +516,11 @@ def corregir_nivel(f, escribir=True):
         dur = float((info.get("format") or {}).get("duration") or 0)
         mal = encoders.desintercalado(ruta, dur) > encoders.INTERCALADO_MB    # audio en bloque: Android TV no lo reproduce
         if not n and not mal:
-            ok, msg = encoders.salud(ruta, dur, rapido=True, solo_video=True) if f["estado"] == "hecho" and dur else (True, "")
+            ok, msg = encoders.salud(ruta, dur, rapido=True, solo_video=True) if dur else (True, "")   # como el «health check» de Tdarr
             if not ok and ("rror" in msg or msg.startswith("ffmpeg")):     # un tiempo agotado no cuenta
                 c.execute("UPDATE archivos SET nivel=6 WHERE id=?", (f["id"],))
-                evento("error", t("ev.salud_vieja", L(), f=os.path.basename(ruta)))
+                evento("error", t("ev.salud_vieja" if f["estado"] == "hecho" else "ev.salud_original", L(),
+                                  f=os.path.basename(ruta)))
                 return False
             c.execute("UPDATE archivos SET nivel=1 WHERE id=?", (f["id"],))
             return False
