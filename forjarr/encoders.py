@@ -88,13 +88,13 @@ def gpus():
         r = run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], timeout=10)
         out += [l.strip() for l in r.stdout.splitlines() if l.strip()]
     except Exception:
-        pass
+        pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     if ES_WINDOWS:
         try:
             r = run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController).Name"], timeout=20)
             out += [l.strip() for l in r.stdout.splitlines() if l.strip() and l.strip() not in out]
         except Exception:
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     elif os.path.exists(VAAPI_DEV):
         out.append(f"VAAPI {VAAPI_DEV}")
     return out
@@ -469,7 +469,7 @@ def sacar_portadas(src, p, carpeta):
         try:
             run([ffmpeg_bin(), "-v", "error", "-y", f"-dump_attachment:{x['index']}", ruta, "-i", src], timeout=120)
         except Exception:
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         if not (os.path.isfile(ruta) and os.path.getsize(ruta) > 0):   # MP4: la carátula es una pista de vídeo de verdad
             run([ffmpeg_bin(), "-v", "error", "-y", "-i", src, "-map", f"0:{x['index']}", "-frames:v", "1",
                  "-c:v", "png" if ext == "png" else "mjpeg", "-q:v", "2", "-f", "image2", ruta], timeout=300)
@@ -1063,7 +1063,7 @@ def bytes_audio(p, dur):
             try:
                 b += int(s.get("bit_rate") or (s.get("tags") or {}).get("BPS") or 0) / 8 * dur
             except ValueError:
-                pass
+                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     return b
 
 

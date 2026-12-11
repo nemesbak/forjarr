@@ -1,4 +1,5 @@
 """Editor de cortes: anuncios propuestos (negro + silencio), tramos que se conservan y recorte sin recodificar."""
+import pathlib
 import os
 import shutil
 import subprocess
@@ -56,7 +57,7 @@ class RecorteReal(unittest.TestCase):
         d = tempfile.mkdtemp()
         src, out = os.path.join(d, "a.mkv"), os.path.join(d, "b.mkv")
         srt = os.path.join(d, "s.srt")
-        open(srt, "w").write("1\n00:00:01,000 --> 00:00:03,000\nhola\n\n2\n00:00:25,000 --> 00:00:27,000\nadios\n")
+        pathlib.Path(srt).write_text("1\n00:00:01,000 --> 00:00:03,000\nhola\n\n2\n00:00:25,000 --> 00:00:27,000\nadios\n")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=d=30:r=25", "-f", "lavfi", "-i", "sine=d=30",
                         "-i", srt, "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-g", "25", "-c:a", "aac", "-c:s", "srt", src], check=True)
         esperado = ed.recortar(src, [[10, 20]], 30, out)

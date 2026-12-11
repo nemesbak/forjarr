@@ -215,7 +215,6 @@ def listar():
 
 def desde_url(url, avisar=print):
     """Instala un módulo de otra persona desde una dirección (https). Se prueba igual que los oficiales."""
-    import re
     if not re.match(r"https://", url or ""):
         return "la dirección debe empezar por https://"
     if not url.split("?")[0].endswith(".py"):

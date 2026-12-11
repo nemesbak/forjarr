@@ -86,7 +86,7 @@ def ocupado(opts):
                 if ti and not ti.get("IsVideoDirect", True):
                     return f"{n}: {s.get('UserName', '?')} viendo algo transcodificado"
         except Exception:
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     if tope and viendo >= tope:      # muchas a la vez leen del disco y tiran de red aunque no se transcodifique
         return f"{viendo} personas viendo algo"
     url, tok = (opts.get("plex_url") or "").rstrip("/"), opts.get("plex_token")
@@ -98,5 +98,5 @@ def ocupado(opts):
                 if ts.get("videoDecision") == "transcode":
                     return f"plex: {(m.get('User') or {}).get('title', '?')} viendo algo transcodificado"
         except Exception:
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     return None

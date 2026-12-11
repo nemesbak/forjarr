@@ -1,6 +1,6 @@
 """El plugin del servidor multimedia congela los nodos que ceden: con una transcodificación o con muchas personas viendo."""
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from forjarr.plugins import servidor_multimedia as sm
 

@@ -49,7 +49,7 @@ if ES_WINDOWS:          # la consola de Windows (cp1252) revienta con «→», e
         try:
             _s.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
 
     # Todo en segundo plano: en Windows cada ffmpeg/ffprobe/nvidia-smi abriría su propia ventana de consola.
     # Se añade CREATE_NO_WINDOW a cualquier proceso que lance Forjarr (también subprocess.run, que usa Popen).
@@ -130,7 +130,7 @@ def log(*a):
             with open(f, "a", encoding="utf-8") as fh:
                 fh.write(linea + "\n")
         except OSError:
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         return
     print(linea, flush=True)
 

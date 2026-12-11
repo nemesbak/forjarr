@@ -1,9 +1,10 @@
 """Descomprimir .rar dentro de las bibliotecas (unar)."""
+import pathlib
 import os
 import subprocess
 import tempfile
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from forjarr import rar
 
@@ -50,10 +51,10 @@ class Descomprimir(unittest.TestCase):
         self.assertEqual(len(os.listdir(self.d)), 2)
 
     def test_no_pisa_un_video_que_ya_existe(self):
-        open(os.path.join(self.d, "P.mkv"), "w").write("mio")
+        pathlib.Path(self.d, "P.mkv").write_text("mio")
         with mock.patch.object(rar.subprocess, "run", self.falso_unar(["P.mkv"])):
             self.assertEqual(rar.descomprimir(self.d, "P.part1.rar", ["P.part1.rar", "P.part2.rar"], log=lambda m: None), [])
-        self.assertEqual(open(os.path.join(self.d, "P.mkv")).read(), "mio")
+        self.assertEqual(pathlib.Path(self.d, "P.mkv").read_text(), "mio")
         self.assertIn("P.part1.rar", os.listdir(self.d))
 
 

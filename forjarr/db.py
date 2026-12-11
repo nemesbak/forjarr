@@ -95,7 +95,7 @@ def preparar():
         try:
             c.execute(f"ALTER TABLE archivos ADD COLUMN {col}")
         except sqlite3.OperationalError:
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     if not c.execute("SELECT 1 FROM perfiles LIMIT 1").fetchone():
         for p in PERFILES:
             c.execute("INSERT INTO perfiles(datos) VALUES(?)", (json.dumps(p, ensure_ascii=False),))

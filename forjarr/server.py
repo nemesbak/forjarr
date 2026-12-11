@@ -127,7 +127,7 @@ def condiciones(ruta, inf, prf):
             if os.stat(ruta).st_nlink > 1:
                 return t("motivo.cond_enlazado", L())
         except OSError:
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     if c.get("solo_codecs"):
         quiere = {x.strip().lower() for x in str(c["solo_codecs"]).split(",") if x.strip()}
         if quiere and (inf.get("codec") or "").lower() not in quiere:
@@ -358,7 +358,7 @@ def suelto_borrar(fid):
             try:
                 os.remove(r)
             except OSError:
-                pass
+                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
             dd = os.path.dirname(r)
             if os.path.realpath(dd) != base:
                 shutil.rmtree(dd, ignore_errors=True)   # cada suelto vive en su propia subcarpeta (con sus .srt, si los hay)
@@ -607,7 +607,7 @@ def max_dias():
         try:
             m = max(m, float((json.loads(r[0]).get("condiciones") or {}).get("min_dias") or 0))
         except (ValueError, TypeError, AttributeError):
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     return m
 
 
@@ -725,7 +725,7 @@ def vale_equipo(n, f, aj, codec, motor):
         if json.loads(f["info"] or "{}").get("dv"):
             return False
     except ValueError:
-        pass
+        pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     cad = int(ajuste("caduca_nodo") or 180)
     for o in db().execute("SELECT * FROM nodos WHERE estado='aceptado' AND id<>?", (n["id"],)).fetchall():
         caps = (json.loads(o["caps"] or "{}").get("codecs")) or {}
@@ -764,7 +764,7 @@ def trocear(fid, prf, motor, codec, nodo):
                 os.chown(x, st.st_uid, st.st_gid)
                 os.chmod(x, 0o777 if x == d else 0o666)
             except (OSError, AttributeError):
-                pass
+                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         cola.en_equipo(fid, prf, motor, codec, durs)
         evento("info", t("ev.equipo", L(), nombre=os.path.basename(f["ruta"]), n=len(durs)), nodo)
     except Exception as e:
@@ -907,7 +907,7 @@ def editor_recortar(fid, cortes):
         try:
             os.chown(tmp, st.st_uid, st.st_gid)
         except (AttributeError, OSError):
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         papelera = ajuste("papelera") if ajuste("original") == "papelera" else ""
         if papelera:
             destino = os.path.join(papelera, time.strftime("%Y%m%d"), os.path.relpath(ruta, "/").lstrip("./"))
@@ -998,14 +998,14 @@ def cambiar(fid, parte, n, d):
         try:
             os.chown(parte, st.st_uid, st.st_gid)
         except (AttributeError, OSError):
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         # «conservar fecha» (como Tdarr): Emby/Jellyfin no lo suben a «recién añadido» ni las *arr lo ven como nuevo
         os.utime(parte, (st.st_atime, st.st_mtime) if prf.get("conservar_fecha") else None)
     except Exception as e:
         try:
             os.remove(parte)
         except OSError:
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         cola.marcar(fid, "pendiente" if "ya no está" not in str(e) else "error", motivo=f"cambiar: {e}"[:300], nodo=None)
         evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=e), n["nombre"])
         return
@@ -1173,7 +1173,7 @@ def mapa_actividad():
                 tt = time.strptime(r["fecha"][:16], "%Y-%m-%d %H:%M")
                 m[tt.tm_wday][tt.tm_hour] += 1
             except ValueError:
-                pass
+                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         _mapa.update(t=time.time(), v=m)
     return _mapa["v"]
 
@@ -1244,7 +1244,7 @@ def ips_wireguard():
                     red = ipaddress.ip_interface(f"{ip}/24").network
                 out.append((ip, str(red)))
     except (ImportError, OSError):
-        pass
+        pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     return out
 
 
@@ -1686,7 +1686,7 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 time.sleep(1.5)
         except (BrokenPipeError, ConnectionResetError, OSError):
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         self.close_connection = True
 
     def _enviar(self, ruta, adjunto=False):

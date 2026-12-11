@@ -1,7 +1,7 @@
 """Sin límites: el original tiene 140642 paquetes pero solo 140635 se descodifican; el convertido (140635) es correcto
 y se rechazaba por «fotogramas 140635 vs 140642»."""
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from forjarr import encoders as e
 

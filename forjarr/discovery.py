@@ -42,7 +42,7 @@ def _broadcasts():
             if not ip.startswith("127."):
                 out.add(ip.rsplit(".", 1)[0] + ".255")
     except OSError:
-        pass
+        pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     return out
 
 
@@ -55,7 +55,7 @@ def buscar(espera=3.0):
         try:
             s.sendto(PREGUNTA, (b, DISCOVERY_PORT))
         except OSError:
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     vistos = {}
     try:
         while True:
@@ -65,7 +65,7 @@ def buscar(espera=3.0):
                 vistos[ip] = {"url": f"http://{ip}:{r.get('puerto', HTTP_PORT)}", "nombre": r.get("nombre"),
                               "forjarr": r.get("forjarr")}
             except ValueError:
-                pass
+                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     except TimeoutError:
         pass
     finally:

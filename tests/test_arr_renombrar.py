@@ -1,6 +1,6 @@
 """Plugin *arr: con «renombrar», tras el reescaneo se pide RenameFiles y la ruta nueva vuelve en ctx["renombrado"]."""
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from forjarr.plugins import arr
 

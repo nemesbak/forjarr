@@ -301,7 +301,6 @@ const tituloDe = r => { const p = r.split("/"), f = p.pop(), c = p.pop() || "";
   return (/^(season|temporada|specials)/i.test(c) ? p.pop() : c).replace(/\s*\[[^\]]*\]/g, "").replace(/\s*\(\d{4}\)\s*$/, m => /^(season|temporada)/i.test(c) ? "" : m).trim() || f; };
 const durCorta = s => !s ? "—" : s < 60 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : Math.floor(s / 3600) + " h " + Math.round(s % 3600 / 60) + " min";
 function tablaUltimas(filas) {
-  const nombre = id => (EST.nodos.find(n => n.id === id) || {}).nombre || id || "—";
   return filas.length ? `<div class="scroll"><table class="ultimas"><thead><tr><th>${t("ult.titulo")}</th><th>${t("ult.equipo")}</th><th class="num">${t("panel.antes")}</th><th class="num">${t("ult.despues")}</th><th class="num">${t("col.ahorro")}</th><th class="num">${t("ult.calidad")}</th><th class="num">${t("ult.tiempo")}</th><th class="num">${t("ult.cuando")}</th></tr></thead><tbody>${filas.map(r => {
     const ok = r.estado === "hecho" && r.nuevo, fich = (r.original || r.ruta).split("/").pop();
     return `<tr class="clicable" onclick="ficha(${r.id})"><td><b>${esc(tituloDe(r.original || r.ruta))}</b><small class="ult-f" title="${esc(fich)}">${esc(r.estado === "hecho" ? fich : (r.motivo || fich))}</small></td>
@@ -315,7 +314,6 @@ async function pintarUltimas() {
   let d; try { d = await api(`/api/cola?estado=${ULT.f}&n=25`); } catch (e) { return; }
   const clave = ULT.f + JSON.stringify(d.filas.map(r => [r.id, r.fecha]));
   if (clave === ULT.clave) return; ULT.clave = clave;
-  const nombre = id => (EST.nodos.find(n => n.id === id) || {}).nombre || id || "—";
   ULT.html = tablaUltimas(d.filas);
   const el = document.getElementById("ultimas-tabla"); if (el) { el.innerHTML = ULT.html; cajaElastica(el); }
   const fr = document.querySelector("#ult-frente .ult-cuerpo"); if (fr && !FR.q && !FR.dia) fr.innerHTML = ULT.html;

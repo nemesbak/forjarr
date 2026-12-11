@@ -41,7 +41,7 @@ class TestModulos(unittest.TestCase):
 
     def _fich(self, txt):
         f = os.path.join(self.dir, "m.py")
-        open(f, "w", encoding="utf-8").write(txt)
+        pathlib.Path(f).write_text(txt, encoding="utf-8")
         return f
 
     def test_probar(self):
@@ -77,7 +77,7 @@ class TestModulos(unittest.TestCase):
 
     def test_revisar_con_indice(self):
         f = self._fich(BUENO)
-        sha = hashlib.sha256(open(f, "rb").read()).hexdigest()
+        sha = hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest()
         url = pathlib.Path(f).as_uri()
         self.m.ESQUEMAS = ("https://", "file://")
         self.addCleanup(setattr, self.m, "ESQUEMAS", ("https://",))

@@ -105,7 +105,7 @@ def detectar(src, dur, progreso=None):
             try:
                 progreso(min(99, int(linea.split("=")[1]) / 1e6 / dur * 100))
             except ValueError:
-                pass
+                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     p.wait()
     hilo.join(30)
     negros, sil = leer_marcas("".join(err))

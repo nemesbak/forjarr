@@ -77,7 +77,7 @@ def arreglar(ruta, info, n=None, intercalar=False):
             try:
                 os.chown(tmp, st.st_uid, st.st_gid)
             except OSError:
-                pass
+                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         os.replace(tmp, ruta)
     finally:
         if os.path.exists(tmp):

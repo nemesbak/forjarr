@@ -93,9 +93,9 @@ def procesos_activos(nombres):
                         if n in nombres:
                             return n
                     except OSError:
-                        pass
+                        pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     except Exception:
-        pass
+        pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     return None
 
 
@@ -285,7 +285,7 @@ class Nodo:
             r = self.api("/api/nodo/latido", {"trabajos": [], "version": self.version(), "drenando": True, "auto_actualizar": True})
             est["intento"] = r.get("huella")
         except Exception:
-            pass
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         _guardar_estado(est)
         ps1 = os.path.join(tempfile.gettempdir(), "forjarr-actualizar.ps1")
         shutil.copyfile(os.path.join(AQUI, "web", "nodo.ps1"), ps1)
@@ -504,7 +504,7 @@ class Trabajo:
                 self._seguir()
                 self.proc.kill()
             except Exception:
-                pass
+                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
 
     def _congelar(self):
         if ES_WINDOWS:
@@ -553,7 +553,7 @@ class Trabajo:
                     try:
                         os.remove(f)
                     except OSError:
-                        pass
+                        pass  # mejor esfuerzo: si no se puede, se sigue sin ello
             with self.n._lock:
                 self.n.trabajos.pop(self.fid, None)
 
@@ -615,7 +615,7 @@ class Trabajo:
                 self.proc.wait(timeout=10)
                 break
             except subprocess.TimeoutExpired:
-                pass
+                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
             if self._cancel:
                 raise Cancelado()
             motivo = self.n.motivo_pausa(self.motor) or ("pausa general" if self.n.pausa else None)

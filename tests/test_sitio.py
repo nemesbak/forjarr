@@ -2,8 +2,8 @@
 import os
 import tempfile
 import unittest
+import unittest.mock as mock
 from collections import namedtuple
-from unittest import mock
 
 os.environ.setdefault("FORJARR_CONFIG", tempfile.mkdtemp(prefix="forjarr-test-"))
 from forjarr import server

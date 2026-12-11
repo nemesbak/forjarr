@@ -1,5 +1,6 @@
 """Los pasos del perfil: catálogo para la web y comandos de ffmpeg congelados (si cambia uno sin querer, falla).
 Para aceptar un cambio buscado: python -m tests.test_pasos --guardar"""
+import pathlib
 import json
 import os
 import sys
@@ -47,13 +48,13 @@ def generar():
 
 class TestPasos(unittest.TestCase):
     def test_comandos_iguales(self):
-        fijos = json.load(open(FIJOS, encoding="utf-8"))
+        fijos = json.loads(pathlib.Path(FIJOS).read_text(encoding="utf-8"))
         for k, v in generar().items():
             with self.subTest(k):
                 self.assertEqual(json.loads(json.dumps(v)), fijos[k])
 
     def test_catalogo(self):
-        es = json.load(open(os.path.join(AQUI, "..", "forjarr", "i18n", "es.json"), encoding="utf-8"))
+        es = json.loads(pathlib.Path(AQUI, "..", "forjarr", "i18n", "es.json").read_text(encoding="utf-8"))
         c = pasos.catalogo()
         for f in c["pasos"]:
             self.assertIn(f["grupo"], ("audio", "subs", "video", "otros"))
@@ -74,7 +75,7 @@ class TestPasos(unittest.TestCase):
 
 if __name__ == "__main__":
     if "--guardar" in sys.argv:
-        json.dump(generar(), open(FIJOS, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+        pathlib.Path(FIJOS).write_text(json.dumps(generar(), ensure_ascii=False, indent=0), encoding="utf-8")
         print("guardado", FIJOS)
     else:
         unittest.main()
