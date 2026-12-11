@@ -10,11 +10,19 @@ HOLGURA_PRUEBA = 0.03     # y de ±3 % en el tamaño
 HOLGURA_RITMO = 1.05      # a mitad de conversión: 5 % de tolerancia antes de cortar
 
 
+# códecs de edición y archivo (ProRes, DNxHR, FFV1): salen más grandes a propósito; ni tope de tamaño ni VMAF
+SIN_AHORRO = ("prores", "dnxhr", "ffv1")
+
+
 def minimo(prf, motor):
+    if prf.get("codec") in SIN_AHORRO:
+        return 0.0
     return float(prf.get("vmaf_cpu" if motor == "cpu" else "vmaf_gpu") or 0)
 
 
 def tope(prf):
+    if prf.get("codec") in SIN_AHORRO:
+        return 99.0
     return float(prf.get("max_ratio") or 0.85)
 
 

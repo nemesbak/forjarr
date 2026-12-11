@@ -97,7 +97,7 @@ GORDO_KBPS = ((600, 1800), (800, 3000), (1200, 5000))
 
 def gordo(inf, prf):
     lim = prf.get("recomprimir", True)
-    if not lim or inf.get("codec") != prf.get("codec") or inf.get("hdr") or inf.get("dv"):
+    if not lim or inf.get("codec") != prf.get("codec") or inf.get("hdr") or inf.get("dv") or prf.get("codec") in encoders.PROFESIONALES:
         return False
     alto = inf.get("height") or 0
     tope = next((k for h, k in GORDO_KBPS if alto <= h), None)

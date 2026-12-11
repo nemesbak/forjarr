@@ -13,7 +13,12 @@ import tempfile
 
 from .common import ES_WINDOWS, FFMPEG_ANTIGUO, ffmpeg_bin, usar_ffmpeg
 
-CODECS = ("hevc", "av1", "h264", "vp9")
+CODECS = ("hevc", "av1", "h264", "vp9", "prores", "dnxhr", "ffv1", "mpeg2")
+# códecs de trabajo (edición y archivo): no buscan ahorrar, así que ni tope de tamaño ni VMAF
+PROFESIONALES = ("prores", "dnxhr", "ffv1")
+# variantes (de menos a más calidad); la primera de la lista es la que se usa si el perfil no dice nada
+VARIANTES = {"prores": ["hq", "proxy", "lt", "standard", "4444", "4444xq"], "dnxhr": ["hq", "lb", "sq", "hqx", "444"]}
+_PRORES = {"proxy": 0, "lt": 1, "standard": 2, "hq": 3, "4444": 4, "4444xq": 5}
 ENGINES = ("nvenc", "amf", "qsv", "vaapi", "cpu")
 GPU_ENGINES = ("nvenc", "amf", "qsv", "vaapi")
 
@@ -26,6 +31,8 @@ ENCODER = {
     ("h264", "vaapi"): "h264_vaapi", ("h264", "cpu"): "libx264",
     # VP9: sin codificador en NVIDIA ni AMD
     ("vp9", "qsv"): "vp9_qsv", ("vp9", "vaapi"): "vp9_vaapi", ("vp9", "cpu"): "libvpx-vp9",
+    # edición, archivo y aparatos antiguos: solo procesador
+    ("prores", "cpu"): "prores_ks", ("dnxhr", "cpu"): "dnxhd", ("ffv1", "cpu"): "ffv1", ("mpeg2", "cpu"): "mpeg2video",
 }
 
 # Calidad por defecto (calibrada en una biblioteca real 1080p con VMAF: ver docs/calidad.md).
@@ -35,6 +42,7 @@ CALIDAD = {
     "av1": {"nvenc": 32, "amf": 30, "qsv": 28, "vaapi": 30, "cpu": 30},
     "h264": {"nvenc": 23, "amf": 20, "qsv": 22, "vaapi": 22, "cpu": 20},
     "vp9": {"nvenc": 0, "amf": 0, "qsv": 28, "vaapi": 30, "cpu": 31},
+    "mpeg2": {"cpu": 4}, "prores": {"cpu": 0}, "dnxhr": {"cpu": 0}, "ffv1": {"cpu": 0},     # MPEG-2: -q:v (2 mejor … 31)
 }
 PRESET_CPU = {"hevc": "medium", "av1": "6", "h264": "medium", "vp9": "2"}
 
@@ -61,10 +69,13 @@ def _prueba(codec, engine, bits10):
     vf = []
     if engine == "vaapi":
         vf = ["-vf", ("format=p010," if bits10 else "format=nv12,") + "hwupload"]
+    elif codec in ("prores", "dnxhr", "ffv1", "mpeg2"):
+        vf = ["-vf", "format=yuv422p10le" if codec != "mpeg2" and bits10 else "format=yuv422p" if codec == "dnxhr" else "format=yuv420p"]
     elif bits10:
         vf = ["-vf", "format=p010le" if engine != "cpu" else "format=yuv420p10le"]
+    extra = ["-profile:v", "dnxhr_sq"] if codec == "dnxhr" else []
     cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error"] + (["-vaapi_device", VAAPI_DEV] if engine == "vaapi" else []) + [
-        "-f", "lavfi", "-i", "testsrc2=s=640x360:d=0.5:r=24"] + vf + ["-c:v", enc, "-f", "null", "-"]
+        "-f", "lavfi", "-i", "testsrc2=s=640x360:d=0.5:r=24"] + vf + ["-c:v", enc] + extra + ["-f", "null", "-"]
     try:
         return run(cmd, timeout=60).returncode == 0
     except Exception:
@@ -449,12 +460,13 @@ def sacar_portadas(src, p, carpeta):
 def video_args(codec, engine, perfil, src_info):
     """Parámetros de vídeo para un motor. perfil: dict con bits10, calidad{engine:n}, preset_cpu, max_alto."""
     enc = ENCODER[(codec, engine)]
-    q = (perfil.get("calidad") or {}).get(engine, CALIDAD[codec][engine])
+    q = (perfil.get("calidad") or {}).get(engine, CALIDAD[codec].get(engine, 0))
     bits10 = bool(perfil.get("bits10", True)) and codec != "h264"
     filtros = filtros_extra(perfil, src_info)
     alto = int(perfil.get("max_alto") or 0)
-    if alto and (src_info.get("height") or 0) > alto:
-        filtros.append(f"scale=-2:{alto}")
+    h0 = src_info.get("height") or 0
+    if alto and (h0 > alto or (perfil.get("agrandar") and 0 < h0 < alto)):     # agrandar: solo si el perfil lo pide
+        filtros.append(f"scale=-2:{alto}:flags=lanczos" if h0 < alto else f"scale=-2:{alto}")
     a = []
     if engine == "nvenc":
         filtros.append("format=p010le" if bits10 else "format=yuv420p")
@@ -480,7 +492,20 @@ def video_args(codec, engine, perfil, src_info):
         if codec == "hevc":
             a += ["-profile:v", "main10" if bits10 else "main"]
     else:
-        preset = (perfil.get("preset_cpu") or {}).get(codec) or PRESET_CPU[codec]
+        preset = (perfil.get("preset_cpu") or {}).get(codec) or PRESET_CPU.get(codec, "")
+        var = perfil.get("variante") if perfil.get("variante") in VARIANTES.get(codec, []) else (VARIANTES.get(codec) or [""])[0]
+        if codec == "prores":
+            filtros.append("format=yuva444p10le" if var.startswith("4444") else "format=yuv422p10le")
+            return (["-vf", ",".join(filtros)]), ["-c:v", enc, "-profile:v", str(_PRORES[var]), "-vendor", "apl0"] + _color(src_info, perfil)
+        if codec == "dnxhr":
+            filtros.append({"hqx": "format=yuv422p10le", "444": "format=yuv444p10le"}.get(var, "format=yuv422p"))
+            return (["-vf", ",".join(filtros)]), ["-c:v", enc, "-profile:v", "dnxhr_" + var] + _color(src_info, perfil)
+        if codec == "ffv1":            # sin pérdida: el mismo formato de color que el original
+            return ((["-vf", ",".join(filtros)] if filtros else []),
+                    ["-c:v", enc, "-level", "3", "-g", "1", "-slices", "16", "-slicecrc", "1"] + _color(src_info, perfil))
+        if codec == "mpeg2":
+            filtros.append("format=yuv420p")
+            return (["-vf", ",".join(filtros)]), ["-c:v", enc, "-q:v", str(q or 4), "-maxrate", "40M", "-bufsize", "9M"] + _color(src_info, perfil)
         if codec == "hevc":
             a = ["-c:v", enc, "-preset", preset, "-crf", str(q), "-x265-params", "log-level=error"]
         elif codec == "av1":
@@ -498,12 +523,17 @@ def video_args(codec, engine, perfil, src_info):
         if alto and h > alto:
             w, h = round(w * alto / h), alto
         a += ["-bsf:v", f"hevc_metadata=level={nivel_hevc(w, h, src_info.get('fps'))}"]
-    # HDR10: se conservan los datos de color de origen (salvo que el perfil lo pase a SDR)
-    if src_info.get("hdr") and paso_activo(perfil, "sdr"):
-        a += ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
-    elif src_info.get("hdr"):
-        a += ["-color_primaries", "bt2020", "-color_trc", src_info.get("trc") or "smpte2084", "-colorspace", "bt2020nc"]
+    a += _color(src_info, perfil)
     return (["-vf", ",".join(filtros)] if filtros else []), a
+
+
+def _color(src_info, perfil):
+    """HDR10: se conservan los datos de color de origen (salvo que el perfil lo pase a SDR)."""
+    if src_info.get("hdr") and paso_activo(perfil, "sdr"):
+        return ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
+    if src_info.get("hdr"):
+        return ["-color_primaries", "bt2020", "-color_trc", src_info.get("trc") or "smpte2084", "-colorspace", "bt2020nc"]
+    return []
 
 
 # ── pistas: qué audios y subtítulos se quedan (reglas del perfil)
@@ -691,7 +721,7 @@ def args_audio(i, s, regla):
 
 # qué audio cabe en cada contenedor; lo que no, se convierte solo a lo más parecido
 CABE = {"mp4": {"aac", "ac3", "eac3", "opus", "flac", "mp3", "alac"}, "mov": {"aac", "ac3", "eac3", "flac", "mp3", "alac", "pcm"},
-        "webm": {"opus", "vorbis"}}
+        "webm": {"opus", "vorbis"}, "ts": {"aac", "ac3", "eac3", "mp2", "mp3", "dts", "truehd", "opus"}}
 
 
 def cabe(regla, s, cont):
@@ -766,6 +796,7 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
         return cmd, 0, 0
     cont = perfil.get("contenedor") or "mkv"
     mp4, webm = cont in ("mp4", "mov"), cont == "webm"       # MOV se escribe como MP4 (misma familia)
+    ts = cont == "ts"                     # MPEG-TS: solo subtítulos DVB, sin adjuntos
     from . import pasos
     audios, subs = pistas(p, perfil)
     ctx0 = {"perfil": perfil}
@@ -776,6 +807,8 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
         c = s.get("codec_name")
         if c in (None, "", "unknown", "none"):
             continue                      # una pista «unknown» rompe la conversión entera
+        if ts and c != "dvb_subtitle":
+            continue
         if (mp4 or webm) and c not in ("mov_text", "subrip", "ass", "ssa", "webvtt"):
             continue                      # PGS/VobSub no caben en MP4 ni WebM
         smap += ["-map", f"0:{s['index']}"]
@@ -816,7 +849,7 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
         cmd += ([] if copia else _hw_in(engine)) + ["-i", src] + (["-i", src] if doble else []) + ["-map", f"0:{vind}"] + amap + smap
     if doble or unir:       # dos entradas que se leen a ritmos distintos: sin esto el audio puede salir en bloque
         cmd += ["-max_interleave_delta", "0"]
-    if not (mp4 or webm):
+    if not (mp4 or webm or ts):
         cmd += ["-map", f"{e}:t?"]
     cmd += ["-map_chapters", e, "-map_metadata", e, "-fps_mode", "passthrough", "-max_muxing_queue_size", "4096"]
     # MP4: la carátula es una pista con «attached_pic». En MKV es un adjunto que ffmpeg no sabe recolocar (saldría como 2.ª
@@ -832,7 +865,7 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
     if not copia:                        # vídeo recodificado: fuera las estadísticas del original
         va += sin_estadisticas(vs, "v:0")
     cmd += vf + va + aa + (["-c:s", "copy"] if not (mp4 or webm) else []) + sargs
-    if not (mp4 or webm):
+    if not (mp4 or webm or ts):
         cmd += ["-c:t", "copy"]
         nt = sum(1 for x in p.get("streams", []) if x.get("codec_type") == "attachment")
         for k, x in enumerate(p.get("_portadas") or []):    # carátulas sacadas antes por el nodo: vuelven como adjunto

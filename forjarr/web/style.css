@@ -1101,3 +1101,5 @@ details .form,.prf-mas>.form{margin-top:10px}
 .campo.fila .fila-c.con-boton{display:flex;gap:6px}.campo.fila .fila-c.con-boton>input{flex:1}.campo.fila .fila-c.con-boton>.btn{width:auto;flex:none}
 .campo.fila .fila-c.dos{gap:6px}.campo.fila .fila-c.dos>input{width:110px;flex:none}
 .motor.no-codec{opacity:.35;pointer-events:none}
+.invisible{visibility:hidden}
+.nota-pro{margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--borde)}
