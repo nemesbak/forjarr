@@ -233,7 +233,7 @@ def escanear(bid):
                 alta(c, bib, ruta, prf, st)
                 nuevos += 1
                 estado_srv["escaneando"][bid]["nuevos"] = nuevos
-        for ruta, (_, _, est) in conocidos.items():
+        for ruta, (_, _, est, _) in conocidos.items():
             if ruta not in vistos and est in ("pendiente", "ignorado", "error", "saltado"):
                 c.execute("DELETE FROM archivos WHERE ruta=?", (ruta,))
         c.execute("UPDATE bibliotecas SET escaneada=? WHERE id=?", (ahora(), bid))
