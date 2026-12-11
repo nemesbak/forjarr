@@ -20,7 +20,7 @@ import urllib.request
 import uuid
 
 from . import discovery, encoders, veredicto
-from .common import AQUI, ES_WINDOWS, VERSION, config_dir, huella, log
+from .common import AQUI, ES_WINDOWS, VERSION, config_dir, huella, leer, log
 
 try:
     import psutil
@@ -89,7 +89,7 @@ def procesos_activos(nombres):
             for pid in os.listdir("/proc"):
                 if pid.isdigit():
                     try:
-                        n = open(f"/proc/{pid}/comm").read().strip().lower()
+                        n = leer(f"/proc/{pid}/comm").strip().lower()
                         if n in nombres:
                             return n
                     except OSError:

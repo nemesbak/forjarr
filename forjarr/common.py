@@ -40,7 +40,7 @@ def huella():
                     fich["pasos/extra/" + f] = os.path.join(ext, f)
         h = hashlib.sha1(usedforsecurity=False)   # huella de versión, no seguridad
         for rel in sorted(fich):
-            h.update(rel.encode() + b"\0" + open(fich[rel], "rb").read().replace(b"\r\n", b"\n"))
+            h.update(rel.encode() + b"\0" + leer(fich[rel], True).replace(b"\r\n", b"\n"))
         _huella = h.hexdigest()[:10]
     return _huella
 
@@ -70,6 +70,21 @@ _dic = {}
 
 def idioma():
     return (os.environ.get("FORJARR_LANG") or "es")[:2].lower()
+
+
+def leer(ruta, binario=False):
+    """Lee un archivo entero y lo cierra (texto UTF-8 o bytes)."""
+    with open(ruta, "rb" if binario else "r", **({} if binario else {"encoding": "utf-8", "errors": "replace"})) as f:
+        return f.read()
+
+
+def dentro(base, *partes):
+    """Une rutas y comprueba que el resultado sigue dentro de base (nada de «..» ni rutas absolutas colándose)."""
+    base = os.path.realpath(base)
+    r = os.path.realpath(os.path.join(base, *partes))
+    if r != base and not r.startswith(base + os.sep):
+        raise ValueError(f"ruta fuera de {base}")
+    return r
 
 
 def idiomas():

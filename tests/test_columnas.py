@@ -27,5 +27,15 @@ class Columnas(unittest.TestCase):
         self.assertEqual(sorted(cola.COLUMNAS - reales), [])
 
 
+class Dentro(unittest.TestCase):
+    def test_no_se_sale(self):
+        from forjarr.common import dentro
+        d = tempfile.mkdtemp()
+        self.assertTrue(dentro(d, "a.mkv").endswith("a.mkv"))
+        for malo in ("../x.mkv", "/etc/passwd", "sub/../../x"):
+            with self.assertRaises(ValueError):
+                dentro(d, malo)
+
+
 if __name__ == "__main__":
     unittest.main()

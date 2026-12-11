@@ -17,7 +17,7 @@ import time
 import urllib.request
 
 from . import pasos
-from .common import config_dir, log
+from .common import config_dir, dentro, log
 
 INDICE = os.environ.get("FORJARR_MODULOS") or "https://raw.githubusercontent.com/nemesbak/forjarr/main/modulos/indice.json"
 FALLOS_PARA_VOLVER = 3
@@ -119,8 +119,8 @@ def volver(mid, motivo, avisar=print):
     d = carpeta()
     est = _estado()
     malo = (est.get("instalados") or {}).get(mid, {}).get("version")
-    ant = os.path.join(d, ".anterior", mid + ".py")
-    dest = os.path.join(d, mid + ".py")
+    ant = dentro(d, ".anterior", mid + ".py")
+    dest = dentro(d, mid + ".py")
     if os.path.exists(ant):
         os.replace(ant, dest)
     elif os.path.exists(dest):

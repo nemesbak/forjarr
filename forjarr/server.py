@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import cola, discovery, editor, encoders, modulos, plugins, rar
 from . import estadisticas as bps
 from . import nivel as niv
-from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, ffmpeg_bin, gb, huella, idiomas, log, t
+from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, dentro, ffmpeg_bin, gb, huella, idiomas, leer, log, t
 from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
 
 estado_srv = {"freno": None, "escaneando": {}, "salud": {}}
@@ -751,7 +751,7 @@ def trocear(fid, prf, motor, codec, nodo):
         if r.returncode:
             raise RuntimeError(r.stderr[-300:])
         durs = []
-        for lin in open(lista, encoding="utf-8"):
+        for lin in leer(lista).splitlines():
             x = lin.strip().split(",")
             if len(x) >= 3:
                 durs.append(float(x[2]) - float(x[1]))
@@ -798,7 +798,6 @@ def resultado(n, d):
     f = db().execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
     if not f:
         return {"ok": False}
-    nombre = os.path.basename(f["ruta"])
     if est in ("entregado", "saltado", "error", "fallo"):      # módulos recién instalados: ¿sus pasos funcionan?
         modulos.resultado(d.get("extras"), est != "error", lambda x: evento("info", x))
     nombre = os.path.basename(f["ruta"])
@@ -1448,7 +1447,7 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": "no"}, 404)
         if not os.path.isfile(f):
             f = os.path.join(WEB, "index.html")
-        b = open(f, "rb").read()
+        b = leer(f, True)
         if f.endswith("index.html"):   # tras actualizar, el navegador pide el CSS/JS nuevos y no tira de caché
             b = b.replace(b'href="style.css"', f'href="style.css?v={VERSION}-{int(os.path.getmtime(os.path.join(WEB, "style.css")))}"'.encode())                  .replace(b'src="app.js"', f'src="app.js?v={VERSION}-{int(os.path.getmtime(os.path.join(WEB, "app.js")))}"'.encode())
         self.send_response(200)
@@ -1484,7 +1483,7 @@ class H(BaseHTTPRequestHandler):
                 inv = q.get("invita") or ""
                 if self._externo() and not invitacion_valida(inv):
                     return self._json({"error": "invitacion"}, 403)
-                b = open(os.path.join(WEB, "nodo.ps1"), encoding="utf-8").read().replace("__SERVIDOR__", f"{proto}://{host}")                     .replace("__ZIP__", f"{proto}://{host}/nodo.zip").replace("__INVITA__", re.sub(r"[^A-Za-z0-9_-]", "", inv)).replace("__SERVIDORES__", ",".join(direcciones()))
+                b = leer(os.path.join(WEB, "nodo.ps1")).replace("__SERVIDOR__", f"{proto}://{host}")                     .replace("__ZIP__", f"{proto}://{host}/nodo.zip").replace("__INVITA__", re.sub(r"[^A-Za-z0-9_-]", "", inv)).replace("__SERVIDORES__", ",".join(direcciones()))
                 b = b.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -1541,7 +1540,7 @@ class H(BaseHTTPRequestHandler):
                 f = os.path.join(config_dir(), "fotos", f"{m.group(1)}-{m.group(2)}.jpg")
                 if not os.path.isfile(f):
                     return self._json({"error": "no"}, 404)
-                b = open(f, "rb").read()
+                b = leer(f, True)
                 self.send_response(200)
                 self.send_header("Content-Type", "image/jpeg")
                 self.send_header("Content-Length", str(len(b)))
@@ -1596,7 +1595,7 @@ class H(BaseHTTPRequestHandler):
         f = db().execute("SELECT ruta FROM archivos WHERE id=?", (fid,)).fetchone()
         dst = os.path.join(config_dir(), "fotos", f"tira-{fid}.jpg")
         if f and os.path.isfile(dst) and os.path.isfile(f["ruta"]) and os.path.getmtime(dst) >= os.path.getmtime(f["ruta"]):
-            b = open(dst, "rb").read()
+            b = leer(dst, True)
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg")
             self.send_header("Content-Length", str(len(b)))
@@ -1759,7 +1758,7 @@ class H(BaseHTTPRequestHandler):
         b = bib_sueltos()
         dd = os.path.join(b["ruta"], time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3))
         os.makedirs(dd, exist_ok=True)
-        ruta = os.path.join(dd, nombre)
+        ruta = dentro(dd, nombre)
         parte = ruta + ".subiendo"
         with open(parte, "wb") as out:
             while falta > 0:
