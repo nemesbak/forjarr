@@ -29,6 +29,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - if: env.DOCKERHUB == 'true'
+        id: hub
+        continue-on-error: true   # si Docker Hub está caído, se publica igual en ghcr.io
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4
         with:
           username: nemesbak
@@ -38,7 +40,7 @@ jobs:
         with:
           images: |
             ghcr.io/${{ github.repository_owner }}/forjarr
-            name=docker.io/nemesbak/forjarr,enable=${{ env.DOCKERHUB == 'true' }}
+            name=docker.io/nemesbak/forjarr,enable=${{ steps.hub.outcome == 'success' }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
