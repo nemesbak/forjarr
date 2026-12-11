@@ -883,5 +883,12 @@
  "paso.v_1.85:1": "1.85:1 (cinema)",
  "paso.v_1:1": "1:1 (square)",
  "paso.v_9:16": "9:16 (vertical, phone)",
- "receta.compatible_ayuda": "If a film only has DTS or TrueHD audio, adds an E-AC3 5.1 copy that every TV and soundbar can play."
+ "receta.compatible_ayuda": "If a film only has DTS or TrueHD audio, adds an E-AC3 5.1 copy that every TV and soundbar can play.",
+ "mot.datos_rotos": "the video has data that can't be read (retried on the processor if the profile allows)",
+ "mot.tarde": "took too long (over {m} min)",
+ "mot.sin_espacio": "no disk space left",
+ "mot.permiso": "no permission to read or write the file",
+ "mot.no_existe": "the file no longer exists",
+ "mot.memoria": "the machine ran out of memory",
+ "mot.ffmpeg": "ffmpeg couldn't convert it (hover for details)"
 }

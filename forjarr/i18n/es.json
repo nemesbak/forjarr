@@ -883,5 +883,12 @@
  "paso.v_1.85:1": "1.85:1 (cine)",
  "paso.v_1:1": "1:1 (cuadrado)",
  "paso.v_9:16": "9:16 (vertical, móvil)",
- "receta.compatible_ayuda": "Si una película solo tiene audio DTS o TrueHD, añade una copia en E-AC3 5.1 que leen todas las teles y barras de sonido."
+ "receta.compatible_ayuda": "Si una película solo tiene audio DTS o TrueHD, añade una copia en E-AC3 5.1 que leen todas las teles y barras de sonido.",
+ "mot.datos_rotos": "el vídeo tiene datos que no se pueden leer (si el perfil lo permite, se repite con el procesador)",
+ "mot.tarde": "tardó demasiado (más de {m} min)",
+ "mot.sin_espacio": "no queda espacio en el disco",
+ "mot.permiso": "sin permiso para leer o escribir el archivo",
+ "mot.no_existe": "el archivo ya no existe",
+ "mot.memoria": "el equipo se quedó sin memoria",
+ "mot.ffmpeg": "ffmpeg no pudo convertirlo (detalle al pasar el ratón)"
 }

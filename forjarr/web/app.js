@@ -456,6 +456,15 @@ VISTAS.panel = function () {
 /* ───────────── COLA ───────────── */
 let COLA = {estado: "pendiente", q: "", pag: 0, sel: new Set()};
 const ESTADO_CHIP = {hecho: "ok", saltado: "", error: "mal", ignorado: "", pendiente: "ascua", en_curso: "aviso", cambiando: "aviso", equipo: "aviso", troceando: "aviso", revisar: "ascua", recortando: "aviso"};
+// los errores de ffmpeg en una frase; el texto entero sigue al pasar el ratón
+const MOTIVOS = [[/Invalid data found when processing input/i, "mot.datos_rotos"], [/timed out after (\d+) seconds/i, "mot.tarde"],
+  [/No space left on device/i, "mot.sin_espacio"], [/Permission denied/i, "mot.permiso"], [/No such file|ya no existe/i, "mot.no_existe"],
+  [/out of memory|Cannot allocate memory/i, "mot.memoria"], [/Conversion failed|returned non-zero exit status|Task finished with error/i, "mot.ffmpeg"]];
+function motivoCorto(m) {
+  m = m || ""; const mo = /^(nvenc|amf|qsv|vaapi|cpu): /.exec(m), quien = mo ? t("motor." + mo[1]) + ": " : "";
+  for (const [re, k] of MOTIVOS) { const x = re.exec(m); if (x) return quien + t(k, {m: x[1] ? Math.round(x[1] / 60) : ""}); }
+  return m;
+}
 VISTAS.cola = async function () {
   const ests = ["pendiente", "en_curso", "revisar", "hecho", "saltado", "error", "ignorado", "todos"];
   const d = await api(`/api/cola?estado=${COLA.estado}&q=${encodeURIComponent(COLA.q)}&pag=${COLA.pag}`);
@@ -467,7 +476,7 @@ VISTAS.cola = async function () {
     <td class="num">${f.nuevo ? `${GB(f.nuevo)}<small>${pct(f.nuevo, f.size)}</small>` : "—"}</td>
     <td class="num">${f.vmaf ? f.vmaf.toFixed(1) : "—"}</td>
     <td>${COLA.estado === "todos" ? `<span class="chip ${ESTADO_CHIP[f.estado] || ""}">${t("estado1." + f.estado)}</span> ` : ""}${f.motor ? `<span class="chip">${esc(MOT[f.motor] || f.motor)}</span>` : ""}${f.prioridad ? ` <span class="chip aviso">${t("cola.prioritario")}</span>` : ""}</td>
-    <td class="motivo"><span class="motivo-txt" title="${esc(f.motivo || "")}">${esc(f.motivo || "")}</span>${f.fecha ? `<small>${esc(fechaCorta(f.fecha))}</small>` : ""}</td></tr>`).join("");
+    <td class="motivo"><span class="motivo-txt" title="${esc(f.motivo || "")}">${esc(motivoCorto(f.motivo))}</span>${f.fecha ? `<small>${esc(fechaCorta(f.fecha))}</small>` : ""}</td></tr>`).join("");
   $("#vista").innerHTML = `<div class="pestanas">${ests.map(e => `<a href="#cola" onclick="COLA.estado='${e}';COLA.pag=0;COLA.sel.clear();VISTAS.cola();return false" class="${COLA.estado === e ? "activo" : ""}">${t("estado." + e)}${pe[e] ? `<span class="cuenta">${num(pe[e])}</span>` : ""}</a>`).join("")}</div>
   <div class="barra-herr"><label class="buscador">${ico("buscar")}<input type="search" placeholder="${t("cola.buscar")}" value="${esc(COLA.q)}" onkeydown="if(event.key==='Enter'){COLA.q=this.value;COLA.pag=0;VISTAS.cola()}"></label>
     <div class="grupo-btn">
@@ -894,7 +903,7 @@ async function borrarPerfil(id) { if (!await dialogo(t("prf.borrar_seguro"), {pe
 let NODOS = [], BIBS = [];
 VISTAS.nodos = async function () {
   [NODOS, BIBS] = await Promise.all([api("/api/nodos"), api("/api/bibliotecas")]);
-  const caps = n => Object.entries(n.caps.codecs || {}).filter(([, ms]) => ms.length).map(([c, ms]) => `<span class="chip"><b>${c.toUpperCase()}</b>&nbsp;${ms.join(" · ")}</span>`).join("");
+  const caps = n => Object.entries(n.caps.codecs || {}).filter(([, ms]) => ms.length).map(([c, ms]) => `<span class="chip"><b>${NOM_COD[c] || c.toUpperCase()}</b>&nbsp;${ms.map(m => t("motor." + m)).join(" · ")}</span>`).join("");
   const resumenCfg = n => [t("nodos.r_gpu", {n: n.cfg.huecos_gpu}), t("nodos.r_cpu", {n: n.cfg.huecos_cpu}), n.cfg.horario ? t("nodos.r_horario", {h: n.cfg.horario}) : t("nodos.r_siempre"),
     (n.cfg.pausar_si || []).length ? t("nodos.r_pausa", {p: n.cfg.pausar_si.join(", ")}) : ""].filter(Boolean).join(" · ");
   $("#vista").innerHTML = `<div class="tarjetas">${NODOS.map(n => `<div class="tarjeta nodo">
@@ -972,7 +981,7 @@ function editarNodo(id) {
     seccion(t("nodos.sec_trabajo"), `${campo("texto", "n_nombre", n.nombre, t("nodos.nombre"))}
       ${campo("numero", "n_huecos_gpu", c.huecos_gpu, t("nodos.huecos_gpu"))}
       ${campo("numero", "n_huecos_cpu", c.huecos_cpu, t("nodos.huecos_cpu"))}
-      <div class="campo ancho"><label>${t("nodos.motores")}</label><div class="caps">${MOTORES.map(m => `<label class="pildora"><input type="checkbox" class="n_mot" value="${m}" ${!c.motores.length || c.motores.includes(m) ? "checked" : ""}><span>${m}</span></label>`).join("")}</div></div>
+      <div class="campo ancho"><label>${t("nodos.motores")}</label><div class="caps">${MOTORES.map(m => `<label class="pildora"><input type="checkbox" class="n_mot" value="${m}" ${!c.motores.length || c.motores.includes(m) ? "checked" : ""}><span>${t("motor." + m)}</span></label>`).join("")}</div></div>
       <div class="campo ancho"><label>${t("nodos.bibliotecas")}</label><div class="caps">${BIBS.map(b => `<label class="pildora"><input type="checkbox" class="n_bib" value="${b.id}" ${!c.bibliotecas.length || c.bibliotecas.includes(b.id) ? "checked" : ""}><span>${esc(b.nombre)}</span></label>`).join("") || `<span class="tenue">—</span>`}</div></div>`) +
     seccion(t("nodos.sec_cuando"), `${campo("texto", "n_horario", c.horario, t("nodos.horario"), {ph: "01:00-08:00", ayuda: t("nodos.horario_ayuda")})}
       ${campo("texto", "n_pausar_si", (c.pausar_si || []).join(", "), t("nodos.pausar_si"), {ph: "game.exe", ayuda: t("nodos.pausar_si_ayuda")})}

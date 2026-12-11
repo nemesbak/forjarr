@@ -1117,3 +1117,11 @@ details .form,.prf-mas>.form{margin-top:10px}
 .pm-op small{color:var(--tenue);font-size:12px;line-height:1.4}
 .pm-op.receta{border-color:color-mix(in srgb,var(--primario) 35%,var(--borde))}
 .pasos-vacio{color:var(--tenue);font-size:13px;margin:4px 2px}
+/* lo que va dentro de una tarjeta de opciones sin ser una fila normal (ruta con botón, chips…): mismos márgenes y separador */
+.form>.campo:not(.fila),.form>:not(.campo){padding:13px 16px;border-top:1px solid var(--borde)}
+.form>:first-child{border-top:0}
+.form>.campo:not(.fila)>label{display:block;color:var(--texto);font-size:13.5px;font-weight:500;margin:0 0 8px}
+.form .caps{display:flex;flex-wrap:wrap;gap:6px}
+.seccion>.ayuda{margin:-4px 4px 10px}
+.lista-check{display:flex;flex-direction:column;gap:6px}
+.motivo-txt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:520px}
