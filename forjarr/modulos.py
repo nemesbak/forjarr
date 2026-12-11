@@ -68,7 +68,7 @@ def probar(ruta, mid):
         for k, tp, d in f.get("opciones") or []:
             x[k] = d[0] if tp == "sel" else d
         etapas = {k: f[k] for k in pasos.ETAPAS if callable(f.get(k))}
-        ctx = {"perfil": {"extras": [x]}, "todos": [s for s in p["streams"][1:]], "audios": p["streams"][1:], "salen": [], "subs": []}
+        ctx = {"perfil": {"extras": [x]}, "todos": list(p["streams"][1:]), "audios": p["streams"][1:], "salen": [], "subs": []}
         try:
             for k, fn in etapas.items():
                 if k == "archivo":         # lee y escribe archivos de verdad: aquí solo se comprueba que existe

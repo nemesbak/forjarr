@@ -23,6 +23,21 @@ jobs:
       - run: pip install ruff
       - run: python comprobar.py
 
+  web:
+    # ESLint (variables sin definir, código inalcanzable, claves repetidas…) y el instalador de Windows con PSScriptAnalyzer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - run: npx --yes eslint@9 forjarr/web/app.js forjarr/web/sw.js
+      - shell: pwsh
+        run: |
+          $r = Invoke-ScriptAnalyzer -Path forjarr/web/nodo.ps1 -Severity Error
+          $r | Format-Table -AutoSize
+          if ($r) { exit 1 }
+
   imagen:
     # la imagen arranca de verdad y responde: así no se publica nunca una que no levanta
     runs-on: ubuntu-latest

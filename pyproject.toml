@@ -4,5 +4,16 @@ target-version = "py311"
 
 [tool.ruff.lint]
 # errores reales (no estilo): nombres sin definir, imports sin usar, comparaciones raras, excepciones mudas peligrosas…
-select = ["F", "E9", "E7", "B", "PLE", "RUF100"]
-ignore = ["E731", "E741", "B008", "B904", "B905"]
+# + seguridad (S, bandit), rendimiento (PERF), comprensiones (C4) y sintaxis moderna (UP)
+select = ["F", "E9", "E7", "B", "PLE", "RUF100", "S", "PERF", "C4", "UP"]
+ignore = ["E731", "E741", "B008", "B904", "B905",
+  "S603", "S607",   # ffmpeg/ffprobe se lanzan con lista de argumentos, nunca con shell
+  "S310",           # urlopen solo a direcciones que configura el administrador (servidor, *arr, Emby…)
+  "S104",           # el servidor escucha en toda la red a propósito: los nodos lo buscan
+  "S608",           # SQL con valores siempre como parámetros; las columnas, de una lista cerrada (cola._columnas)
+  "S110",           # «intentar y seguir» solo en tareas de mejor esfuerzo (avisos, limpieza), nunca con archivos
+  "S311",           # random para repartir y esperar, no para claves
+  "UP038", "UP015", "PERF203", "PERF401"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]

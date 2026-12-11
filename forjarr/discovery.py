@@ -66,7 +66,7 @@ def buscar(espera=3.0):
                               "forjarr": r.get("forjarr")}
             except ValueError:
                 pass
-    except socket.timeout:
+    except TimeoutError:
         pass
     finally:
         s.close()

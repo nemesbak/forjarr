@@ -907,5 +907,13 @@
  "prf.audio_kbps": "Quality (kbps)",
  "prf.audio_kbps_ph": "automatic",
  "prf.audio_kbps_ayuda": "Empty = the recommended one for that format (E-AC3 768, AC3 640, AAC 192, Opus 160).",
- "prf.chip_anadir": "Adds {a} ({l})"
+ "prf.chip_anadir": "Adds {a} ({l})",
+ "mot.ritmo": "not worth it: heading for ~{p} % of the original",
+ "mot.prueba_grande": "not worth it: the test came out at ~{p} % of the original",
+ "mot.prueba_vmaf": "the test fell short on quality (VMAF {v})",
+ "mot.vmaf_bajo": "low quality: VMAF {v}, minimum {n}",
+ "mot.grande": "not worth it: ended up at {p} % of the original",
+ "ev.escaneo_error": "Scan of {bib} failed: {e}",
+ "ev.salud_error": "Health check of {bib} failed: {e}",
+ "idioma.nombre": "English"
 }

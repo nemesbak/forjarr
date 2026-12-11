@@ -1,0 +1,11 @@
+// ESLint para la web (sin frameworks, scripts clásicos del navegador). Lo pasa GitHub en cada cambio: npx eslint@9 forjarr/web
+export default [{ files: ["**/*.js"], languageOptions: { ecmaVersion: 2023, sourceType: "script",
+  globals: { window: "readonly", document: "readonly", navigator: "readonly", localStorage: "readonly", fetch: "readonly", location: "readonly",
+    setTimeout: "readonly", clearTimeout: "readonly", setInterval: "readonly", clearInterval: "readonly", console: "readonly", matchMedia: "readonly",
+    EventSource: "readonly", FormData: "readonly", XMLHttpRequest: "readonly", URL: "readonly", Blob: "readonly", Event: "readonly", self: "readonly",
+    caches: "readonly", Response: "readonly", requestAnimationFrame: "readonly", getComputedStyle: "readonly", navigator: "readonly", alert: "readonly",
+    confirm: "readonly", history: "readonly", Notification: "readonly", AbortController: "readonly", ResizeObserver: "readonly", IntersectionObserver: "readonly",
+    Image: "readonly", HTMLElement: "readonly", performance: "readonly", structuredClone: "readonly", queueMicrotask: "readonly", Intl: "readonly", crypto: "readonly", DataTransfer: "readonly", File: "readonly", KeyboardEvent: "readonly", Node: "readonly", btoa: "readonly", atob: "readonly", encodeURIComponent: "readonly", decodeURIComponent: "readonly", TextDecoder: "readonly", TextEncoder: "readonly", WebSocket: "readonly", Element: "readonly", scrollX: "readonly", scrollY: "readonly", cancelAnimationFrame: "readonly", MutationObserver: "readonly", addEventListener: "readonly", removeEventListener: "readonly", innerHeight: "readonly", innerWidth: "readonly", isSecureContext: "readonly", clients: "readonly", Headers: "readonly", Request: "readonly", CustomEvent: "readonly", HTMLInputElement: "readonly", getSelection: "readonly", screen: "readonly", open: "readonly" } },
+  rules: { "no-undef": "error", "no-unused-vars": ["warn", { vars: "local", args: "none" }], "no-dupe-keys": "error", "no-unreachable": "error",
+    "no-redeclare": "error", "no-self-assign": "error", "no-dupe-else-if": "error", "no-unsafe-finally": "error", "use-isnan": "error", "valid-typeof": "error",
+    "no-cond-assign": ["error", "except-parens"], "no-constant-condition": "warn", "no-fallthrough": "error", "no-sparse-arrays": "error", "eqeqeq": ["warn", "smart"] } }];

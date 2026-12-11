@@ -1,0 +1,31 @@
+"""cola.marcar/hecho meten los NOMBRES de columna en el SQL: solo se aceptan los de la lista cerrada."""
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+from forjarr import cola, db
+
+
+class Columnas(unittest.TestCase):
+    def test_rechaza_nombres_raros(self):
+        for mala in ("estado=1;--", "no_existe", "motivo OR 1"):
+            with self.assertRaises(ValueError):
+                cola._columnas({mala: 1})
+
+    def test_acepta_las_de_siempre(self):
+        cola._columnas({"motivo": "x", "nodo": None, "vmaf": 90, "espera": None, "revisar": 0})
+
+    def test_la_lista_existe_en_la_tabla(self):
+        d = tempfile.mkdtemp()
+        with mock.patch.object(db, "ruta_db", return_value=os.path.join(d, "f.db")):
+            db._local.c = None
+            db.preparar()
+            reales = {r[1] for r in db.db().execute("PRAGMA table_info(archivos)")}
+            db.db().close()
+            db._local.c = None
+        self.assertEqual(sorted(cola.COLUMNAS - reales), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

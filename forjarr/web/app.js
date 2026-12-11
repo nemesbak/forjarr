@@ -1,5 +1,6 @@
 /* Forjarr — interfaz web (sin dependencias) */
 "use strict";
+let IDIOMAS = [{codigo: "en", nombre: "English"}, {codigo: "es", nombre: "Español"}];
 let I = {}, LANG = localStorage.forjarrLang || "es", EST = null, VISTA = "panel", temp = null;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -127,7 +128,11 @@ tema(localStorage.forjarrTema || (matchMedia("(prefers-color-scheme: light)").ma
 
 async function arrancar() {
   const s = await (await fetch("/api/sesion")).json();
-  await cargarIdioma(localStorage.forjarrLang || s.idioma || "es");
+  IDIOMAS = await (await fetch("/i18n/index.json")).json().catch(() => IDIOMAS);
+  $("#idioma").innerHTML = IDIOMAS.map(x => `<option value="${x.codigo}">${x.codigo.toUpperCase()}</option>`).join("");
+  // sin idioma elegido todavía: el del navegador si lo tenemos, si no inglés
+  const nav = (navigator.languages || [navigator.language || ""]).map(x => x.slice(0, 2).toLowerCase()).find(x => IDIOMAS.some(i => i.codigo === x));
+  await cargarIdioma(localStorage.forjarrLang || s.idioma || nav || "en");
   $("#idioma").value = LANG; tema(document.documentElement.dataset.tema);
   if (!s.ok) return mostrarLogin();
   $("#app").classList.remove("oculto");
@@ -459,10 +464,14 @@ const ESTADO_CHIP = {hecho: "ok", saltado: "", error: "mal", ignorado: "", pendi
 // los errores de ffmpeg en una frase; el texto entero sigue al pasar el ratón
 const MOTIVOS = [[/Invalid data found when processing input/i, "mot.datos_rotos"], [/timed out after (\d+) seconds/i, "mot.tarde"],
   [/No space left on device/i, "mot.sin_espacio"], [/Permission denied/i, "mot.permiso"], [/No such file|ya no existe/i, "mot.no_existe"],
-  [/out of memory|Cannot allocate memory/i, "mot.memoria"], [/Conversion failed|returned non-zero exit status|Task finished with error/i, "mot.ffmpeg"]];
+  [/out of memory|Cannot allocate memory/i, "mot.memoria"], [/Conversion failed|returned non-zero exit status|Task finished with error/i, "mot.ffmpeg"],
+  // los veredictos (veredicto.py) se guardan en castellano en la base de datos: aquí se traducen al idioma de la web
+  [/no compensa: iba a ~(?<p>\d+)%/, "mot.ritmo"], [/prueba, ~(?<p>\d+)%/, "mot.prueba_grande"],
+  [/prueba,? (?:con )?VMAF (?<v>[\d.]+)/, "mot.prueba_vmaf"], [/VMAF (?<v>[\d.]+) < (?<n>[\d.]+)/, "mot.vmaf_bajo"],
+  [/no compensa \((?<p>\d+)%\)/, "mot.grande"]];
 function motivoCorto(m) {
   m = m || ""; const mo = /^(nvenc|amf|qsv|vaapi|cpu): /.exec(m), quien = mo ? t("motor." + mo[1]) + ": " : "";
-  for (const [re, k] of MOTIVOS) { const x = re.exec(m); if (x) return quien + t(k, {m: x[1] ? Math.round(x[1] / 60) : ""}); }
+  for (const [re, k] of MOTIVOS) { const x = re.exec(m); if (x) return quien + t(k, {m: x[1] && !x.groups ? Math.round(x[1] / 60) : "", ...(x.groups || {})}); }
   return m;
 }
 VISTAS.cola = async function () {
@@ -1074,7 +1083,7 @@ VISTAS.ajustes = async function () {
   const a = await api("/api/ajustes");
   $("#vista").innerHTML = `<div class="ajustes" id="aj">
     ${seccion(t("aj.sec_general"), `${campo("texto", "nombre", a.nombre, t("aj.nombre"))}
-      ${campo("seleccion", "idioma", a.idioma, t("aj.idioma"), {valores: [["es", "Español"], ["en", "English"]]})}
+      ${campo("seleccion", "idioma", a.idioma, t("aj.idioma"), {valores: IDIOMAS.map(x => [x.codigo, x.nombre])})}
       ${campo("clave", "clave", a.clave, t("aj.clave"), {ayuda: t("aj.clave_ayuda"), ph: t("aj.sin_clave")})}
       ${campo("seleccion", "estilo_equipos", ESTILO.equipos, t("aj.estilo_equipos"), {valores: [["c", t("aj.estilo_c")], ["a", t("aj.estilo_a")], ["b", t("aj.estilo_b")]], ayuda: t("aj.estilo_panel_ayuda")})}`)}
     ${seccion(t("aj.sec_cola"), `${campo("seleccion", "orden", a.orden, t("aj.orden"), {valores: [["grande", t("aj.orden_grande")], ["pequeno", t("aj.orden_pequeno")], ["ruta", t("aj.orden_ruta")], ["antiguo", t("aj.orden_antiguo")]]})}

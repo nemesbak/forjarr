@@ -1,6 +1,6 @@
 <p align="center"><img src="forjarr/web/logo.png" width="128" alt="Forjarr"></p>
 <h1 align="center">Forjarr</h1>
-<p align="center"><a href="https://github.com/nemesbak/forjarr/actions/workflows/pruebas.yml"><img src="https://github.com/nemesbak/forjarr/actions/workflows/pruebas.yml/badge.svg" alt="Pruebas"></a></p>
+<p align="center"><a href="https://github.com/nemesbak/forjarr/actions/workflows/pruebas.yml"><img src="https://github.com/nemesbak/forjarr/actions/workflows/pruebas.yml/badge.svg" alt="Pruebas"></a> <a href="https://github.com/nemesbak/forjarr/actions/workflows/codeql.yml"><img src="https://github.com/nemesbak/forjarr/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a></p>
 <p align="center">
 Reduce tu biblioteca a HEVC o AV1 con todos los equipos que tengas,<br>
 sin cambiar nunca un archivo por otro que haya salido peor.
@@ -62,7 +62,7 @@ Además, Forjarr es exigente con la calidad. La mayoría de herramientas convier
 - **Recetas de audio.** Con un clic: AC3 5.1 en castellano sacado de la mejor pista, una copia E-AC3 si solo hay DTS/TrueHD, una pista estéreo para móviles o quedarse con la mejor pista de cada idioma. Lo demás, por defecto, no se toca.
 - **Se explica solo.** Cada perfil muestra una frase en directo con lo que va a hacer, y los errores de ffmpeg salen en la cola como un motivo corto y legible.
 - **Ampliable.** Un plugin es un solo archivo `.py`, y su pantalla de ajustes se genera sola.
-- **En castellano y en inglés**, con selector en la barra superior.
+- **En castellano y en inglés**, con selector en la barra superior. Una instalación nueva se abre en el idioma del navegador. Mira [Traducciones](#traducciones) para añadir el tuyo.
 
 ## Instalación rápida
 
@@ -203,6 +203,22 @@ def filtro(path, info, opts):
 ## API
 
 Todo lo que hace la interfaz pasa por una API JSON. Envía la clave de **Ajustes** en la cabecera `X-Api-Key`. Por ejemplo: `GET /api/estado`, `GET /api/cola?estado=pendiente`, `POST /api/pausa {"pausa": true}`.
+
+## Traducciones
+
+Todos los textos visibles están en `forjarr/i18n/<código>.json`. Para añadir un idioma, copia `en.json` como, por ejemplo, `fr.json`, pon `"idioma.nombre": "Français"` y traduce los valores (respetando los `{marcadores}`). Forjarr lo enseña solo en el menú de idioma, sin tocar código. Una prueba comprueba que todos los idiomas tienen las mismas claves que el castellano, para que no quede nada sin traducir.
+
+## Calidad del código
+
+En cada cambio se pasa todo esto, y la imagen Docker solo se publica si todo sale bien:
+
+- **ruff** con reglas de fallos, seguridad (las de bandit), rendimiento y sintaxis moderna
+- **pruebas**, incluidas conversiones reales con ffmpeg
+- **ESLint** en la web y **PSScriptAnalyzer** en el instalador de Windows
+- **CodeQL**, el análisis de seguridad de GitHub, para Python, JavaScript y los flujos de trabajo
+- la imagen se arranca y tiene que responder en su API
+
+Lo mismo en local: `python comprobar.py`.
 
 ## Colaborar
 

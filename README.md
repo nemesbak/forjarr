@@ -1,6 +1,6 @@
 <p align="center"><img src="forjarr/web/logo.png" width="128" alt="Forjarr"></p>
 <h1 align="center">Forjarr</h1>
-<p align="center"><a href="https://github.com/nemesbak/forjarr/actions/workflows/pruebas.yml"><img src="https://github.com/nemesbak/forjarr/actions/workflows/pruebas.yml/badge.svg" alt="Pruebas"></a></p>
+<p align="center"><a href="https://github.com/nemesbak/forjarr/actions/workflows/pruebas.yml"><img src="https://github.com/nemesbak/forjarr/actions/workflows/pruebas.yml/badge.svg" alt="Pruebas"></a> <a href="https://github.com/nemesbak/forjarr/actions/workflows/codeql.yml"><img src="https://github.com/nemesbak/forjarr/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a></p>
 <p align="center">
 Shrink your media library to HEVC or AV1 using every machine you own,<br>
 without ever replacing a file that came out worse.
@@ -62,7 +62,7 @@ Forjarr is also opinionated about quality. Most tools convert and hope; Forjarr 
 - **Audio recipes.** One click to add a Spanish AC3 5.1 track from the best source, an E-AC3 copy when a film only has DTS/TrueHD, a stereo track for phones, or to keep only the best track per language. Everything else is left untouched by default.
 - **Explains itself.** Each profile shows a live sentence describing exactly what it will do, and queue errors from ffmpeg are turned into a short readable reason.
 - **Extensible.** A plugin is a single `.py` file, and the settings screen for it is generated automatically.
-- **English and Spanish**, switchable from the top bar.
+- **English and Spanish**, switchable from the top bar. A new install opens in your browser's language. See [Translations](#translations) to add yours.
 
 ## Quick start
 
@@ -203,6 +203,22 @@ def filtro(path, info, opts):
 ## API
 
 Everything the UI does goes through a JSON API. Send the key from **Settings** in the `X-Api-Key` header. For example: `GET /api/estado`, `GET /api/cola?estado=pendiente`, `POST /api/pausa {"pausa": true}`.
+
+## Translations
+
+Every visible text lives in `forjarr/i18n/<code>.json`. To add a language, copy `en.json` to, say, `fr.json`, set `"idioma.nombre": "Français"` and translate the values (keep the `{placeholders}`). Forjarr lists it in the language menu on its own; no code changes. A test checks that every language has the same keys as Spanish, so nothing is left untranslated.
+
+## Code quality
+
+Every push runs, and the Docker image is only published if all of them pass:
+
+- **ruff** with bug, security (bandit rules), performance and modern-syntax checks
+- **unit tests**, including real ffmpeg encodes
+- **ESLint** on the web and **PSScriptAnalyzer** on the Windows installer
+- **CodeQL** security analysis for Python, JavaScript and the workflows
+- the image is started and must answer on its API
+
+Run the same locally with `python comprobar.py`.
 
 ## Contributing
 

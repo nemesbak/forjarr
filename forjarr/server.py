@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import cola, discovery, editor, encoders, modulos, plugins, rar
 from . import estadisticas as bps
 from . import nivel as niv
-from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, ffmpeg_bin, gb, huella, log, t
+from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, ffmpeg_bin, gb, huella, idiomas, log, t
 from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
 
 estado_srv = {"freno": None, "escaneando": {}, "salud": {}}
@@ -242,7 +242,7 @@ def escanear(bid):
             evento("escaneo", t("ev.escaneo", L(), nombre=bib["nombre"], n=len(vistos), nuevos=nuevos))
     except Exception as e:
         traceback.print_exc()
-        evento("error", f"escaneo {bib['nombre']}: {e}")
+        evento("error", t("ev.escaneo_error", bib=bib["nombre"], e=e))
     finally:
         estado_srv["escaneando"].pop(bid, None)
         c.execute("UPDATE bibliotecas SET escaneando=0 WHERE id=?", (bid,))
@@ -394,7 +394,7 @@ def comprobar_salud(bid, a_fondo=False, todo=False):
         evento("error" if est["mal"] else "info", t("ev.salud", L(), nombre=bib["nombre"], n=est["hechos"], mal=est["mal"]))
     except Exception as e:
         traceback.print_exc()
-        evento("error", f"salud {bib['nombre']}: {e}")
+        evento("error", t("ev.salud_error", bib=bib["nombre"], e=e))
     finally:
         estado_srv["salud"].pop(bid, None)
 
@@ -1438,6 +1438,8 @@ class H(BaseHTTPRequestHandler):
     def _estatico(self, ruta):
         if ruta in ("", "/"):
             ruta = "/index.html"
+        if ruta == "/i18n/index.json":
+            return self._json(idiomas())
         if ruta.startswith("/i18n/"):
             f = os.path.join(I18N, os.path.basename(ruta))
         else:
@@ -1493,7 +1495,7 @@ class H(BaseHTTPRequestHandler):
             if not p.startswith("/api/"):
                 return self._estatico(p)
             if p == "/api/sesion":
-                return self._json({"ok": self._sesion_ok(), "clave": bool(ajuste("clave")), "idioma": L(), "version": VERSION})
+                return self._json({"ok": self._sesion_ok(), "clave": bool(ajuste("clave")), "idioma": ajuste("idioma") or "", "version": VERSION})
             if not self._sesion_ok():
                 return self._json({"error": "login"}, 401)
             if p == "/api/estado":
@@ -1648,7 +1650,7 @@ class H(BaseHTTPRequestHandler):
             for o in m.PLUGIN.get("opciones", []):
                 if o.get("tipo") == "clave" and opts.get(o["k"]):
                     opts[o["k"]] = "********"
-            out.append({k: v for k, v in m.PLUGIN.items()} | {"activo": activo, "opts": opts})
+            out.append(dict(m.PLUGIN.items()) | {"activo": activo, "opts": opts})
         return sorted(out, key=lambda x: (["filtro", "integracion", "freno", "aviso"].index(x.get("tipo", "aviso"))
                                           if x.get("tipo") in ("filtro", "integracion", "freno", "aviso") else 9, x["id"]))
 

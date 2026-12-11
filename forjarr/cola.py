@@ -122,8 +122,21 @@ def asignar(fid, nodo, motor, ruta, size, fase="empezando"):
     return bool(ok)
 
 
+def _columnas(kw):
+    """Los nombres de columna van en el SQL (los valores siempre como parámetros): solo nombres simples y conocidos."""
+    malas = [k for k in kw if not k.isidentifier() or k not in COLUMNAS]
+    if malas:
+        raise ValueError(f"columnas desconocidas: {malas}")
+
+
+COLUMNAS = {"motivo", "nodo", "nuevo", "vmaf", "seg", "motor", "inicio", "intentos", "prioridad", "solo_cpu", "original",
+            "salud", "salud_msg", "salud_fecha", "ajustes", "cortes", "revisar", "espera", "stats", "nivel", "size", "mtime",
+            "codec", "ancho", "alto", "dur", "kbps", "info", "ruta", "biblioteca"}
+
+
 def marcar(fid, estado, **kw):
     """Cambia el estado de un archivo (y lo saca del directo). kw: columnas a la vez (motivo, nodo, nuevo, vmaf…)."""
+    _columnas(kw)
     campos = "".join(f", {k}=?" for k in kw)
     db().execute(f"UPDATE archivos SET estado=?, fecha=?{campos} WHERE id=?", (estado, ahora(), *kw.values(), int(fid)))
     _soltar(fid)
@@ -131,6 +144,7 @@ def marcar(fid, estado, **kw):
 
 def hecho(fid, **kw):
     """El archivo nuevo ya está en su sitio."""
+    _columnas(kw)
     campos = ", ".join(f"{k}=?" for k in kw)
     db().execute(f"UPDATE archivos SET estado='hecho', fecha=?, motivo=NULL, {campos} WHERE id=?", (ahora(), *kw.values(), int(fid)))
     _soltar(fid)

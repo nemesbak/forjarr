@@ -38,7 +38,7 @@ def huella():
             for f in os.listdir(ext):
                 if f.endswith(".py") and not f.startswith((".", "_")):
                     fich["pasos/extra/" + f] = os.path.join(ext, f)
-        h = hashlib.sha1()
+        h = hashlib.sha1(usedforsecurity=False)   # huella de versión, no seguridad
         for rel in sorted(fich):
             h.update(rel.encode() + b"\0" + open(fich[rel], "rb").read().replace(b"\r\n", b"\n"))
         _huella = h.hexdigest()[:10]
@@ -70,6 +70,20 @@ _dic = {}
 
 def idioma():
     return (os.environ.get("FORJARR_LANG") or "es")[:2].lower()
+
+
+def idiomas():
+    """Los idiomas de la web: un archivo i18n/<código>.json cada uno. Para añadir uno basta con soltar el archivo
+    (con la clave «idioma.nombre»); no hay que tocar código."""
+    r = []
+    for f in sorted(os.listdir(I18N)):
+        if f.endswith(".json") and f != "index.json":
+            try:
+                with open(os.path.join(I18N, f), encoding="utf-8") as fh:
+                    r.append({"codigo": f[:-5], "nombre": json.load(fh).get("idioma.nombre") or f[:-5].upper()})
+            except (OSError, ValueError):
+                continue
+    return r
 
 
 def t(clave, lang=None, **kw):

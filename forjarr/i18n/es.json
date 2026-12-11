@@ -907,5 +907,13 @@
  "prf.audio_kbps": "Calidad (kbps)",
  "prf.audio_kbps_ph": "automática",
  "prf.audio_kbps_ayuda": "Vacío = la recomendada para ese formato (E-AC3 768, AC3 640, AAC 192, Opus 160).",
- "prf.chip_anadir": "Añade {a} ({l})"
+ "prf.chip_anadir": "Añade {a} ({l})",
+ "mot.ritmo": "no compensa: iba a ~{p} % del original",
+ "mot.prueba_grande": "no compensa: la prueba daba ~{p} % del original",
+ "mot.prueba_vmaf": "la prueba no llegó a la calidad (VMAF {v})",
+ "mot.vmaf_bajo": "calidad baja: VMAF {v}, mínimo {n}",
+ "mot.grande": "no compensa: quedaba en el {p} % del original",
+ "ev.escaneo_error": "Error al escanear {bib}: {e}",
+ "ev.salud_error": "Error al revisar la salud de {bib}: {e}",
+ "idioma.nombre": "Español"
 }
