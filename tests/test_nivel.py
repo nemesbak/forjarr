@@ -21,7 +21,9 @@ class Nivel(unittest.TestCase):
     def test_amf_lleva_el_nivel_y_cpu_no(self):
         info = {"width": 1920, "height": 1080, "fps": 23.976}
         _, a = e.video_args("hevc", "amf", {}, info)
-        self.assertEqual(a[a.index("-bsf:v") + 1], "hevc_metadata=level=123")
+        # AMF: su propia opción; hevc_metadata rompía cada conversión con «Invalid data found» (9-11 dic 2026)
+        self.assertEqual(a[a.index("-level") + 1], "4.1")
+        self.assertNotIn("-bsf:v", a)
         _, a = e.video_args("hevc", "cpu", {}, info)            # x265 ya pone el suyo bien
         self.assertNotIn("-bsf:v", a)
         _, a = e.video_args("av1", "amf", {}, info)

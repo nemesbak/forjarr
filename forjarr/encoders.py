@@ -544,7 +544,11 @@ def video_args(codec, engine, perfil, src_info):
         w, h = src_info.get("width") or 1920, src_info.get("height") or 1080
         if alto and h > alto:
             w, h = round(w * alto / h), alto
-        a += ["-bsf:v", f"hevc_metadata=level={nivel_hevc(w, h, src_info.get('fps'))}"]
+        lv = nivel_hevc(w, h, src_info.get("fps"))
+        if engine == "amf":      # con AMF el filtro hevc_metadata rompe la salida («Invalid data»): AMF trae su propio -level
+            a += ["-level", f"{lv / 30:.1f}"]
+        else:
+            a += ["-bsf:v", f"hevc_metadata=level={lv}"]
     kbps = int(perfil.get("kbps") or 0)
     if perfil.get("modo") == "bitrate" and kbps > 0:
         a = con_bitrate(a, engine, kbps)
