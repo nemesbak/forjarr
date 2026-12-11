@@ -111,10 +111,15 @@ function pintarMenu() {
 }
 function ir(v, forzar) { v = v || "panel"; if (!Object.hasOwn(VISTAS, v)) v = "panel"; if (VISTA === v && !forzar && $("#vista").dataset.v === v) return;
   VISTA = v; $("#vista").dataset.v = v; $("#titulo").textContent = t("menu." + v); $("#subtitulo").textContent = t("sub." + v);
-  pintarMenu(); window.scrollTo(0, 0);
-  // transición suave entre pantallas (View Transitions); los navegadores sin ella cambian sin animar
-  if (document.startViewTransition && !forzar && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(() => VISTAS[v]());
-  else VISTAS[v](); }
+  pintarMenu();
+  // Se pinta la pantalla nueva (puede tardar: pide datos) y solo entonces aparece con un fundido corto. Antes se usaba
+  // View Transitions, que congelaba la imagen mientras llegaban los datos y luego todo saltaba de golpe.
+  Promise.resolve(VISTAS[v]()).finally(() => {
+    if (VISTA !== v) return;                     // ya se ha ido a otra
+    window.scrollTo(0, 0);
+    if (!forzar && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      $("#vista").animate([{opacity: 0, transform: "translateY(6px)"}, {opacity: 1, transform: "none"}], {duration: 220, easing: "cubic-bezier(.2,.8,.2,1)"});
+  }); }
 window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
 
 function mostrarLogin() { $("#app").classList.add("oculto"); $("#login").classList.remove("oculto"); }
@@ -1145,10 +1150,13 @@ arrancar();
     clearTimeout(quieto);
     quieto = setTimeout(() => { document.documentElement.classList.remove("redimensionando"); medir(true); }, 180);
   });
-  // al cambiar de pantalla las tarjetas son nuevas: se apuntan sin animar
-  new MutationObserver(() => requestAnimationFrame(() => document.querySelectorAll("#vista .tarjeta").forEach(el => {
-    if (!sitio.has(el)) { const r = el.getBoundingClientRect(); sitio.set(el, {x: r.left + scrollX, y: r.top + scrollY}); }
-  }))).observe(document.getElementById("vista"), {childList: true, subtree: true});
+  // cuando cambia el contenido (otra pantalla, datos en directo) se apunta dónde está todo SIN animar: así al redimensionar
+  // solo se desliza lo que mueve el cambio de tamaño, no lo que ya se había movido por otra cosa
+  let apuntar = 0;
+  new MutationObserver(() => { if (quieto && document.documentElement.classList.contains("redimensionando")) return;
+    cancelAnimationFrame(apuntar); apuntar = requestAnimationFrame(() => medir(false)); })
+    .observe(document.getElementById("vista"), {childList: true, subtree: true});
+  requestAnimationFrame(() => medir(false));      // la primera pantalla ya está pintada cuando llega aquí
 })();
 
 // ── Archivos sueltos: arrastrar vídeos a la web, se convierten los primeros y se descargan

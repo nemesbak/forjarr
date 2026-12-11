@@ -43,7 +43,6 @@ main{padding-bottom:120px!important}
 .cab-pagina{padding:32px 0 22px}
 .cab-pagina h1{font-size:26px;font-weight:650;letter-spacing:-.02em}
 .cab-pagina p{margin:4px 0 0;color:var(--suave);font-size:14px}
-#vista{animation:entrar .2s ease}
 #vista > * + *{margin-top:16px}
 
 /* barra de navegación flotante */
@@ -350,9 +349,7 @@ pre{background:var(--panel2);border-radius:12px;padding:12px 14px;overflow:auto;
 .tarjetas{grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
 .rejilla,.tarjetas{gap:18px}
 
-/* gelatina: al pulsar se aplasta y al soltar rebota (lo anima app.js) */
-.tarjeta,.btn,#menu a,.pestanas a,.pildora,.check-fila{will-change:transform}
-.tarjeta{transition:box-shadow .25s,border-color .25s,transform .45s var(--muelle)}
+.tarjeta{transition:box-shadow .25s,border-color .25s}
 .tarjeta:hover{border-color:var(--borde2);box-shadow:0 10px 30px rgba(0,0,0,.18);transform:translateY(-2px)}
 @media (prefers-reduced-motion:reduce){.sello{animation:none}.tarjeta,.tarjeta:hover{transition:none;transform:none}}
 
@@ -483,7 +480,7 @@ td.acciones .btn{margin-left:4px}
 #toast{position:fixed;right:20px;bottom:20px;z-index:80;display:flex;flex-direction:column;gap:10px;align-items:flex-end;pointer-events:none;max-width:min(420px,calc(100vw - 40px))}
 .aviso-t{position:relative;overflow:hidden;display:flex;align-items:flex-start;gap:11px;width:100%;min-width:260px;padding:12px 12px 14px 14px;pointer-events:auto;
   background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(10px);border:1px solid var(--borde2);border-radius:14px;box-shadow:var(--sombra-g);
-  font-size:13.5px;line-height:1.45;animation:t-entra .28s cubic-bezier(.2,.9,.3,1.2)}
+  font-size:13.5px;line-height:1.45;animation:t-entra .26s cubic-bezier(.2,.8,.2,1)}
 .aviso-t .t-ico{width:28px;height:28px;flex:none;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
 .aviso-t.mal .t-ico{background:color-mix(in srgb,var(--mal) 16%,transparent);color:var(--mal)}
 .aviso-t.info .t-ico{background:color-mix(in srgb,var(--primario) 16%,transparent);color:var(--primario)}
@@ -501,7 +498,7 @@ td.acciones .btn{margin-left:4px}
 
 /* ── diálogos propios */
 .dialogo-capa{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.45);backdrop-filter:blur(4px);animation:d-fondo .16s ease}
-.dialogo{width:min(440px,100%);background:var(--panel);border:1px solid var(--borde2);border-radius:18px;box-shadow:var(--sombra-g);padding:22px;display:grid;grid-template-columns:44px 1fr;gap:4px 16px;animation:d-entra .22s cubic-bezier(.2,.9,.3,1.2)}
+.dialogo{width:min(440px,100%);background:var(--panel);border:1px solid var(--borde2);border-radius:18px;box-shadow:var(--sombra-g);padding:22px;display:grid;grid-template-columns:44px 1fr;gap:4px 16px;animation:d-entra .2s cubic-bezier(.2,.8,.2,1)}
 .dialogo .d-ico{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--primario) 15%,transparent);color:var(--primario)}
 .dialogo .d-ico.mal{background:color-mix(in srgb,var(--mal) 15%,transparent);color:var(--mal)}
 .dialogo .d-ico .ico{width:22px;height:22px}
@@ -704,12 +701,6 @@ tr.clicable:hover td{background:var(--hover)}
 .kpis .kpi-fin{flex:1;text-align:right;font-size:11.5px;color:var(--tenue)}
 @media(max-width:1300px){.kpis .chispa{display:block}}
 .kpi-fecha{display:block;font-size:20px;font-weight:650;color:var(--texto);letter-spacing:-.02em}
-::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
-#vista{view-transition-name:vista}
-::view-transition-old(vista){animation:.16s ease-in both salirVista}
-::view-transition-new(vista){animation:.24s ease-out both entrarVista}
-@keyframes salirVista{to{opacity:0;transform:translateY(-6px)}}
-@keyframes entrarVista{from{opacity:0;transform:translateY(8px)}}
 
 /* ── 2026-12-03 noche: scroll suave, ahorro y actividad iguales, últimas en caja elástica */
 html{scroll-behavior:smooth}
