@@ -1099,3 +1099,5 @@ details .form,.prf-mas>.form{margin-top:10px}
 .barra-guardar{position:sticky;bottom:84px;display:flex;align-items:center;gap:10px;padding:10px 12px 10px 18px;border-radius:999px;background:var(--panel2);border:1px solid var(--borde2);box-shadow:var(--sombra-g);animation:entrar .2s ease;z-index:3}
 .barra-guardar>span{margin-right:auto;color:var(--suave);font-size:13px}
 .campo.fila .fila-c.con-boton{display:flex;gap:6px}.campo.fila .fila-c.con-boton>input{flex:1}.campo.fila .fila-c.con-boton>.btn{width:auto;flex:none}
+.campo.fila .fila-c.dos{gap:6px}.campo.fila .fila-c.dos>input{width:110px;flex:none}
+.motor.no-codec{opacity:.35;pointer-events:none}

@@ -636,7 +636,7 @@
  "prf.anterior": "Back",
  "prf.siguiente": "Next",
  "prf.mas_opciones": "More options",
- "prf.codec_ayuda": "HEVC: plays almost everywhere and saves ~50%. AV1: saves more, but some older devices can't play it.",
+ "prf.codec_ayuda": "HEVC: plays almost everywhere and saves ~50 %. AV1: saves more, but some older devices can't play it. H.264: plays everywhere, saves little. VP9: YouTube's and the web's; processor or Intel graphics only.",
  "prf.contenedor_ayuda": "MKV keeps every track and subtitle. MP4 only if a device needs it.",
  "prf.max_alto_sel": "Resolution",
  "prf.max_alto_igual": "Same as the original",
@@ -823,5 +823,8 @@
  "prf.k_todos": "all",
  "prf.mas_ahorro": "Smaller",
  "prf.mas_calidad": "More quality",
- "prf.que_hara": "What this profile does"
+ "prf.que_hara": "What this profile does",
+ "prf.alto_otra": "Other (type the height)…",
+ "prf.alto_px": "Height in px",
+ "prf.contenedor_mov": "MOV is Apple's and video editors' format (Final Cut, Premiere, DaVinci). Holds H.264 or HEVC; subtitles that don't fit are left out."
 }

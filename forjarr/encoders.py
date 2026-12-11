@@ -13,7 +13,7 @@ import tempfile
 
 from .common import ES_WINDOWS, FFMPEG_ANTIGUO, ffmpeg_bin, usar_ffmpeg
 
-CODECS = ("hevc", "av1", "h264")
+CODECS = ("hevc", "av1", "h264", "vp9")
 ENGINES = ("nvenc", "amf", "qsv", "vaapi", "cpu")
 GPU_ENGINES = ("nvenc", "amf", "qsv", "vaapi")
 
@@ -24,6 +24,8 @@ ENCODER = {
     ("av1", "vaapi"): "av1_vaapi", ("av1", "cpu"): "libsvtav1",
     ("h264", "nvenc"): "h264_nvenc", ("h264", "amf"): "h264_amf", ("h264", "qsv"): "h264_qsv",
     ("h264", "vaapi"): "h264_vaapi", ("h264", "cpu"): "libx264",
+    # VP9: sin codificador en NVIDIA ni AMD
+    ("vp9", "qsv"): "vp9_qsv", ("vp9", "vaapi"): "vp9_vaapi", ("vp9", "cpu"): "libvpx-vp9",
 }
 
 # Calidad por defecto (calibrada en una biblioteca real 1080p con VMAF: ver docs/calidad.md).
@@ -32,8 +34,9 @@ CALIDAD = {
     "hevc": {"nvenc": 28, "amf": 23, "qsv": 24, "vaapi": 24, "cpu": 21},
     "av1": {"nvenc": 32, "amf": 30, "qsv": 28, "vaapi": 30, "cpu": 30},
     "h264": {"nvenc": 23, "amf": 20, "qsv": 22, "vaapi": 22, "cpu": 20},
+    "vp9": {"nvenc": 0, "amf": 0, "qsv": 28, "vaapi": 30, "cpu": 31},
 }
-PRESET_CPU = {"hevc": "medium", "av1": "6", "h264": "medium"}
+PRESET_CPU = {"hevc": "medium", "av1": "6", "h264": "medium", "vp9": "2"}
 
 VAAPI_DEV = os.environ.get("FORJARR_VAAPI_DEVICE", "/dev/dri/renderD128")
 
@@ -170,8 +173,8 @@ def _detectar():
     for codec in CODECS:
         caps[codec] = []
         for eng in ENGINES:
-            enc = ENCODER[(codec, eng)]
-            if re.search(rf"\s{enc}\s", encs) and (_prueba(codec, eng, codec != "h264") or _prueba(codec, eng, False)):
+            enc = ENCODER.get((codec, eng))
+            if enc and re.search(rf"\s{enc}\s", encs) and (_prueba(codec, eng, codec != "h264") or _prueba(codec, eng, False)):
                 caps[codec].append(eng)
     return {"codecs": caps, "vmaf": "libvmaf" in filtros, "ffmpeg": ver[:80], "gpus": gpus(),
             "cpus": os.cpu_count(), "so": f"{platform.system()} {platform.release()}"}
@@ -238,7 +241,8 @@ def resumen(p, size=None):
     sides = json.dumps(v.get("side_data_list") or [])
     return {
         # pistas que ffmpeg no sabe leer (DTS:X, vídeo cifrado «encv»…): no se pueden copiar ni convertir
-        "raras": [s.get("codec_tag_string") or s.get("codec_type") for s in p.get("streams", [])
+        "raras": [f'{s.get("codec_type")} {s.get("index")}' if (s.get("codec_tag_string") or "").strip("[0]") == "" else s["codec_tag_string"]
+                  for s in p.get("streams", [])
                   if s.get("codec_type") in ("video", "audio", "subtitle") and s.get("codec_name") in (None, "", "none", "unknown")],
         "codec": v.get("codec_name"), "width": v.get("width"), "height": v.get("height"),
         "fps": _fps(v),
@@ -315,7 +319,7 @@ def intercalar(f, dur=0):
     """Remux sin recodificar que reparte el audio a lo largo del archivo (lo abre dos veces: vídeo de una entrada,
     lo demás de otra). Solo sustituye si salen las mismas pistas, la misma duración y ya intercalado."""
     tmp = f + ".intercalar.part"
-    fmt = "mp4" if f.lower().endswith((".mp4", ".m4v")) else "matroska"
+    fmt = "mp4" if f.lower().endswith((".mp4", ".m4v")) else "mov" if f.lower().endswith(".mov") else "matroska"
     try:
         r = subprocess.run([ffmpeg_bin("ffmpeg"), "-v", "error", "-nostdin", "-y", "-i", f, "-i", f, "-map", "0:v",
                             "-map", "1", "-map", "-1:v", "-map_metadata", "1", "-map_chapters", "1", "-c", "copy",
@@ -484,6 +488,8 @@ def video_args(codec, engine, perfil, src_info):
                  "tune=0:enable-qm=1:qm-min=0" if src_info.get("hdr") else "tune=0"]   # HDR: matrices de cuantización (menos bandas)
             if src_info.get("dv"):         # ffmpeg escribiría Dolby Vision 10.x por su cuenta: AV1 limpio con HDR10(+)
                 a += ["-dolbyvision", "0"]
+        elif codec == "vp9":           # -cpu-used: 0 lento y pequeño … 5 rápido
+            a = ["-c:v", enc, "-crf", str(q), "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", str(preset)]
         else:
             a = ["-c:v", enc, "-preset", preset, "-crf", str(q)]
         filtros.append("format=yuv420p10le" if bits10 else "format=yuv420p")
@@ -684,7 +690,8 @@ def args_audio(i, s, regla):
 
 
 # qué audio cabe en cada contenedor; lo que no, se convierte solo a lo más parecido
-CABE = {"mp4": {"aac", "ac3", "eac3", "opus", "flac", "mp3", "alac"}, "webm": {"opus", "vorbis"}}
+CABE = {"mp4": {"aac", "ac3", "eac3", "opus", "flac", "mp3", "alac"}, "mov": {"aac", "ac3", "eac3", "flac", "mp3", "alac", "pcm"},
+        "webm": {"opus", "vorbis"}}
 
 
 def cabe(regla, s, cont):
@@ -758,7 +765,7 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
                                  "-fps_mode", "passthrough"] + vf + va + [out]
         return cmd, 0, 0
     cont = perfil.get("contenedor") or "mkv"
-    mp4, webm = cont == "mp4", cont == "webm"
+    mp4, webm = cont in ("mp4", "mov"), cont == "webm"       # MOV se escribe como MP4 (misma familia)
     from . import pasos
     audios, subs = pistas(p, perfil)
     ctx0 = {"perfil": perfil}

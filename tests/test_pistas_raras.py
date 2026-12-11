@@ -27,6 +27,16 @@ class Raras(unittest.TestCase):
         p = {"streams": [{"codec_type": "video", "codec_name": "unknown", "codec_tag_string": "encv"}], "format": {}}
         self.assertEqual(server.decidir({}, "x.mkv", e.resumen(p, 1), {})[0], "saltado")
 
+    def test_subs_desconocidos_sin_ceros(self):
+        inf = e.resumen(probe({"index": 2, "codec_type": "subtitle", "codec_name": "unknown", "codec_tag_string": "[0][0][0][0]"}), 10**9)
+        self.assertEqual(inf["raras"], ["subtitle 2"])
+
+    def test_ya_en_hevc_no_cuenta_como_saltado(self):
+        p = probe({"index": 2, "codec_type": "subtitle", "codec_name": "unknown"})
+        p["streams"][0]["codec_name"] = "hevc"
+        with mock.patch.object(server, "t", side_effect=lambda k, *a, **kw: k), mock.patch.object(server, "L", return_value="es"),                 mock.patch.object(server, "condiciones", return_value=None), mock.patch.object(server, "gordo", return_value=False):
+            self.assertEqual(server.decidir({}, "x.mkv", e.resumen(p, 10**9), {"codec": "hevc"}), ("ignorado", "motivo.ya_esta"))
+
     def test_normal(self):
         self.assertEqual(e.resumen(probe({"codec_type": "audio", "codec_name": "eac3"}), 10**9)["raras"], [])
 

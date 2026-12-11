@@ -70,7 +70,7 @@ def evento(tipo, texto, nodo="", datos=None):
 
 # ───────────────────────── escaneo ─────────────────────────
 # un archivo que ya está en un códec igual o mejor que el del perfil no se toca (un AV1 nunca se pasa a HEVC)
-MODERNOS = {"hevc": {"hevc", "av1"}, "av1": {"av1"}, "h264": {"h264", "hevc", "av1"}}
+MODERNOS = {"hevc": {"hevc", "av1"}, "av1": {"av1"}, "h264": {"h264", "hevc", "av1"}, "vp9": {"vp9", "av1"}}
 SUBS_EXT = (".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt", ".sup")
 
 
@@ -136,23 +136,24 @@ def condiciones(ruta, inf, prf):
 
 
 def decidir(bib, ruta, inf, prf, p=None):
-    if inf.get("raras"):                       # ffmpeg no las conoce: el original se queda tal cual, sin reintentar
-        return "saltado", t("motivo.pista_rara", L(), pistas=", ".join(inf["raras"]))
-    if not inf.get("codec"):
+    if not inf.get("codec") and not inf.get("raras"):
         return "error", "sin vídeo"
     if inf.get("dv_perfil") == 5:              # sin HDR10 debajo: convertido saldría con colores morados/verdes
         return "saltado", t("motivo.dv5", L())
-    cond = condiciones(ruta, inf, prf)
+    cond = inf.get("codec") and condiciones(ruta, inf, prf)
     if cond:
         return "ignorado", cond
+    if prf.get("codec") not in ("copiar", None) and inf.get("codec") in MODERNOS.get(prf["codec"], {prf["codec"]}) and not gordo(inf, prf) \
+            and not (inf.get("hdr") and encoders.paso_activo(prf, "sdr")):     # pasar a SDR también es trabajo
+        return "ignorado", t("motivo.ya_esta", L(), codec=inf["codec"].upper())
+    if inf.get("raras"):                       # ffmpeg no las conoce: el original se queda tal cual, sin reintentar
+        return "saltado", t("motivo.pista_rara", L(), pistas=", ".join(inf["raras"]))
     if prf.get("codec") == "copiar":          # sin recodificar: solo si el perfil cambiaría algo (pistas, contenedor…)
         try:
             if not encoders.remux_cambia(p or encoders.probe(ruta), prf, ruta):
                 return "ignorado", t("motivo.ya_como_pide", L())
         except Exception as e:
             return "error", str(e)[:300]
-    elif inf["codec"] in MODERNOS.get(prf["codec"], {prf["codec"]}) and not gordo(inf, prf)             and not (inf.get("hdr") and encoders.paso_activo(prf, "sdr")):     # pasar a SDR también es trabajo
-        return "ignorado", t("motivo.ya_esta", L(), codec=inf["codec"].upper())
     for pid in json.loads(bib["filtros"] or "[]"):
         mods = plugins.cargar()
         m = mods.get(pid)

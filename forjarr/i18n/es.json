@@ -636,7 +636,7 @@
  "prf.anterior": "Anterior",
  "prf.siguiente": "Siguiente",
  "prf.mas_opciones": "Más opciones",
- "prf.codec_ayuda": "HEVC: lo lee casi todo y ahorra ~50 %. AV1: ahorra más, pero algunos aparatos antiguos no lo leen.",
+ "prf.codec_ayuda": "HEVC: lo lee casi todo y ahorra ~50 %. AV1: ahorra más, pero algunos aparatos antiguos no lo leen. H.264: lo lee todo, ahorra poco. VP9: el de YouTube y la web; solo con procesador o gráfica Intel.",
  "prf.contenedor_ayuda": "MKV guarda todas las pistas y subtítulos. MP4 solo si un aparato lo necesita.",
  "prf.max_alto_sel": "Resolución",
  "prf.max_alto_igual": "Igual que el original",
@@ -823,5 +823,8 @@
  "prf.k_todos": "todos",
  "prf.mas_ahorro": "Más ahorro",
  "prf.mas_calidad": "Más calidad",
- "prf.que_hara": "Qué hará este perfil"
+ "prf.que_hara": "Qué hará este perfil",
+ "prf.alto_otra": "Otra (escribe el alto)…",
+ "prf.alto_px": "Alto en px",
+ "prf.contenedor_mov": "MOV es el de Apple y los editores de vídeo (Final Cut, Premiere, DaVinci). Lleva H.264 o HEVC; los subtítulos que no caben se quedan fuera."
 }

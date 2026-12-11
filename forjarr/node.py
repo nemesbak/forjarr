@@ -746,7 +746,7 @@ class Trabajo:
         cmd, n_subs, n_audios = encoders.comando(src, out, p, d["codec"], motor, prf, self.prog, solo_video=bool(trozo), unir=lista)
         # el muxer elige formato por la extensión: .part no la tiene
         cmd.insert(-1, "-f")
-        cmd.insert(-1, "mp4" if ext == ".mp4" else "matroska")
+        cmd.insert(-1, {".mp4": "mp4", ".mov": "mov"}.get(ext, "matroska"))
         baja = self.n.cfg.get("prioridad_baja", True)
         kw = {}
         if baja:
