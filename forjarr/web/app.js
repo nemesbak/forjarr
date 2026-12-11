@@ -681,8 +681,8 @@ function irEtapa(n) {
 function resumenEtapas() {
   const v = k => leer(k), b = k => leer(k, "bool"), pon = (k, x) => { const e = document.getElementById("res-" + k); if (e) e.textContent = x; };
   const cod = v("codec") === "copiar" ? t("prf.codec_copiar") : nomCodec(v("codec"), v("variante"));
-  pon("basico", [cod, (v("contenedor") || "").toUpperCase(), v("codec") !== "copiar" && Number(v("max_alto")) ? v("max_alto") + "p" : "", v("codec") !== "copiar" && b("bits10") ? "10 bits" : ""].filter(Boolean).join(" · "));
-  if (v("codec") === "copiar") pon("calidad", t("prf.no_aplica")); else pon("calidad", [PRF_MOT.filter(m => m.on).map(m => t("motor." + m.m)).join(" › "), b("vmaf") ? "VMAF " + (v("vmaf_gpu") || "") : t("prf.sin_vmaf")].filter(Boolean).join(" · "));
+  pon("basico", [cod, (v("contenedor") || "").toUpperCase(), v("codec") !== "copiar" && Number(v("max_alto")) ? v("max_alto") + "p" : "", !["copiar", "h264", "mpeg2", ...PRO_PRF].includes(v("codec")) && b("bits10") ? "10 bits" : ""].filter(Boolean).join(" · "));
+  if (v("codec") === "copiar") pon("calidad", t("prf.no_aplica")); else if (PRO_PRF.includes(v("codec"))) pon("calidad", t("prf.k_sin_limite")); else pon("calidad", [PRF_MOT.filter(m => m.on).map(m => t("motor." + m.m)).join(" › "), b("vmaf") ? "VMAF " + (v("vmaf_gpu") || "") : t("prf.sin_vmaf")].filter(Boolean).join(" · "));
   const na = (temp.extras || []).filter(x => x.on !== false && grupoPaso(x.id) === "audio").length;
   pon("audio", [v("idiomas_audio") || t("prf.todos_idiomas"), na ? t(na === 1 ? "prf.un_paso" : "prf.n_pasos", {n: na}) : ""].filter(Boolean).join(" · "));
   const cs = [Number(v("c_min_alto")) ? "≥ " + v("c_min_alto") + "p" : "", Number(v("c_min_gb")) ? "> " + v("c_min_gb") + " GB" : "", v("c_solo_codecs"), v("c_excluir") ? "− " + v("c_excluir") : ""].filter(Boolean);
