@@ -79,6 +79,8 @@ class TestModulos(unittest.TestCase):
         f = self._fich(BUENO)
         sha = hashlib.sha256(open(f, "rb").read()).hexdigest()
         url = pathlib.Path(f).as_uri()
+        self.m.ESQUEMAS = ("https://", "file://")
+        self.addCleanup(setattr, self.m, "ESQUEMAS", ("https://",))
         r = self.m.revisar(self.avisos.append, [{"id": "prueba", "version": "9.0.0", "api": 1, "sha256": sha, "url": url},
                                                 {"id": "otro", "version": "9.0.0", "sha256": "x", "url": url},
                                                 {"id": "audio", "version": "0.1.0", "sha256": sha, "url": url}])

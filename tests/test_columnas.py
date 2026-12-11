@@ -37,5 +37,12 @@ class Dentro(unittest.TestCase):
                 dentro(d, malo)
 
 
+class ModuloRemoto(unittest.TestCase):
+    def test_id_con_ruta_rechazado(self):
+        from forjarr import modulos
+        with mock.patch.object(modulos, "carpeta", side_effect=AssertionError("no debe llegar a escribir")):
+            self.assertIn("no válido", modulos.instalar("../../etc/x", b"", "1.0"))
+
+
 if __name__ == "__main__":
     unittest.main()

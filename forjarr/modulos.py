@@ -12,6 +12,7 @@ versión queda vetada (no se reinstala). Todo queda en el registro de eventos.
 import hashlib
 import json
 import os
+import re
 import shutil
 import time
 import urllib.request
@@ -92,8 +93,13 @@ def probar(ruta, mid):
     return None
 
 
+ESQUEMAS = ("https://",)      # de dónde se aceptan módulos del índice (las pruebas añaden file://)
+
+
 def instalar(mid, datos, version, avisar=print):
     """Prueba e instala un módulo (bytes). Devuelve None o el motivo del rechazo."""
+    if not re.fullmatch(r"[a-z0-9_]{1,40}", mid or ""):     # viene del índice remoto: nunca una ruta
+        return "identificador de módulo no válido"
     d = carpeta()
     tmp = os.path.join(d, f".{mid}.nuevo.py")
     with open(tmp, "wb") as f:
@@ -152,6 +158,8 @@ def revisar(avisar=print, indice=None):
     for x in indice:
         mid, v = x.get("id"), x.get("version")
         if not mid or not v or ver(v) <= ver(usados.get(mid)) or v in vetados.get(mid, []) or int(x.get("api") or 1) > pasos.API:
+            continue
+        if not str(x.get("url") or "").startswith(ESQUEMAS) or not re.fullmatch(r"[a-z0-9_]{1,40}", mid):
             continue
         try:
             q = urllib.request.Request(x["url"], headers={"User-Agent": "Forjarr"})

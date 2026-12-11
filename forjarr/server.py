@@ -1442,8 +1442,9 @@ class H(BaseHTTPRequestHandler):
         if ruta.startswith("/i18n/"):
             f = os.path.join(I18N, os.path.basename(ruta))
         else:
-            f = os.path.normpath(os.path.join(WEB, ruta.lstrip("/")))
-            if not f.startswith(os.path.normpath(WEB)):
+            try:
+                f = dentro(WEB, ruta.lstrip("/"))
+            except ValueError:
                 return self._json({"error": "no"}, 404)
         if not os.path.isfile(f):
             f = os.path.join(WEB, "index.html")

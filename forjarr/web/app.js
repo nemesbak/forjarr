@@ -109,7 +109,7 @@ function pintarMenu() {
   const pend = EST ? EST.nodos.filter(n => n.estado === "pendiente").length : 0;
   $("#menu").innerHTML = MENU.map(k => `<a href="#${k}" class="${VISTA === k ? "activo" : ""}" title="${esc(t("menu." + k))}">${ico(k)}<span class="txt">${t("menu." + k)}</span>${k === "nodos" && pend ? `<span class="n">${pend}</span>` : ""}</a>`).join("");
 }
-function ir(v, forzar) { v = v || "panel"; if (!VISTAS[v]) v = "panel"; if (VISTA === v && !forzar && $("#vista").dataset.v === v) return;
+function ir(v, forzar) { v = v || "panel"; if (!Object.hasOwn(VISTAS, v)) v = "panel"; if (VISTA === v && !forzar && $("#vista").dataset.v === v) return;
   VISTA = v; $("#vista").dataset.v = v; $("#titulo").textContent = t("menu." + v); $("#subtitulo").textContent = t("sub." + v);
   pintarMenu(); window.scrollTo(0, 0);
   // transición suave entre pantallas (View Transitions); los navegadores sin ella cambian sin animar
@@ -548,8 +548,9 @@ function editarBib(b) {
 }
 async function explorar(r) { const d = await api("/api/explorar?ruta=" + encodeURIComponent(r));
   $("#f_ruta").value = d.ruta;
-  const q = x => esc(x).replace(/'/g, "\\'");
-  $("#explorador").innerHTML = `<div class="explorador"><div onclick="explorar('${q(d.padre)}')">${ico("arriba")}<span>..</span></div>${d.dirs.map(x => `<div onclick="explorar('${q(d.ruta.replace(/\/$/, "") + "/" + x)}')">${ico("bibliotecas")}<span>${esc(x)}</span></div>`).join("") || `<div class="tenue">${t("bib.sin_carpetas")}</div>`}</div>`; }
+  // la ruta va en un atributo data- (escapado) y no dentro de un onclick: así ningún nombre de carpeta puede romper el código
+  $("#explorador").innerHTML = `<div class="explorador"><div data-ruta="${esc(d.padre)}">${ico("arriba")}<span>..</span></div>${d.dirs.map(x => `<div data-ruta="${esc(d.ruta.replace(/\/$/, "") + "/" + x)}">${ico("bibliotecas")}<span>${esc(x)}</span></div>`).join("") || `<div class="tenue">${t("bib.sin_carpetas")}</div>`}</div>`;
+  $("#explorador").querySelectorAll("[data-ruta]").forEach(el => el.onclick = () => explorar(el.dataset.ruta)); }
 async function guardarBib(id) {
   const d = {id: id || undefined, nombre: leer("nombre"), ruta: leer("ruta"), perfil: Number(leer("perfil")), cada_min: leer("cada_min", "numero"),
     prioridad: leer("prioridad", "numero"), activa: leer("activa", "bool"), filtros: [...document.querySelectorAll(".filtro:checked")].map(c => c.value)};
@@ -678,7 +679,7 @@ function ajustarCodec() {
   [...sel.options].forEach(o => o.disabled = !(CONT_OK[c] || CONT_OK.copiar).includes(o.value));
   // ProRes y DNxHR: la «calidad» es la variante; el resto no la tiene
   const vs = $("#f_variante"), vv = VARIANTES_PRF[c];
-  if (vs) { const antes = vs.value || temp.variante; vs.innerHTML = (vv || []).map(x => `<option value="${x}">${t("var." + c + "_" + x)}</option>`).join("");
+  if (vs) { const antes = vs.value || temp.variante; vs.innerHTML = (vv || []).map(x => `<option value="${esc(x)}">${t("var." + c + "_" + x)}</option>`).join("");
     if (vv) vs.value = vv.includes(antes) ? antes : vv[0]; vs.closest(".campo").classList.toggle("oculto", !vv); }
   const pro = PRO_PRF.includes(c);
   if (sel.selectedOptions[0]?.disabled) { sel.value = "mkv"; sel.dispatchEvent(new Event("change")); }
