@@ -27,5 +27,22 @@ class Mov(unittest.TestCase):
         self.assertEqual(r["a"], "eac3")
 
 
+class AudioResto(unittest.TestCase):
+    def test_lo_de_antes_igual(self):
+        self.assertIsNone(e.audio_resto({}))
+        self.assertEqual(e.audio_resto({"audio": "aac"}), {"a": "aac", "kbps": 192})
+        self.assertEqual(e.audio_resto({"audio": "opus"}), {"a": "opus"})
+
+    def test_eac3_estereo_con_kbps(self):
+        r = e.audio_resto({"audio": "eac3", "audio_canales": 2, "audio_kbps": 448})
+        self.assertEqual(r, {"a": "eac3", "kbps": 448, "canales": "2"})
+        a = e.args_audio(0, {"codec_name": "truehd", "channels": 8}, r)
+        self.assertEqual(a[a.index("-ac:a:0") + 1], "2")
+
+    def test_nucleo_dts(self):
+        a = e.args_audio(0, {"codec_name": "dts", "profile": "DTS-HD MA"}, e.audio_resto({"audio": "nucleo"}))
+        self.assertIn("dca_core", a)
+
+
 if __name__ == "__main__":
     unittest.main()

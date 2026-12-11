@@ -742,6 +742,25 @@ def nombre_audio(x, s):
     return f"{a.upper().replace('EAC3', 'E-AC3')} {'2.0' if ch == 2 else '5.1' if ch == 6 else '7.1' if ch == 8 else ch}"
 
 
+AUDIO_RESTO = ("copiar", "nucleo", "eac3", "ac3", "aac", "opus", "flac", "mp3")
+
+
+def audio_resto(perfil):
+    """La regla para los audios que no toca ningún paso: copiar (lo normal) o un formato, con canales y kbps opcionales.
+    Los perfiles de antes («aac» = AAC 192, «opus» = Opus 160) siguen igual."""
+    a = perfil.get("audio") or "copiar"
+    if a not in AUDIO_RESTO or a == "copiar":
+        return None
+    r = {"a": a}
+    if a == "aac" and not perfil.get("audio_kbps"):
+        r["kbps"] = 192
+    if perfil.get("audio_kbps"):
+        r["kbps"] = int(perfil["audio_kbps"])
+    if perfil.get("audio_canales"):
+        r["canales"] = str(perfil["audio_canales"])
+    return r
+
+
 def args_audio(i, s, regla):
     """Opciones de ffmpeg para la pista de salida i a partir de la pista s y una regla {a, kbps, canales}."""
     if not regla or (regla.get("a") or "copiar") == "copiar":
@@ -873,7 +892,7 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
     audios = quitar_audio(audios, perfil)
     todos = [s for s in p.get("streams", []) if s.get("codec_type") == "audio"]
     ctx = {"perfil": perfil, "todos": todos, "audios": audios, "salen": [], "subs": subs_ok}
-    base = {"aac": {"a": "aac", "kbps": 192}, "opus": {"a": "opus", "kbps": 160}}.get(perfil.get("audio") or "copiar")
+    base = audio_resto(perfil)
     aa, salen = [], ctx["salen"]
     reglas = pasos.activos(perfil, "regla")
     for i, s in enumerate(audios):           # cada pista con su regla: la primera que le toque, o la general

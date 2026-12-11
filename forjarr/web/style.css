@@ -1125,3 +1125,6 @@ details .form,.prf-mas>.form{margin-top:10px}
 .seccion>.ayuda{margin:-4px 4px 10px}
 .lista-check{display:flex;flex-direction:column;gap:6px}
 .motivo-txt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:520px}
+.prf-panel .seccion-t.prf-sep{margin:26px 4px 6px}
+.prf-panel>.ayuda{margin:0 4px 10px}
+.pasos-zona .pasos-vacio{margin:0 4px 8px}
