@@ -1103,3 +1103,17 @@ details .form,.prf-mas>.form{margin-top:10px}
 .motor.no-codec{opacity:.35;pointer-events:none}
 .invisible{visibility:hidden}
 .nota-pro{margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--borde)}
+/* añadir pasos: un botón y un menú con cada opción explicada (antes, filas de botones sin contexto) */
+.pasos-nuevos{display:block;margin-top:10px}
+.anadir-paso{border-style:dashed;width:100%;justify-content:center;border-radius:12px;height:42px;color:var(--suave)}
+.anadir-paso:hover{color:var(--texto);border-color:var(--primario)}
+.pasos-menu{margin-top:10px;padding:14px;border:1px solid var(--borde2);border-radius:14px;background:var(--panel2);animation:entrar .15s ease}
+.pm-t{display:block;font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--tenue);margin:4px 2px 8px}
+.pm-t:not(:first-child){margin-top:16px}
+.pm-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.pm-op{display:flex;flex-direction:column;gap:3px;text-align:left;font:inherit;color:var(--texto);background:var(--panel);border:1px solid var(--borde);border-radius:11px;padding:10px 12px;cursor:pointer;transition:border-color .15s,background .15s}
+.pm-op:hover{border-color:var(--primario);background:var(--hover)}
+.pm-op b{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}.pm-op b .ico{width:14px;height:14px;color:var(--primario)}
+.pm-op small{color:var(--tenue);font-size:12px;line-height:1.4}
+.pm-op.receta{border-color:color-mix(in srgb,var(--primario) 35%,var(--borde))}
+.pasos-vacio{color:var(--tenue);font-size:13px;margin:4px 2px}

@@ -391,6 +391,23 @@ def tonemap(metodo="hable"):
             "zscale=t=bt709:m=bt709:r=tv")
 
 
+ASPECTOS = {"16:9": 16 / 9, "4:3": 4 / 3, "21:9": 64 / 27, "2.39:1": 2.39, "1.85:1": 1.85, "1:1": 1.0, "9:16": 9 / 16}
+
+
+def encajar(w, h, aspecto, modo="bandas"):
+    """Llevar un vídeo a otra proporción: con bandas negras (no se pierde nada) o recortando. Devuelve (filtro, ancho, alto)
+    o ("", w, h) si ya la tiene. Medidas pares (las piden los codificadores)."""
+    a = ASPECTOS.get(aspecto)
+    if not a or not w or not h or abs(w / h - a) < 0.01:
+        return "", w, h
+    par = lambda v: int(round(v / 2)) * 2
+    if modo == "recortar":
+        nw, nh = par(min(w, h * a)), par(min(h, w / a))
+        return f"crop={nw}:{nh}", nw, nh
+    nw, nh = par(max(w, h * a)), par(max(h, w / a))
+    return f"pad={nw}:{nh}:(ow-iw)/2:(oh-ih)/2:black,setsar=1", nw, nh
+
+
 def ajuste_referencia(perfil, info):
     """Lo que hay que hacer al original para compararlo (VMAF) con el convertido: el mismo recorte de bandas y, si se
     pasa a SDR, el mismo tono. Devuelve (filtros acabados en coma o "", ancho, alto) del original ya ajustado."""
@@ -402,6 +419,11 @@ def ajuste_referencia(perfil, info):
     if info.get("hdr") and paso_activo(perfil, "sdr"):
         x = next(x for x in perfil["extras"] if isinstance(x, dict) and x.get("id") == "sdr")
         f.append(tonemap(x.get("metodo")))
+    if paso_activo(perfil, "encajar"):            # bandas o recorte a otra proporción: el original igual, o el VMAF no cuadra
+        x = next(x for x in perfil["extras"] if isinstance(x, dict) and x.get("id") == "encajar")
+        fe, w, h = encajar(w, h, x.get("aspecto"), x.get("modo"))
+        if fe:
+            f.append(fe)
     return (",".join(f) + ",") if f else "", w, h
 
 
@@ -523,8 +545,36 @@ def video_args(codec, engine, perfil, src_info):
         if alto and h > alto:
             w, h = round(w * alto / h), alto
         a += ["-bsf:v", f"hevc_metadata=level={nivel_hevc(w, h, src_info.get('fps'))}"]
+    kbps = int(perfil.get("kbps") or 0)
+    if perfil.get("modo") == "bitrate" and kbps > 0:
+        a = con_bitrate(a, engine, kbps)
     a += _color(src_info, perfil)
     return (["-vf", ",".join(filtros)] if filtros else []), a
+
+
+_CALIDAD_ARGS = {"-cq", "-crf", "-qp", "-qp_i", "-qp_p", "-qp_b", "-global_quality", "-q:v"}
+
+
+def con_bitrate(a, engine, kbps):
+    """Bitrate fijo (para streaming o plataformas que lo exigen) en vez de calidad constante: fuera los parámetros de
+    calidad, el control de ritmo en su modo de bitrate y un tope de picos de 1,5× con colchón de 2×."""
+    out, i = [], 0
+    while i < len(a):
+        k = a[i]
+        if k in _CALIDAD_ARGS or (k == "-b:v" and i + 1 < len(a) and a[i + 1] == "0"):
+            i += 2
+            continue
+        if k == "-rc" and engine == "amf":
+            out += [k, "vbr_peak"]
+            i += 2
+            continue
+        if k == "-rc_mode":
+            out += [k, "VBR"]
+            i += 2
+            continue
+        out.append(k)
+        i += 1
+    return out + ["-b:v", f"{kbps}k", "-maxrate", f"{int(kbps * 1.5)}k", "-bufsize", f"{kbps * 2}k"]
 
 
 def _color(src_info, perfil):

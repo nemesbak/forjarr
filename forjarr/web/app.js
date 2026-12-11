@@ -593,7 +593,9 @@ function editarPerfil(p) {
       ${campo("seleccion", "max_alto", alto, t("prf.max_alto_sel"), {valores: altos, ayuda: t("prf.max_alto_ayuda2")})}
       ${campo("bool", "agrandar", p.agrandar, t("prf.agrandar"), {ayuda: t("prf.agrandar_ayuda")})}
       ${campo("bool", "bits10", p.bits10, t("prf.bits10"), {ayuda: t("prf.bits10_ayuda")})}</div>`) +
-    panel("calidad", `<div class="seccion-t">${t("prf.motores")}</div><p class="ayuda">${t("prf.motores_ayuda")}</p><div class="motores" id="motores"></div>
+    panel("calidad", `<div class="form prf-modo">${campo("seleccion", "modo", p.modo || "calidad", t("prf.modo"), {valores: [["calidad", t("prf.modo_calidad")], ["bitrate", t("prf.modo_bitrate")]], ayuda: t("prf.modo_ayuda")})}
+      ${campo("numero", "kbps", p.kbps || "", t("prf.kbps"), {ph: "8000", ayuda: t("prf.kbps_ayuda")})}</div>
+      <div class="seccion-t prf-sep">${t("prf.motores")}</div><p class="ayuda">${t("prf.motores_ayuda")}</p><div class="motores" id="motores"></div>
       <div class="form prf-sep">${campo("bool", "vmaf", p.vmaf, t("prf.vmaf"), {ayuda: t("prf.vmaf_ayuda"), ancho: 1})}
       ${campo("numero", "vmaf_gpu", p.vmaf_gpu, t("prf.vmaf_gpu"), {step: "0.5"})}
       ${campo("numero", "vmaf_cpu", p.vmaf_cpu, t("prf.vmaf_cpu"), {step: "0.5"})}
@@ -633,6 +635,7 @@ function editarPerfil(p) {
   $("#modal .modal-caja")?.classList.add("ancha");
   document.getElementById("f_codec").onchange = () => { guardarQ(); temp.calidad = {}; pintarMotores(); ajustarCodec(); resumenEtapas(); };
   document.getElementById("f_contenedor").addEventListener("change", ajustarCodec);
+  document.getElementById("f_modo").addEventListener("change", ajustarCodec);
   // resolución a medida: una caja al lado del desplegable (alto en píxeles; el ancho sale solo manteniendo la proporción)
   const sa = document.getElementById("f_max_alto");
   sa.insertAdjacentHTML("afterend", `<input id="f_alto_otra" type="number" min="144" max="4320" step="2" class="oculto" placeholder="${t("prf.alto_px")}">`);
@@ -661,8 +664,11 @@ function ajustarCodec() {
   marcarSinCodec(c);
   document.querySelectorAll('.prf-panel[data-p="calidad"] > *:not(.prf-panel-t), .pasos-zona[data-grupos="video,otros"], #f_bits10, #f_max_alto, #f_agrandar').forEach(e => (e.closest(".campo") || e).classList.toggle("oculto", copia));
   // códecs de edición y archivo: sin barra de calidad ni comprobación de tamaño (salen más grandes a propósito)
-  document.querySelectorAll('.prf-panel[data-p="calidad"] .form, .prf-panel[data-p="calidad"] .prf-mas').forEach(e => e.classList.toggle("oculto", copia || pro));
-  document.querySelectorAll("#motores .q, #motores .qn").forEach(e => e.classList.toggle("invisible", pro));
+  document.querySelectorAll('.prf-panel[data-p="calidad"] .form:not(.prf-modo), .prf-panel[data-p="calidad"] .prf-mas').forEach(e => e.classList.toggle("oculto", copia || pro));
+  const br = leer("modo") === "bitrate";
+  document.querySelectorAll("#motores .q, #motores .qn").forEach(e => e.classList.toggle("invisible", pro || br));
+  $("#f_kbps")?.closest(".campo").classList.toggle("oculto", !br);
+  $(".prf-modo")?.classList.toggle("oculto", copia || pro);
   $("#f_bits10")?.closest(".campo").classList.toggle("oculto", copia || pro || c === "h264" || c === "mpeg2");
   const cal = $('.prf-panel[data-p="calidad"]'); let nota = $("#nota-copia");
   const txt = copia ? t("prf.copiar_nota") : pro ? t("prf.pro_nota") : "";
@@ -689,7 +695,7 @@ function resumenEtapas() {
   pon("archivos", cs.length ? cs.join(" · ") : t("prf.todos_archivos"));
   const nv = (temp.extras || []).filter(x => x.on !== false && grupoPaso(x.id) !== "audio").length;
   const f = document.getElementById("prf-frase");
-  if (f) f.textContent = frasePerfil({codec: v("codec"), variante: v("variante"), max_alto: v("max_alto") === "otra" ? $("#f_alto_otra")?.value : v("max_alto"), agrandar: b("agrandar"), contenedor: v("contenedor"), bits10: b("bits10"), motores: PRF_MOT.filter(m => m.on).map(m => m.m), vmaf: b("vmaf"),
+  if (f) f.textContent = frasePerfil({modo: v("modo"), kbps: v("kbps"), codec: v("codec"), variante: v("variante"), max_alto: v("max_alto") === "otra" ? $("#f_alto_otra")?.value : v("max_alto"), agrandar: b("agrandar"), contenedor: v("contenedor"), bits10: b("bits10"), motores: PRF_MOT.filter(m => m.on).map(m => m.m), vmaf: b("vmaf"),
     vmaf_gpu: v("vmaf_gpu"), max_ratio: Number(v("max_ratio")) / 100, idiomas_audio: v("idiomas_audio"), condiciones: {min_dias: v("c_min_dias"), saltar_enlazados: b("c_saltar_enlazados"), solo_codecs: v("c_solo_codecs")}});
   pon("extras", [b("conservar_nombre") ? t("prf.mismo_nombre") : "", nv ? t(nv === 1 ? "prf.un_paso" : "prf.n_pasos", {n: nv}) : ""].filter(Boolean).join(" · ") || "—");
 }
@@ -762,8 +768,9 @@ function pintarPasos() {
         <div class="paso-opc">${ops.filter(o => !["fmt", "sfmt", "bool"].includes(o[1])).map(([k, tp, def]) => `<label class="paso-campo"><span>${t("paso.o_" + k)}</span>${campoPaso(x, i, k, tp, def)}</label>`).join("")}</div>
         <span class="flechas"><button class="btn btn-icono peq plano" ${mios[0][1] === i ? "disabled" : ""} onclick="moverPaso(${i},-1)" title="${t("prf.subir")}">${ico("arriba")}</button><button class="btn btn-icono peq plano" onclick="temp.extras.splice(${i},1);pintarPasos()" title="${t("comun.borrar")}">${ico("x")}</button></span>
         ${anchos.length ? `<div class="paso-ancho">${anchos.map(([k, tp, def]) => tp !== "bool" ? `<div class="paso-campo"><span>${t("paso.o_formatos_" + x.id)}</span>${campoPaso(x, i, k, tp, def)}</div>` : campoPaso(x, i, k, tp, def)).join("")}</div>` : ""}</div>`; }).join("")}</div>` : `<p class="pasos-vacio">${t("prf.sin_pasos")}</p>`) +
-      `<div class="pasos-nuevos">${zona.dataset.recetas ? `<div class="pasos-grupo recetas"><small>${t("paso.g_recetas")}</small><div>${Object.keys(RECETAS).filter(k => grupos.includes(grupoPaso(RECETAS[k].id))).map(k => `<button class="btn plano peq receta" title="${esc(t("receta." + k + "_ayuda"))}" onclick="anadirReceta('${k}')">${ico("estrella")}<span>${t("receta." + k)}</span></button>`).join("")}</div></div>` : ""}` +
-      `<div class="pasos-grupo"><small>${t("prf.anadir_paso")}</small><div>${CAT.pasos.filter(f => grupos.includes(f.grupo) && (f.repetible || !usados.has(f.id))).map(f => `<button class="btn plano peq ${f.avanzado ? "tenue-b" : ""}" title="${esc(t("paso." + f.id + "_ayuda"))}" onclick="anadirPaso('${f.id}')">${ico("mas")}<span>${t("paso." + f.id)}</span></button>`).join("")}</div></div></div>`;
+      `<div class="pasos-nuevos"><button type="button" class="btn plano anadir-paso" onclick="this.nextElementSibling.classList.toggle('oculto')">${ico("mas")}<span>${t(mios.length ? "prf.anadir_otro" : "prf.anadir_primero")}</span></button>
+      <div class="pasos-menu oculto">${zona.dataset.recetas && Object.keys(RECETAS).some(k => grupos.includes(grupoPaso(RECETAS[k].id))) ? `<small class="pm-t">${t("prf.pm_recetas")}</small><div class="pm-rejilla">${Object.keys(RECETAS).filter(k => grupos.includes(grupoPaso(RECETAS[k].id))).map(k => `<button type="button" class="pm-op receta" onclick="anadirReceta('${k}')"><b>${ico("estrella")} ${t("receta." + k)}</b><small>${esc(t("receta." + k + "_ayuda"))}</small></button>`).join("")}</div>` : ""}
+        <small class="pm-t">${t(zona.dataset.recetas ? "prf.pm_a_medida" : "prf.pm_pasos")}</small><div class="pm-rejilla">${CAT.pasos.filter(f => grupos.includes(f.grupo) && (f.repetible || !usados.has(f.id))).map(f => `<button type="button" class="pm-op ${f.avanzado ? "tenue-b" : ""}" onclick="anadirPaso('${f.id}')"><b>${t("paso." + f.id)}</b><small>${esc(t("paso." + f.id + "_ayuda"))}</small></button>`).join("")}</div></div></div>`;
   });
   if (typeof resumenEtapas === "function" && document.querySelector(".prf-ed")) resumenEtapas();
 }
@@ -779,6 +786,7 @@ function frasePerfil(p) {
   if (p.codec === "copiar") return t("prf.fr_copiar", {c: (p.contenedor || "").toUpperCase()});
   const pro = PRO_PRF.includes(p.codec), mot = MOT_CODEC[p.codec] ? p.motores.filter(m => MOT_CODEC[p.codec].includes(m)) : p.motores;
   const r = [t("prf.fr_convierte", {f: [nomCodec(p.codec, p.variante), p.bits10 && !pro && !["h264", "mpeg2"].includes(p.codec) ? "10 bits" : ""].filter(Boolean).join(" "), c: (p.contenedor || "").toUpperCase(), m: mot.length ? nomMotores(mot) : "—"})];
+  if (p.modo === "bitrate" && Number(p.kbps) && !pro) r.push(t("prf.fr_bitrate", {k: p.kbps}));
   if (Number(p.max_alto)) r.push(t(p.agrandar ? "prf.fr_alto_fijo" : "prf.fr_alto_max", {a: p.max_alto}));
   r.push(pro ? t("prf.fr_pro") : p.vmaf ? t("prf.fr_seguro", {q: p.vmaf_gpu, p: Math.round((p.max_ratio || .85) * 100)}) : t("prf.fr_sin_vmaf", {p: Math.round((p.max_ratio || .85) * 100)}));
   r.push(p.idiomas_audio ? t("prf.fr_audios", {i: p.idiomas_audio}) : t("prf.fr_todos_audios"));
@@ -847,6 +855,7 @@ function datosPerfil() {
   guardarQ();
   const codec = leer("codec");
   const d = {id: temp.id || undefined, nombre: leer("nombre") || t("prf.sin_nombre"), codec, contenedor: leer("contenedor"), audio: leer("audio"), bits10: leer("bits10", "bool"),
+    modo: leer("modo"), kbps: leer("kbps", "numero"),
     variante: VARIANTES_PRF[codec] ? leer("variante") : undefined, agrandar: leer("agrandar", "bool"),
     max_alto: leer("max_alto") === "otra" ? Number($("#f_alto_otra")?.value || 0) : leer("max_alto", "numero"), motores: PRF_MOT.filter(x => x.on).map(x => x.m), calidad: temp.calidad, vmaf: leer("vmaf", "bool"),
     vmaf_gpu: leer("vmaf_gpu", "numero"), vmaf_cpu: leer("vmaf_cpu", "numero"), vmaf_trozos: leer("vmaf_trozos", "numero"),

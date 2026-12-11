@@ -37,6 +37,50 @@ class Argumentos(unittest.TestCase):
         self.assertIn("scale=-2:720:flags=lanczos", vf[1])
 
 
+class Bitrate(unittest.TestCase):
+    def test_cpu_sin_crf(self):
+        _, a = e.video_args("hevc", "cpu", {"modo": "bitrate", "kbps": 8000}, SRC)
+        self.assertNotIn("-crf", a)
+        self.assertEqual(a[a.index("-b:v") + 1], "8000k")
+        self.assertEqual(a[a.index("-maxrate") + 1], "12000k")
+
+    def test_nvenc_quita_cq_y_b0(self):
+        _, a = e.video_args("hevc", "nvenc", {"modo": "bitrate", "kbps": 5000}, SRC)
+        self.assertNotIn("-cq", a)
+        self.assertEqual(a.count("-b:v"), 1)
+
+    def test_amf_y_vaapi_cambian_de_modo(self):
+        _, a = e.video_args("hevc", "amf", {"modo": "bitrate", "kbps": 5000}, SRC)
+        self.assertEqual(a[a.index("-rc") + 1], "vbr_peak")
+        self.assertNotIn("-qp_i", a)
+        _, a = e.video_args("hevc", "vaapi", {"modo": "bitrate", "kbps": 5000}, SRC)
+        self.assertEqual(a[a.index("-rc_mode") + 1], "VBR")
+
+    def test_sin_modo_igual_que_antes(self):
+        _, a = e.video_args("hevc", "cpu", {}, SRC)
+        self.assertIn("-crf", a)
+
+
+class Encajar(unittest.TestCase):
+    def test_4_3_en_16_9_con_bandas(self):
+        f, w, h = e.encajar(1440, 1080, "16:9")
+        self.assertEqual((w, h), (1920, 1080))
+        self.assertTrue(f.startswith("pad=1920:1080"))
+
+    def test_recortar(self):
+        f, w, h = e.encajar(1920, 1080, "4:3", "recortar")
+        self.assertEqual((f, w, h), ("crop=1440:1080", 1440, 1080))
+
+    def test_ya_tiene_la_proporcion(self):
+        self.assertEqual(e.encajar(1920, 1080, "16:9")[0], "")
+
+    def test_la_referencia_del_vmaf_tambien(self):
+        prf = {"extras": [{"id": "encajar", "aspecto": "16:9", "modo": "bandas"}]}
+        f, w, h = e.ajuste_referencia(prf, {"width": 1440, "height": 1080})
+        self.assertIn("pad=1920:1080", f)
+        self.assertEqual((w, h), (1920, 1080))
+
+
 class SinAhorro(unittest.TestCase):
     def test_ni_tope_ni_vmaf(self):
         self.assertGreater(veredicto.tope({"codec": "prores", "max_ratio": 0.85}), 10)
@@ -74,6 +118,16 @@ class DeVerdad(unittest.TestCase):
 
     def test_mpeg2_ts(self):
         self._codificar("mpeg2", "ts")
+
+    def test_bitrate_y_bandas(self):
+        prf = {"modo": "bitrate", "kbps": 1500, "bits10": False, "extras": [{"id": "encajar", "aspecto": "1:1", "modo": "bandas"}]}
+        vf, a = e.video_args("h264", "cpu", prf, SRC)
+        out = os.path.join(self.d, "b.mkv")
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=d=1:s=640x360:r=24"] + vf + a + [out],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-500:])
+        inf = e.resumen(e.probe(out))
+        self.assertEqual((inf["width"], inf["height"]), (640, 640))
 
 
 if __name__ == "__main__":

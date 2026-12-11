@@ -29,9 +29,9 @@
  },
  {
   "id": "video",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "api": 1,
-  "sha256": "3b2dbc390f46499c416a49d0b01010cff15a2647275858bbd111dc8082fb0497",
+  "sha256": "816dcf7005c2819873bbd932798c38680456a5fa3e55bc0137fd40b6f24d8cca",
   "url": "https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/pasos/video.py"
  }
 ]
