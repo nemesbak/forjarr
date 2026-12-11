@@ -1002,6 +1002,7 @@ function editarNodo(id) {
       ${campo("texto", "n_pausar_si", (c.pausar_si || []).join(", "), t("nodos.pausar_si"), {ph: "game.exe", ayuda: t("nodos.pausar_si_ayuda")})}
       ${campo("bool", "n_pausar_solo_gpu", c.pausar_solo_gpu, t("nodos.pausar_solo_gpu"), {ayuda: t("nodos.pausar_solo_gpu_ayuda")})}
       ${campo("bool", "n_ceder", c.ceder, t("nodos.ceder"), {ayuda: t("nodos.ceder_ayuda")})}
+      ${campo("numero", "n_ceder_max_min", c.ceder_max_min ?? 30, t("nodos.ceder_max"), {ayuda: t("nodos.ceder_max_ayuda")})}
       ${campo("bool", "n_prioridad_baja", c.prioridad_baja, t("nodos.prioridad_baja"), {ayuda: t("nodos.prioridad_baja_ayuda")})}`) +
     seccion(t("nodos.sec_archivos"), `${campo("area", "n_rutas", (c.rutas || []).map(r => r.join(" => ")).join("\n"), t("nodos.rutas"), {ayuda: t("nodos.rutas_ayuda"), ph: "/mnt/user => Z:/", ancho: 1})}
       ${campo("bool", "n_salida_directa", c.salida_directa, t("nodos.salida_directa"), {ayuda: t("nodos.salida_directa_ayuda"), ancho: 1})}`) +
@@ -1013,7 +1014,7 @@ async function guardarNodo(id) {
     bibliotecas: [...document.querySelectorAll(".n_bib:checked")].map(c => Number(c.value)),
     pausar_si: leer("n_pausar_si").split(",").map(s => s.trim()).filter(Boolean),
     rutas: leer("n_rutas").split("\n").map(l => l.split("=>").map(s => s.trim())).filter(r => r.length === 2 && r[0]),
-    pausar_solo_gpu: leer("n_pausar_solo_gpu", "bool"), ceder: leer("n_ceder", "bool"), prioridad_baja: leer("n_prioridad_baja", "bool"), salida_directa: leer("n_salida_directa", "bool")};
+    pausar_solo_gpu: leer("n_pausar_solo_gpu", "bool"), ceder: leer("n_ceder", "bool"), ceder_max_min: leer("n_ceder_max_min", "numero") ?? 30, prioridad_baja: leer("n_prioridad_baja", "bool"), salida_directa: leer("n_salida_directa", "bool")};
   if (cfg.motores.length === MOTORES.length) cfg.motores = [];
   if (cfg.bibliotecas.length === document.querySelectorAll(".n_bib").length) cfg.bibliotecas = [];
   await api(`/api/nodos/${id}`, {cfg, nombre: leer("n_nombre")}); cerrar(); toast(t("comun.guardado")); VISTAS.nodos();

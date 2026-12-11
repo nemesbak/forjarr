@@ -48,7 +48,7 @@ PERFILES = [
 ]
 
 NODO_CFG = {"huecos_gpu": 1, "huecos_cpu": 1, "motores": [], "horario": "", "pausar_si": [], "pausar_solo_gpu": False, "rutas": [],
-            "ceder": True, "prioridad_baja": True, "bibliotecas": [], "salida_directa": True}
+            "ceder": True, "ceder_max_min": 30, "prioridad_baja": True, "bibliotecas": [], "salida_directa": True}
 
 
 def ruta_db():

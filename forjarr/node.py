@@ -113,7 +113,7 @@ class Nodo:
         self.nombre = nombre or os.environ.get("FORJARR_NODE_NAME") or est.get("nombre") or socket.gethostname()
         self.interno = interno
         self.caps = {}
-        self.cfg = {"huecos_gpu": 1, "huecos_cpu": 1, "motores": [], "horario": "", "pausar_si": [], "pausar_solo_gpu": False, "rutas": [], "ceder": True,
+        self.cfg = {"huecos_gpu": 1, "huecos_cpu": 1, "motores": [], "horario": "", "pausar_si": [], "pausar_solo_gpu": False, "rutas": [], "ceder": True, "ceder_max_min": 30,
                     "prioridad_baja": True, "salida_directa": True}
         self.freno = None
         self.pausa = False
@@ -519,6 +519,12 @@ class Trabajo:
         else:
             os.kill(self.proc.pid, signal.SIGCONT)
 
+    def _ceder_ya(self, motivo, desde):
+        """¿Pasar el trabajo congelado a otro equipo? Tras «ceder_max_min» minutos (0 = nunca). Con la pausa general no:
+        nadie más lo cogería."""
+        tope = float(self.n.cfg.get("ceder_max_min", 30) or 0)
+        return bool(tope) and bool(motivo) and motivo != "pausa general" and time.time() - desde > tope * 60
+
     def _puede_congelar(self):
         # en Windows, congelar AMF deja la GPU colgada: se corta y se repite luego
         return not ES_WINDOWS or (psutil is not None and self.motor == "cpu")
@@ -609,7 +615,7 @@ class Trabajo:
         self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", **kw)
         err_buf = []
         threading.Thread(target=lambda: err_buf.extend(self.proc.stderr.read().splitlines()[-30:]), daemon=True).start()
-        congelado, ult, quieto = False, -1, 0
+        congelado, ult, quieto, desde = False, -1, 0, 0.0
         while True:
             try:
                 self.proc.wait(timeout=10)
@@ -622,7 +628,7 @@ class Trabajo:
             if motivo and not congelado:
                 if self._puede_congelar():
                     self._congelar()
-                    congelado = True
+                    congelado, desde = True, time.time()
                     self.pausado = motivo
                 else:
                     self.proc.kill()
@@ -638,6 +644,14 @@ class Trabajo:
             self.fps = fps
             if congelado:
                 quieto = 0
+                if self._ceder_ya(motivo, desde):
+                    # lleva demasiado congelado (gente viendo, un juego…): que lo haga otro equipo libre
+                    self.proc.kill()
+                    self.proc.wait()
+                    if os.path.exists(out):
+                        os.remove(out)
+                    self.resultado(estado="devolver", motivo=f"cedido a otro equipo: {motivo}")
+                    raise Cancelado()
                 continue
             tam = os.path.getsize(out) if os.path.exists(out) else 0
             v = a_ritmo(tam, self.pct) if a_ritmo else None

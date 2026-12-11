@@ -915,5 +915,7 @@
  "mot.grande": "no compensa: quedaba en el {p} % del original",
  "ev.escaneo_error": "Error al escanear {bib}: {e}",
  "ev.salud_error": "Error al revisar la salud de {bib}: {e}",
- "idioma.nombre": "Español"
+ "idioma.nombre": "Español",
+ "nodos.ceder_max": "Pasarlo a otro equipo tras (min)",
+ "nodos.ceder_max_ayuda": "Si una conversión lleva este tiempo detenida (gente viendo, un juego abierto…), se corta y la hace otro equipo libre. 0 = esperar siempre."
 }
