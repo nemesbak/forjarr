@@ -14,6 +14,8 @@ PASOS = [
 ]
 if shutil.which("node"):
     PASOS.append(("Sintaxis de la web", ["node", "--check", "forjarr/web/app.js"]))
+if shutil.which("npx"):   # lo mismo que GitHub: variables sin definir, código muerto… (la primera vez descarga ESLint)
+    PASOS.append(("Revisor de la web (ESLint)", [shutil.which("npx"), "--yes", "eslint@9", "forjarr/web/app.js", "forjarr/web/sw.js"]))
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 mal = 0

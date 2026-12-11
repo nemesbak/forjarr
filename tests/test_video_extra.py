@@ -7,7 +7,8 @@ import unittest
 
 from forjarr import encoders as e
 from forjarr import pasos
-from forjarr.pasos import subtitulos
+
+subtitulos = pasos.subtitulos
 
 HAY_FFMPEG = shutil.which("ffmpeg") is not None
 
