@@ -906,5 +906,6 @@
  "prf.ac_8": "7.1 (si el formato lo admite)",
  "prf.audio_kbps": "Calidad (kbps)",
  "prf.audio_kbps_ph": "automática",
- "prf.audio_kbps_ayuda": "Vacío = la recomendada para ese formato (E-AC3 768, AC3 640, AAC 192, Opus 160)."
+ "prf.audio_kbps_ayuda": "Vacío = la recomendada para ese formato (E-AC3 768, AC3 640, AAC 192, Opus 160).",
+ "prf.chip_anadir": "Añade {a} ({l})"
 }

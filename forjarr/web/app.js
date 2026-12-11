@@ -570,7 +570,7 @@ VISTAS.perfiles = async function () {
 };
 // lo que hace el perfil además de convertir, en frases cortas
 function chipsPerfil(p) {
-  const c = p.condiciones || {}, r = (p.extras || []).filter(x => x.on !== false).map(x => [t("paso." + x.id), "violeta"]);
+  const c = p.condiciones || {}, r = (p.extras || []).filter(x => x.on !== false).map(x => [x.id === "audio_anadir" && x.a ? t("prf.chip_anadir", {a: (x.a || "").toUpperCase(), l: x.idioma || t("prf.k_todos")}) : t("paso." + x.id), "violeta"]);
   if (Number(c.min_dias)) r.push([t("prf.c_espera", {n: c.min_dias})]);
   if (c.saltar_enlazados) r.push([t("prf.c_enlaces")]);
   if (Number(c.min_alto)) r.push([t("prf.c_min_alto", {a: c.min_alto >= 2160 ? "4K" : c.min_alto + "p"})]);
