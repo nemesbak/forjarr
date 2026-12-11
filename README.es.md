@@ -13,7 +13,7 @@ sin cambiar nunca un archivo por otro que haya salido peor.
 <a href="docs/plugins.md">Plugins</a>
 </p>
 
-<p align="center"><img src="docs/panel.png" width="860" alt="Panel de Forjarr"></p>
+<p align="center"><img src="docs/panel.jpg" width="900" alt="Panel de Forjarr"></p>
 
 ## Qué es
 
@@ -42,6 +42,10 @@ Además, Forjarr es exigente con la calidad. La mayoría de herramientas convier
 | Repetir con CPU si la GPU no da la calidad | ✅ | ❌ | ❌ | ❌ |
 | Se aparta si alguien ve algo o juega | ✅ | ❌ | ❌ | ❌ |
 | Sonarr/Radarr: reescaneo y renombrado | ✅ | plugin | plugin | ✅ |
+| No toca lo que sigue sembrando | ✅ mira los enlaces duros | ❌ | ❌ | ❌ |
+| Reparte un archivo grande entre varios equipos | ✅ | ❌ | ❌ | ❌ |
+| Códecs profesionales (ProRes, DNxHR, FFV1) | ✅ | plugin | plugin | ✅ |
+| Cada paso explicado en palabras, sin diagramas de flujo | ✅ | ❌ | ✅ | ❌ |
 
 ## Qué hace
 
@@ -52,6 +56,11 @@ Además, Forjarr es exigente con la calidad. La mayoría de herramientas convier
 - **Funciona con cualquier hardware.** NVIDIA NVENC, AMD AMF, Intel Quick Sync, VAAPI, x265, SVT-AV1 y x264. Cada nodo hace una conversión de prueba para saber qué le funciona de verdad.
 - **No molesta.** Se pausa mientras alguien ve algo transcodificado en Emby, Jellyfin o Plex, o mientras juegas. Cada nodo puede tener su horario.
 - **Se lleva bien con Sonarr y Radarr.** Tras cada cambio les pide un reescaneo y conserva el grupo y los indexer flags, para que Radarr no vuelva a bajar la versión H.264 como si fuera una mejora.
+- **Respeta lo que siembra.** Los archivos que siguen enlazados a un torrent se dejan en paz hasta que el torrent desaparece: ni ratio ni tracker se resienten.
+- **Reparte los archivos grandes.** Una película 4K larga se corta en trozos que convierten varios equipos a la vez y luego se unen sin pérdida.
+- **Sencillo, pero llega hasta el final.** HEVC, AV1, H.264, VP9, ProRes, DNxHR, FFV1 y MPEG-2; MKV, MP4, MOV, WebM y TS; cualquier resolución, también a medida, agrandar, calidad constante o bitrate fijo, fotogramas fijos y encajar la proporción (con bandas o recortando).
+- **Recetas de audio.** Con un clic: AC3 5.1 en castellano sacado de la mejor pista, una copia E-AC3 si solo hay DTS/TrueHD, una pista estéreo para móviles o quedarse con la mejor pista de cada idioma. Lo demás, por defecto, no se toca.
+- **Se explica solo.** Cada perfil muestra una frase en directo con lo que va a hacer, y los errores de ffmpeg salen en la cola como un motivo corto y legible.
 - **Ampliable.** Un plugin es un solo archivo `.py`, y su pantalla de ajustes se genera sola.
 - **En castellano y en inglés**, con selector en la barra superior.
 
@@ -117,7 +126,7 @@ irm https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/web/nodo.ps1
 
 Si el nodo no encuentra el servidor por sí solo (VPN, otra subred), usa la copia que reparte tu propio servidor, que ya lleva su dirección: `irm http://TU-IP:8108/nodo.ps1 | iex`. La misma línea está en la pantalla **Nodos** con un botón de copiar.
 
-<p align="center"><img src="docs/nodos.png" width="860" alt="Pantalla de nodos"></p>
+<p align="center"><img src="docs/nodos.jpg" width="900" alt="Pantalla de nodos"></p>
 
 Una vez aceptado, cada nodo se configura desde la interfaz:
 
@@ -139,7 +148,24 @@ Vienen tres perfiles listos, ajustados con VMAF sobre una biblioteca real en 108
 | **AV1 máximo ahorro** | GPU con AV1 (RTX 40, RX 7000, Arc) o SVT-AV1 |
 | **HEVC rápido (solo GPU)** | Sin comprobar VMAF |
 
-Puedes cambiar el códec, el orden de los motores y la calidad de cada uno, 8 o 10 bits, una altura máxima (para pasar 4K a 1080p), el audio (copiar, AAC u Opus), el contenedor, el VMAF mínimo y el tamaño máximo aceptable.
+El editor tiene cinco pasos: **Formato**, **Calidad**, **Audio y subtítulos**, **Cuándo se usa** y **Más opciones**. A la izquierda, un resumen te dice en palabras qué hará el perfil mientras lo editas.
+
+<p align="center"><img src="docs/perfil-calidad.jpg" width="900" alt="Editor de perfiles: calidad y motores"></p>
+
+- **Formato:** códec (HEVC, AV1, H.264, VP9, ProRes, DNxHR, FFV1, MPEG-2) y su variante, contenedor (MKV, MP4, MOV, WebM, TS), 8 o 10 bits, resolución (igual, 4K, 1440p, 1080p, 720p, 480p o a medida) y agrandar.
+- **Calidad:** calidad constante o bitrate fijo; orden de los motores y una barra por motor; VMAF mínimo y tamaño máximo aceptable.
+- **Audio y subtítulos:** idiomas que se quedan, qué hacer con el resto de audios (tal cual, núcleo DTS, E-AC3, AC3, AAC, Opus, FLAC, MP3, con canales y kbps) y una lista de pasos o recetas listas para usar:
+
+<p align="center"><img src="docs/perfil-pasos.jpg" width="900" alt="Recetas y pasos"></p>
+
+- **Cuándo se usa:** antigüedad mínima, tamaño, resolución, códecs, carpetas a excluir, no tocar lo que sigue sembrando.
+- **Pasos de vídeo:** desentrelazar, quitar bandas negras, HDR → SDR, fotogramas fijos, encajar la proporción y más.
+
+## Cola
+
+Todos los archivos que Forjarr conoce, con su estado, resultado, VMAF y el motor que lo hizo. Reintentar, priorizar, forzar CPU o ignorar en bloque.
+
+<p align="center"><img src="docs/cola.jpg" width="900" alt="Cola"></p>
 
 ## Plugins
 

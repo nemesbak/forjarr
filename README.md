@@ -13,7 +13,7 @@ without ever replacing a file that came out worse.
 <a href="docs/plugins.md">Plugins</a>
 </p>
 
-<p align="center"><img src="docs/panel.png" width="860" alt="Forjarr dashboard"></p>
+<p align="center"><img src="docs/panel.jpg" width="900" alt="Forjarr dashboard"></p>
 
 ## What it is
 
@@ -42,6 +42,10 @@ Forjarr is also opinionated about quality. Most tools convert and hope; Forjarr 
 | GPU → CPU retry when quality falls short | ✅ | ❌ | ❌ | ❌ |
 | Pauses while someone streams / games | ✅ | ❌ | ❌ | ❌ |
 | Sonarr/Radarr rescan and rename | ✅ | plugin | plugin | ✅ |
+| Leaves files that are still seeding alone | ✅ hardlink-aware | ❌ | ❌ | ❌ |
+| Splits one big file across several machines | ✅ | ❌ | ❌ | ❌ |
+| Pro codecs (ProRes, DNxHR, FFV1) in the same UI | ✅ | plugin | plugin | ✅ |
+| Every step explained in plain words, no flow graph | ✅ | ❌ | ✅ | ❌ |
 
 ## What it does
 
@@ -52,6 +56,11 @@ Forjarr is also opinionated about quality. Most tools convert and hope; Forjarr 
 - **Works with any hardware.** NVIDIA NVENC, AMD AMF, Intel Quick Sync, VAAPI, x265, SVT-AV1 and x264. Each node runs a short test encode to find out what really works on it.
 - **Stays out of the way.** It pauses while someone is watching a transcoded stream on Emby, Jellyfin or Plex, or while you play a game. Each node can have its own schedule.
 - **Plays nicely with the *arr apps.** After a swap it rescans Sonarr or Radarr and keeps the release group and indexer flags, so Radarr doesn't grab the H.264 release again as an "upgrade".
+- **Respects seeding.** Files that are still hardlinked to a torrent are skipped until the torrent is gone, so your ratio and your tracker stay happy.
+- **Splits big files.** A long 4K film can be cut into chunks that several machines encode at once, then joined losslessly.
+- **Simple, but goes all the way.** HEVC, AV1, H.264, VP9, ProRes, DNxHR, FFV1 and MPEG-2; MKV, MP4, MOV, WebM and TS; any resolution including custom, upscaling, constant quality or fixed bitrate, fixed frame rate and aspect ratio fitting (bars or crop).
+- **Audio recipes.** One click to add a Spanish AC3 5.1 track from the best source, an E-AC3 copy when a film only has DTS/TrueHD, a stereo track for phones, or to keep only the best track per language. Everything else is left untouched by default.
+- **Explains itself.** Each profile shows a live sentence describing exactly what it will do, and queue errors from ffmpeg are turned into a short readable reason.
 - **Extensible.** A plugin is a single `.py` file, and the settings screen for it is generated automatically.
 - **English and Spanish**, switchable from the top bar.
 
@@ -117,7 +126,7 @@ irm https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/web/nodo.ps1
 
 If the node can't find the server on its own (VPN, another subnet), use the copy your server hands out, which already knows its address: `irm http://YOUR-IP:8108/nodo.ps1 | iex`. The same line is on the **Nodes** screen with a copy button.
 
-<p align="center"><img src="docs/nodos.png" width="860" alt="Nodes screen"></p>
+<p align="center"><img src="docs/nodos.jpg" width="900" alt="Nodes screen"></p>
 
 Once accepted, each node can be set up from the UI:
 
@@ -139,7 +148,24 @@ Three profiles come ready to use, tuned with VMAF on a real 1080p library:
 | **AV1 max savings** | GPUs with AV1 (RTX 40, RX 7000, Arc) or SVT-AV1 |
 | **HEVC fast (GPU only)** | No VMAF check |
 
-You can change the codec, the order of engines and the quality of each one, 8 or 10 bits, a maximum height (to bring 4K down to 1080p), the audio (copy, AAC or Opus), the container, the minimum VMAF and the largest acceptable size.
+The editor has five steps: **Format**, **Quality**, **Audio and subtitles**, **When it applies** and **More options**. A summary on the left tells you in plain words what the profile will do while you edit it.
+
+<p align="center"><img src="docs/perfil-calidad.jpg" width="900" alt="Profile editor: quality and engines"></p>
+
+- **Format:** codec (HEVC, AV1, H.264, VP9, ProRes, DNxHR, FFV1, MPEG-2) and its variant, container (MKV, MP4, MOV, WebM, TS), 8 or 10 bits, resolution (keep, 4K, 1440p, 1080p, 720p, 480p or custom) and upscaling.
+- **Quality:** constant quality or fixed bitrate; engine order and a slider per engine; minimum VMAF and largest acceptable size.
+- **Audio and subtitles:** languages to keep, what to do with the other tracks (keep, DTS core, E-AC3, AC3, AAC, Opus, FLAC, MP3, with channels and kbps), and a list of steps or ready-made recipes:
+
+<p align="center"><img src="docs/perfil-pasos.jpg" width="900" alt="Recipes and steps"></p>
+
+- **When it applies:** minimum age, size, resolution, codecs, folders to exclude, skip files that are still seeding.
+- **Video steps:** deinterlace, crop black bars, HDR → SDR, fixed frame rate, aspect ratio fitting and more.
+
+## Queue
+
+Every file Forjarr knows about, with its state, result, VMAF and the engine that did it. Retry, prioritise, force CPU or ignore in bulk.
+
+<p align="center"><img src="docs/cola.jpg" width="900" alt="Queue"></p>
 
 ## Plugins
 
