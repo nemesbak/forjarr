@@ -1129,3 +1129,6 @@ details .form,.prf-mas>.form{margin-top:10px}
 .prf-panel .seccion-t.prf-sep{margin:26px 4px 6px}
 .prf-panel>.ayuda{margin:0 4px 10px}
 .pasos-zona .pasos-vacio{margin:0 4px 8px}
+
+/* Mientras se cambia el tamaño de la ventana: nada se anima (las barras, interruptores y tarjetas no «persiguen» al borde) */
+.redimensionando *,.redimensionando *::before,.redimensionando *::after{transition:none!important;animation-play-state:paused!important}

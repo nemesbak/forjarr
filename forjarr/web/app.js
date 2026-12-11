@@ -1123,19 +1123,28 @@ arrancar();
 (() => {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches || !Element.prototype.animate) return;
   // deslizamiento al recolocarse (técnica FLIP: se recuerda dónde estaba cada tarjeta y se anima el salto)
+  // Mientras se arrastra el borde de la ventana no se anima nada (cada fotograma lanzaba otro salto y todo temblaba):
+  // se pausan las transiciones y, cuando el tamaño se queda quieto, cada tarjeta se desliza UNA vez desde donde estaba.
   const sitio = new WeakMap();
-  const medir = () => document.querySelectorAll("#vista .tarjeta").forEach(el => {
-    const r = el.getBoundingClientRect();
-    const antes = sitio.get(el);
-    sitio.set(el, {x: r.left + scrollX, y: r.top + scrollY});
-    if (!antes) return;
-    const dx = antes.x - (r.left + scrollX), dy = antes.y - (r.top + scrollY);
+  const pos = el => { const r = el.getBoundingClientRect(); return {x: r.left + scrollX, y: r.top + scrollY}; };
+  const medir = animar => document.querySelectorAll("#vista .tarjeta").forEach(el => {
+    const ahora = pos(el), antes = sitio.get(el);
+    sitio.set(el, ahora);
+    if (!animar || !antes) return;
+    const dx = antes.x - ahora.x, dy = antes.y - ahora.y;
     if (Math.abs(dx) < 40 && Math.abs(dy) < 40) return;      // solo cuando salta de fila o columna
-    el.animate([{transform: `translate(${dx}px, ${dy}px) scale(.96)`}, {transform: "translate(0,0) scale(1)"}],
-      {duration: 650, easing: "cubic-bezier(.34,1.45,.5,1)"});
+    el.getAnimations().forEach(a => a.cancel());
+    el.animate([{transform: `translate(${dx}px, ${dy}px)`, opacity: .6}, {transform: "none", opacity: 1}],
+      {duration: 420, easing: "cubic-bezier(.2,.8,.2,1)"});
   });
-  let pend = 0;
-  new ResizeObserver(() => { cancelAnimationFrame(pend); pend = requestAnimationFrame(medir); }).observe(document.documentElement);
+  let quieto = 0, ancho = innerWidth, alto = innerHeight;
+  addEventListener("resize", () => {
+    if (innerWidth === ancho && innerHeight === alto) return;   // barra del navegador del móvil, zoom sin cambio…
+    ancho = innerWidth; alto = innerHeight;
+    document.documentElement.classList.add("redimensionando");
+    clearTimeout(quieto);
+    quieto = setTimeout(() => { document.documentElement.classList.remove("redimensionando"); medir(true); }, 180);
+  });
   // al cambiar de pantalla las tarjetas son nuevas: se apuntan sin animar
   new MutationObserver(() => requestAnimationFrame(() => document.querySelectorAll("#vista .tarjeta").forEach(el => {
     if (!sitio.has(el)) { const r = el.getBoundingClientRect(); sitio.set(el, {x: r.left + scrollX, y: r.top + scrollY}); }
