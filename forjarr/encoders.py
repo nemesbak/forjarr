@@ -942,8 +942,6 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
         cmd += ([] if copia else _hw_in(engine)) + ["-i", src] + (["-i", src] if doble else []) + ["-map", f"0:{vind}"] + amap + smap
     if doble or unir:       # dos entradas que se leen a ritmos distintos: sin esto el audio puede salir en bloque
         cmd += ["-max_interleave_delta", "0"]
-    if not (mp4 or webm or ts):
-        cmd += ["-map", f"{e}:t?"]
     cmd += ["-map_chapters", e, "-map_metadata", e, "-fps_mode", "passthrough", "-max_muxing_queue_size", "4096"]
     # MP4: la carátula es una pista con «attached_pic». En MKV es un adjunto que ffmpeg no sabe recolocar (saldría como 2.ª
     # pista de vídeo y confunde a los reproductores), así que ahí no se copia.
@@ -980,6 +978,8 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
             cmd += [f"-metadata:s:a:{n_aud}", f"title={nueva['titulo']}", f"-disposition:a:{n_aud}", "0"]
             salen.append((regla.get("a") or "aac", _lang(src_a), int(regla.get("canales") or 0) or src_a.get("channels") or 2))
             n_aud += 1
+    if not (mp4 or webm or ts):     # los adjuntos (fuentes) al final: con una pista mapeada detrás, ffmpeg 8 le manda
+        cmd += ["-map", f"{e}:t?"]  # sus paquetes al adjunto y falla («Received a packet for an attachment stream»)
     for x, fn in pasos.activos(perfil, "final"):       # disposiciones, título, opciones de ffmpeg a mano
         cmd += fn(x, ctx)
     cmd.append(out)

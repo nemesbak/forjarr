@@ -1,4 +1,8 @@
 """«Sin recodificar», contenedores y pasos de subtítulos."""
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 from forjarr import encoders as e
@@ -177,3 +181,44 @@ class SinIdioma(unittest.TestCase):
         self.assertEqual(c[c.index("-metadata:s:a:0") + 1], "language=spa")
         self.assertNotIn("-metadata:s:a:1", c)                    # la inglesa ya tenía idioma
         self.assertEqual(c[c.index("-metadata:s:s:0") + 1], "language=spa")
+
+
+class AdjuntoYPistaAnadida(unittest.TestCase):
+    """Anime con fuente adjunta + «añadir AC3»: ffmpeg 8 fallaba («Received a packet for an attachment stream»)
+    porque los adjuntos iban mapeados antes que la pista añadida (pruebas en Odin, 2026-12-12)."""
+
+    def test_adjuntos_al_final(self):
+        p = {"format": {"duration": "60"}, "streams": [
+            {"index": 0, "codec_type": "video", "codec_name": "h264", "width": 640, "height": 360},
+            {"index": 1, "codec_type": "audio", "codec_name": "flac", "channels": 2, "tags": {"language": "spa"}},
+            {"index": 2, "codec_type": "attachment", "codec_name": "ttf"}]}
+        prf = {"codec": "hevc", "extras": [{"id": "audio_anadir", "a": "ac3", "canales": "6", "criterio": "es"}]}
+        cmd = e.comando("a.mkv", "b.mkv", p, "hevc", "cpu", prf, "p")[0]
+        maps = [cmd[i + 1] for i, x in enumerate(cmd) if x == "-map"]
+        self.assertEqual(maps[-1], "0:t?")
+        self.assertGreater(maps.count("0:1"), 1)          # la pista añadida sí está
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "sin ffmpeg")
+    def test_con_ffmpeg(self):
+        e.ffmpeg_bin = _bin                               # este módulo lo cambia por «ffmpeg» para todo lo demás
+        self.addCleanup(setattr, e, "ffmpeg_bin", lambda *a: "ffmpeg")
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        font = os.path.join(d, "f.ttf")
+        with open(font, "wb") as fh:
+            fh.write(b"\0\1\0\0" + b"\0" * 60)
+        src = os.path.join(d, "a.mkv")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:d=2:r=10", "-f", "lavfi",
+                        "-i", "sine=d=2", "-attach", font, "-metadata:s:t:0", "mimetype=application/x-truetype-font",
+                        "-map", "0", "-map", "1", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "flac",
+                        "-metadata:s:a:0", "language=spa", src], check=True, capture_output=True)
+        p = e.probe(src)
+        prf = {"codec": "hevc", "extras": [{"id": "audio_anadir", "a": "ac3", "canales": "2", "criterio": "es"}]}
+        out = os.path.join(d, "b.mkv")
+        cmd = e.comando(src, out, p, "hevc", "cpu", prf, os.path.join(d, "pr"))[0]
+        cmd = ["ultrafast" if x == "medium" else x for x in cmd]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-400:])
+        tipos = [s["codec_type"] for s in e.probe(out)["streams"]]
+        self.assertEqual(tipos.count("audio"), 2)
+        self.assertEqual(tipos.count("attachment"), 1)
