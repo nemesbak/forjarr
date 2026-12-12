@@ -165,7 +165,29 @@ def fps_de(f):
     return v if re.fullmatch(r"\d+/\d+", v) else "24000/1001"
 
 
-def meter(nuevo, rpu=None, hdr10plus=None, tmp=None):
+def iniciales_perdidos(f, n=240):
+    """Fotogramas del principio que no se pueden descodificar (RASL de un CRA cortado): el codificador no los ve, pero
+    el RPU sí los trae. Paquetes leídos menos fotogramas que salen del descodificador, en los primeros n."""
+    pq = _run([ffmpeg_bin("ffprobe"), "-v", "error", "-select_streams", "v:0", "-read_intervals", f"%+#{n}",
+               "-show_entries", "packet=pts", "-of", "csv=p=0", f], timeout=600).stdout.split()
+    fr = _run([ffmpeg_bin("ffprobe"), "-v", "error", "-select_streams", "v:0", "-read_intervals", f"%+#{n}",
+               "-show_entries", "frame=pts", "-of", "csv=p=0", f], timeout=600).stdout.split()
+    return max(0, len(pq) - len(fr))
+
+
+def cuadrar_rpu(rpu, sobran, tmp):
+    """Quita los primeros «sobran» RPU (los de los fotogramas iniciales que el convertido no tiene)."""
+    js, out = os.path.join(tmp, ".forjarr-ed.json"), rpu + ".ed"
+    with open(js, "w") as fh:
+        json.dump({"remove": [f"0-{sobran - 1}"]}, fh)
+    try:
+        _run([herramienta("dovi_tool"), "editor", "-i", rpu, "-j", js, "-o", out], timeout=600)
+        os.replace(out, rpu)
+    finally:
+        _quitar(js, out)
+
+
+def meter(nuevo, rpu=None, hdr10plus=None, tmp=None, original=None):
     """Mete en «nuevo» (MKV con vídeo HEVC) el RPU de Dolby Vision y/o el JSON de HDR10+, sin recodificar. Sustituye
     «nuevo» solo si sale bien: mismos fotogramas, misma duración y con el Dolby Vision donde se pidió."""
     if not rpu and not hdr10plus:
@@ -181,6 +203,9 @@ def meter(nuevo, rpu=None, hdr10plus=None, tmp=None):
             os.replace(v2, v)
         if rpu:
             fr = fotogramas_rpu(rpu)
+            if original and 0 < fr - n0 <= 8 and iniciales_perdidos(original) == fr - n0:
+                cuadrar_rpu(rpu, fr - n0, tmp)       # el original empieza con fotogramas que nadie puede descodificar
+                fr = fotogramas_rpu(rpu)
             if fr != n0:
                 raise RuntimeError(f"Dolby Vision: {fr} fotogramas en el original y {n0} en el convertido")
             _run([herramienta("dovi_tool"), "inject-rpu", "-i", v, "--rpu-in", rpu, "-o", v2], timeout=6 * 3600)
@@ -241,7 +266,7 @@ def poner(viejo, nuevo, info, perfil, tmp=None):
                 js = None
         if not rpu and not js:
             return hecho
-        meter(nuevo, rpu, js, tmp=tmp)
+        meter(nuevo, rpu, js, tmp=tmp, original=viejo)
         return hecho
     finally:
         _quitar(*(x for x in (rpu, js) if x))
