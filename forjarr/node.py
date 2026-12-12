@@ -568,25 +568,40 @@ class Trabajo:
         self.tmp_src = destino
         hecho = os.path.getsize(destino) if os.path.exists(destino) else 0
         self.fase = "descargando"
+        vacias = 0
         while hecho < self.d["size"]:
             rq = urllib.request.Request(f"{self.n.servidor}/api/nodo/fuente/{self.fid}", headers=dict(self.n._cab(), Range=f"bytes={hecho}-"))
-            with urllib.request.urlopen(rq, timeout=120) as r, open(destino, "ab") as f:
-                while True:
-                    if self._cancel:
-                        raise Cancelado()
-                    b = r.read(4 << 20)
-                    if not b:
-                        break
-                    f.write(b)
-                    hecho += len(b)
-                    self.pct = hecho / max(self.d["size"], 1) * 100
+            with urllib.request.urlopen(rq, timeout=120) as r:
+                if hecho and r.status != 206:      # no respeta Range (proxy…): se empieza de cero, no se pega detrás
+                    hecho = 0
+                antes = hecho
+                f = open(destino, "ab" if hecho else "wb")
+                with f:
+                    hecho = self._copiar(r, f, hecho)
+            vacias = vacias + 1 if hecho == antes else 0
+            if vacias >= 3:                         # el servidor ya no da más: mejor fallar que pedir sin fin
+                raise RuntimeError(f"descarga incompleta: {hecho} de {self.d['size']} bytes")
         return destino
+
+    def _copiar(self, r, f, hecho):
+        while True:
+            if self._cancel:
+                raise Cancelado()
+            b = r.read(4 << 20)
+            if not b:
+                return hecho
+            f.write(b)
+            hecho += len(b)
+            self.pct = hecho / max(self.d["size"], 1) * 100
 
     def _subir(self, f):
         self.fase = "subiendo"
         u = urllib.parse.urlparse(self.n.servidor)
         tam = os.path.getsize(f)
-        c = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=600)
+        if u.scheme == "https":           # nodos por dirección pública o proxy: antes iba en claro al puerto 80 y fallaba
+            c = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=600)
+        else:
+            c = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=600)
         c.putrequest("PUT", f"/api/nodo/entregar/{self.fid}")
         for k, v in self.n._cab().items():
             if k != "Content-Type":
@@ -623,6 +638,7 @@ class Trabajo:
             except subprocess.TimeoutExpired:
                 pass  # mejor esfuerzo: si no se puede, se sigue sin ello
             if self._cancel:
+                self.proc.kill()            # cancelar() pudo llegar antes de que existiera el proceso
                 raise Cancelado()
             motivo = self.n.motivo_pausa(self.motor) or ("pausa general" if self.n.pausa else None)
             if motivo and not congelado:

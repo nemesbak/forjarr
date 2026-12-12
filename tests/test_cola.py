@@ -207,6 +207,15 @@ class TestEquipo(BaseCola):
         self.assertIsNone(cola.vivo(t["fid"]))
         self.assertIsNotNone(cola.asignar_trozo(ODIN, {"cpu": 1}, self.puede))
 
+    def test_trozo_atascado_se_libera(self):
+        """Un trozo con ffmpeg congelado dejaba el archivo en «equipo» para siempre (revisión 2026-12-12)."""
+        self.repartido(2)
+        t = cola.asignar_trozo(PC, {"cpu": 1}, self.puede)
+        cola.progreso(PC, [{"fid": t["fid"], "pct": 30, "fase": "convirtiendo"}])
+        cola._vivos[t["fid"]]["mov"] -= cola.ATASCO_SEG + 1
+        self.assertEqual(cola.progreso(PC, [{"fid": t["fid"], "pct": 30, "fase": "convirtiendo"}]), [t["fid"]])
+        self.assertIsNotNone(cola.asignar_trozo(ODIN, {"cpu": 1}, self.puede))
+
     def test_recuperar_deshace_lo_que_se_cortaba(self):
         fid, _ = self.archivo(estado="en_curso")
         cola.a_trocear(fid)

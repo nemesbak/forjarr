@@ -914,6 +914,7 @@
  "mot.vmaf_bajo": "calidad baja: VMAF {v}, mínimo {n}",
  "mot.grande": "no compensa: quedaba en el {p} % del original",
  "ev.escaneo_error": "Error al escanear {bib}: {e}",
+ "ev.escaneo_vacio": "La carpeta está vacía o no se puede leer (¿unidad de red desconectada?): no se toca nada hasta el próximo escaneo",
  "ev.salud_error": "Error al revisar la salud de {bib}: {e}",
  "idioma.nombre": "Español",
  "nodos.ceder_max": "Pasarlo a otro equipo tras (min)",

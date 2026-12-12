@@ -932,7 +932,7 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
     if portadas:                         # se copia tal cual y sigue siendo carátula
         cmd += [y for x in portadas for y in ("-map", f"{e}:{x['index']}")]
         vf = ["-filter:v:0" if y == "-vf" else y for y in vf]
-        va = [f"{y}:0" if y in ("-c:v", "-profile:v") else y for y in va]
+        va = [f"{y}:0" if y in ("-c:v", "-profile:v", "-bsf:v") else y for y in va]   # la carátula se copia: ni filtro HEVC
         for k in range(len(portadas)):
             va += [f"-c:v:{k + 1}", "copy", f"-disposition:v:{k + 1}", "attached_pic"]
     if not copia:                        # vídeo recodificado: fuera las estadísticas del original

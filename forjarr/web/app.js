@@ -120,7 +120,11 @@ function ir(v, forzar) { v = v || "panel"; if (!Object.hasOwn(VISTAS, v)) v = "p
     if (!forzar && !matchMedia("(prefers-reduced-motion: reduce)").matches)
       $("#vista").animate([{opacity: 0, transform: "translateY(6px)"}, {opacity: 1, transform: "none"}], {duration: 220, easing: "cubic-bezier(.2,.8,.2,1)"});
   }); }
-window.addEventListener("hashchange", () => ir(location.hash.slice(1)));
+window.addEventListener("hashchange", () => {
+  // «Atrás» del navegador o un enlace con la ventana abierta: se cierra, si no se queda flotando sobre otra sección
+  if (!$("#modal").classList.contains("oculto")) $("#ed-v") ? cerrarEditor() : cerrar();
+  ir(location.hash.slice(1));
+});
 
 function mostrarLogin() { $("#app").classList.add("oculto"); $("#login").classList.remove("oculto"); }
 async function entrar(e) { e.preventDefault();
@@ -204,7 +208,7 @@ function aplicarEstado(d) {
   avisarSueltos();
   if (VISTA === "panel") VISTAS.panel();
   if (VISTA === "sueltos") refrescarSueltos();
-  const fs = JSON.stringify(EST.salud || {});
+  const fs = JSON.stringify([EST.salud || {}, Object.keys(EST.escaneando || {})]);   // también al empezar/acabar un escaneo
   if (VISTA === "bibliotecas" && fs !== window._firmaSalud && $("#modal").classList.contains("oculto")) VISTAS.bibliotecas();
   window._firmaSalud = fs;
   const firma = EST.nodos.map(n => n.id + n.estado + n.conectado).join();
@@ -298,17 +302,17 @@ const TIPO_EV = {hecho: "ok", saltado: "neutro", error: "mal", nodo: "info", esc
 function graficoDias(dias) {
   if (!dias.length) return `<p class="tenue">${t("panel.sin_datos")}</p>`;
   const v = dias.map(d => (d.antes || 0) - (d.despues || 0)), max = Math.max(1, ...v);
-  return `<div class="dias">${dias.map((d, i) => `<div class="dia clicable" onclick="abrirUltimas({dia:'${d.dia}'})" title="${esc(t("panel.ver_dia", {n: num(d.n), a: GB(v[i])}))}"><b>${num(Math.round(v[i] / 1e9))}</b><i style="height:${Math.max(2, v[i] / max * 100)}%"></i><small>${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}</small></div>`).join("")}</div>`;
+  return `<div class="dias">${dias.map((d, i) => `<div class="dia clicable" onclick="abrirUltimas({dia:'${d.dia}'})" title="${esc(t("panel.ver_dia", {n: num(d.n), a: GB(v[i])}))}"><b>${(v[i] / 1e9).toLocaleString(LANG, {maximumFractionDigits: v[i] >= 1e10 ? 0 : v[i] >= 1e9 ? 1 : 2})}</b><i style="height:${Math.max(2, v[i] / max * 100)}%"></i><small>${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}</small></div>`).join("")}</div>`;
 }
 // «Últimas conversiones»: tabla como la del conversor, con filtro
 const ULT = {f: "terminados", clave: "", html: ""};
-const tituloDe = r => { const p = r.split("/"), f = p.pop(), c = p.pop() || "";
+const tituloDe = r => { const p = r.split(/[\\/]/), f = p.pop(), c = p.pop() || "";
   return (/^(season|temporada|specials)/i.test(c) ? p.pop() : c).replace(/\s*\[[^\]]*\]/g, "").replace(/\s*\(\d{4}\)\s*$/, m => /^(season|temporada)/i.test(c) ? "" : m).trim() || f; };
 const durCorta = s => !s ? "—" : s < 60 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : Math.floor(s / 3600) + " h " + Math.round(s % 3600 / 60) + " min";
 function tablaUltimas(filas) {
   const nombre = id => (EST.nodos.find(n => n.id === id) || {}).nombre || id || "—";
   return filas.length ? `<div class="scroll"><table class="ultimas"><thead><tr><th>${t("ult.titulo")}</th><th>${t("ult.equipo")}</th><th class="num">${t("panel.antes")}</th><th class="num">${t("ult.despues")}</th><th class="num">${t("col.ahorro")}</th><th class="num">${t("ult.calidad")}</th><th class="num">${t("ult.tiempo")}</th><th class="num">${t("ult.cuando")}</th></tr></thead><tbody>${filas.map(r => {
-    const ok = r.estado === "hecho" && r.nuevo, fich = (r.original || r.ruta).split("/").pop();
+    const ok = r.estado === "hecho" && r.nuevo, fich = (r.original || r.ruta).split(/[\\/]/).pop();
     return `<tr class="clicable" onclick="ficha(${r.id})"><td><b>${esc(tituloDe(r.original || r.ruta))}</b><small class="ult-f" title="${esc(fich)}">${esc(r.estado === "hecho" ? fich : (r.motivo || fich))}</small></td>
       <td>${r.nodo ? `<span class="chip">${esc(nombre(r.nodo))} · ${t(r.motor === "cpu" ? "ult.procesador" : "ult.grafica")}</span>` : `<span class="chip ${r.estado === "error" ? "mal" : ""}">${t("estado." + r.estado)}</span>`}</td>
       <td class="num">${GB(r.size)}</td><td class="num">${ok ? GB(r.nuevo) : "—"}</td>
@@ -484,7 +488,7 @@ VISTAS.cola = async function () {
   const pe = EST?.totales.por_estado || {};
   const filas = d.filas.map(f => `<tr>
     <td class="chk"><input type="checkbox" data-id="${f.id}" ${COLA.sel.has(f.id) ? "checked" : ""} onchange="selCola(this)"></td>
-    <td class="ruta clicable" onclick="ficha(${f.id})"><div class="nom" title="${esc(f.ruta)}">${esc(f.ruta.split("/").pop())}</div><small>${esc(f.bib === "__sueltos__" ? t("menu.sueltos") : (f.bib || ""))} · ${esc((f.codec || "?").toUpperCase())}${f.alto ? " · " + f.alto + "p" : ""}${f.kbps ? " · " + num(f.kbps) + " kbps" : ""}</small></td>
+    <td class="ruta clicable" onclick="ficha(${f.id})"><div class="nom" title="${esc(f.ruta)}">${esc(f.ruta.split(/[\\/]/).pop())}</div><small>${esc(f.bib === "__sueltos__" ? t("menu.sueltos") : (f.bib || ""))} · ${esc((f.codec || "?").toUpperCase())}${f.alto ? " · " + f.alto + "p" : ""}${f.kbps ? " · " + num(f.kbps) + " kbps" : ""}</small></td>
     <td class="num">${GB(f.size)}</td>
     <td class="num">${f.nuevo ? `${GB(f.nuevo)}<small>${pct(f.nuevo, f.size)}</small>` : "—"}</td>
     <td class="num">${f.vmaf ? f.vmaf.toFixed(1) : "—"}</td>
@@ -940,7 +944,7 @@ VISTAS.nodos = async function () {
   <div class="tarjeta anadir-guia"><div class="t-cab"><div class="titulo-ico"><span class="kpi-ico azul">${ico("mas")}</span><div><b>${t("nodos.anadir")}</b><small>${t("nodos.anadir_texto")} ${t("nodos.paso3_txt")}</small></div></div></div>
     <div class="guia-cols">
       <div class="guia-col"><b>${ico("cpu")} Windows</b><p class="ayuda">${t("nodos.windows")}</p>
-        <div class="con-boton"><input readonly class="mono" id="linea-win" value="irm ${esc(location.origin)}/nodo.ps1 | iex"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-win')">${ico("copiar")}</button></div></div>
+        <div class="con-boton"><input readonly class="mono" id="linea-win" value="irm ${esc(origenNodos())}/nodo.ps1 | iex"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-win')">${ico("copiar")}</button></div></div>
       <div class="guia-col"><b>${ico("nodos")} Docker</b><p class="ayuda">${t("nodos.docker_ayuda")}</p>
         <div class="filtro-seg docker-seg"><button class="on" onclick="verDocker('run',this)">docker run</button><button onclick="verDocker('compose',this)">Docker Compose</button></div>
         <div class="con-boton"><textarea readonly class="mono" id="linea-docker" rows="4">${esc(lineaDocker("run"))}</textarea><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('linea-docker')">${ico("copiar")}</button></div></div>
@@ -950,8 +954,12 @@ VISTAS.nodos = async function () {
 };
 const VIAS = [["tailscale", "nodos", "Tailscale", "nodos.via_ts"], ["headscale", "servidor", "Headscale", "nodos.via_hs"],
   ["wireguard", "candado", "WireGuard", "nodos.via_wg"], ["publica", "mundo", "web", "nodos.via_web"]];
+// Abriendo la web en el propio servidor (localhost) las líneas de instalar llevarían 127.0.0.1, que en otro equipo no sirve
+function origenNodos() {
+  return /^(localhost|127\.|\[::1\])/.test(location.hostname) && EST?.lan ? EST.lan : location.origin;
+}
 function lineaDocker(tipo) {
-  const srv = location.origin;
+  const srv = origenNodos();
   return tipo === "compose" ? `services:
   forjarr-node:
     image: ghcr.io/nemesbak/forjarr
@@ -1194,7 +1202,7 @@ function pintarSueltos(d) {
   SUELTOS_FIRMA = JSON.stringify(d.filas.map(f => [f.id, f.estado, f.pct, f.fase]));
   el.innerHTML = d.filas.length ? `<div class="tabla-scroll"><table class="cola"><thead><tr><th>${t("col.archivo")}</th><th>${t("col.estado")}</th>
     <th class="num">${t("ult.antes")}</th><th class="num">${t("ult.despues")}</th><th class="num">VMAF</th><th></th></tr></thead><tbody>${d.filas.map(f => {
-      const nom = f.ruta.split("/").pop(), vivo = ["en_curso", "cambiando", "equipo", "troceando"].includes(f.estado);
+      const nom = f.ruta.split(/[\\/]/).pop(), vivo = ["en_curso", "cambiando", "equipo", "troceando"].includes(f.estado);
       const est = vivo ? `<div class="progreso"><i style="width:${Math.round(f.pct || 0)}%"></i></div><small>${Math.round(f.pct || 0)} % · ${esc(f.nombre_nodo || f.nodo || "")}${f.motor ? " · " + esc(MOT[f.motor] || f.motor) : ""}</small>`
         : `<span class="chip ${ESTADO_CHIP[f.estado] || ""}">${t("estado1." + f.estado)}</span>${f.motivo ? `<small>${esc(f.motivo)}</small>` : ""}`;
       const acc = [!vivo && f.estado !== "pendiente" ? `<a class="btn btn-icono" href="/api/sueltos/descargar/${f.id}" title="${t("sueltos.descargar")}">${ico("bajar")}</a>` : "",
@@ -1301,9 +1309,9 @@ async function verEstadisticas(id, nombre) {
     <div class="est-rejilla">${bloque(t("est.codec"), e.codec)}${bloque(t("est.resolucion"), e.resolucion)}${bloque(t("est.hdr"), e.hdr)}
       ${bloque(t("est.contenedor"), e.contenedor, k => k.toUpperCase())}${bloque(t("est.salud"), e.salud, k => t("salud." + k))}</div>
     ${e.rotos.length ? `<div class="seccion"><div class="seccion-t">${t("salud.rotos", {n: num(e.rotos.length)})}</div><div class="rotos">${e.rotos.map(r =>
-      `<div><span class="mono" title="${esc(r.ruta)}">${esc(r.ruta.split("/").pop())}</span><small>${esc(r.msg || "")}</small></div>`).join("")}</div></div>` : ""}
+      `<div><span class="mono" title="${esc(r.ruta)}">${esc(r.ruta.split(/[\\/]/).pop())}</span><small>${esc(r.msg || "")}</small></div>`).join("")}</div></div>` : ""}
     ${(e.forzados || []).length ? `<div class="seccion"><div class="seccion-t" title="${t("est.forzados_txt")}">${t("est.forzados", {n: num(e.forzados.length)})}</div><div class="rotos">${e.forzados.map(r =>
-      `<div><span class="mono" title="${esc(r)}">${esc(r.split("/").pop())}</span></div>`).join("")}</div></div>` : ""}
+      `<div><span class="mono" title="${esc(r)}">${esc(r.split(/[\\/]/).pop())}</span></div>`).join("")}</div></div>` : ""}
     <div class="modal-pie">${c ? `<span class="tenue">${t("salud.en_curso", {n: num(c.hechos), total: num(c.total), mal: num(c.mal)})}</span>
       <button class="btn peligro" onclick="pararSalud(${id});cerrar()">${ico("pausa")}<span>${t("salud.parar")}</span></button>`
       : `<button class="btn" onclick="comprobarSalud(${id},false,true);cerrar()" title="${t("salud.todo_txt")}">${ico("refrescar")}<span>${t("salud.todo")}</span></button>
@@ -1398,7 +1406,7 @@ async function ficha(id) {
   const r = await api(`/api/archivo?id=${id}`); if (!r.id) return;
   const i = r.info || {}, ok = r.estado === "hecho" && r.nuevo, nv = r.nuevo && (ok || r.estado === "revisar"), nodo = (EST.nodos.find(n => n.id === r.nodo) || {}).nombre || r.nodo || "—";
   const fila = (k, a, d) => `<tr><td class="tenue">${k}</td><td class="num">${a}</td><td class="num">${d}</td></tr>`;
-  modal(`<div class="ficha"><div class="t-cab"><div class="lista-txt"><h3>${esc(tituloDe(r.original || r.ruta))}</h3><small class="tenue mono">${esc((r.ruta || "").split("/").pop())}</small></div><button class="btn btn-icono" onclick="cerrar()">${ico("x")}</button></div>
+  modal(`<div class="ficha"><div class="t-cab"><div class="lista-txt"><h3>${esc(tituloDe(r.original || r.ruta))}</h3><small class="tenue mono">${esc((r.ruta || "").split(/[\\/]/).pop())}</small></div><button class="btn btn-icono" onclick="cerrar()">${ico("x")}</button></div>
     <div class="ficha-chips"><span class="chip ${ESTADO_CHIP[r.estado] || ""}">${t("estado1." + r.estado)}</span>${r.motor ? `<span class="chip">${esc(nodo)} · ${MOT[r.motor] || esc(r.motor)}</span>` : ""}${r.vmaf ? `<span class="chip ok">VMAF ${r.vmaf.toFixed(1)}</span>` : ""}${r.seg ? `<span class="chip">${durCorta(r.seg)}</span>` : ""}${i.hdr ? `<span class="chip">HDR</span>` : ""}${i.dv ? `<span class="chip">Dolby Vision</span>` : ""}</div>
     ${ok ? `<div class="comparador" id="cmp" style="--x:50%"><img src="/api/foto/${r.id}/a" alt="" onerror="this.closest('.comparador').remove()"><img class="despues" src="/api/foto/${r.id}/d" alt=""><span class="et izq">${t("panel.antes")}</span><span class="et der">${t("panel.ahora")}</span><input type="range" min="0" max="100" value="50" aria-label="${t("ficha.comparar")}" oninput="this.parentNode.style.setProperty('--x', this.value + '%')"></div>` : ""}
     <table class="ficha-tabla"><thead><tr><th></th><th class="num">${t("panel.antes")}</th><th class="num">${t("panel.ahora")}</th></tr></thead><tbody>
@@ -1427,7 +1435,7 @@ const leerHms = v => String(v).split(":").reverse().reduce((a, x, k) => a + pars
 async function editorCortes(id) {
   const r = await api(`/api/archivo?id=${id}`); if (!r.id) return;
   Object.assign(ED, {id, nada: false, dur: r.dur || 0, t0: 0, de: "o", cortes: (r.cortes.cortes || []).map(x => [...x]), propuestos: r.cortes.propuestos || [],
-    puntos: r.cortes.puntos || [], marca: null, hayNuevo: r.hay_nuevo, nombre: r.ruta.split("/").pop()});
+    puntos: r.cortes.puntos || [], marca: null, hayNuevo: r.hay_nuevo, nombre: r.ruta.split(/[\\/]/).pop()});
   modal(`<div class="editor"><div class="t-cab"><div class="lista-txt"><h3>${ico("tijera")} ${esc(ED.nombre)}</h3><small class="tenue">${t("editor.ayuda")}</small></div><button class="btn btn-icono" onclick="cerrarEditor()">${ico("x")}</button></div>
     <div class="ed-video"><video id="ed-v" autoplay playsinline onclick="edPlay()"></video><span id="ed-hora" class="ed-hora mono"></span>
       ${ED.hayNuevo ? `<div class="ed-de"><button class="btn activo" id="ed-de-o" onclick="edDe('o')">${t("panel.antes")}</button><button class="btn" id="ed-de-n" onclick="edDe('n')">${t("panel.ahora")}</button></div>` : ""}</div>

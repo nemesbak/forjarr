@@ -24,7 +24,7 @@ from . import nivel as niv
 from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, dentro, ffmpeg_bin, gb, huella, idiomas, leer, log, t
 from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
 
-estado_srv = {"freno": None, "escaneando": {}, "salud": {}}
+estado_srv = {"freno": None, "escaneando": {}, "salud": {}, "repasar": {}}   # repasar: bid -> cuándo volver a mirar lo reciente
 nodos_vivo = {}      # nid -> {"drenando": bool, "auto": bool} según su último latido
 actualizar_ya = set()  # nodos a los que se ha pedido actualizar aunque corten conversiones
 sesiones = {}
@@ -224,6 +224,7 @@ def escanear(bid):
                 except OSError:
                     continue
                 if reciente(st):
+                    estado_srv["repasar"][bid] = min(estado_srv["repasar"].get(bid) or 9e18, st.st_mtime + RECIENTE_S + 60)
                     continue                    # aún se está copiando o importando: la próxima pasada lo coge
                 k = conocidos.get(ruta)
                 suelto = k and k[2] == "ignorado" and k[3] == enlazado and st.st_nlink == 1   # ya no siembra: se decide otra vez
@@ -234,6 +235,9 @@ def escanear(bid):
                 alta(c, bib, ruta, prf, st)
                 nuevos += 1
                 estado_srv["escaneando"][bid]["nuevos"] = nuevos
+        if not vistos and len(conocidos) >= 10:
+            # carpeta de red caída o montaje vacío: no se olvida la biblioteca entera (ajustes de sueltos, prioridades…)
+            raise RuntimeError(t("ev.escaneo_vacio", L()))
         for ruta, (_, _, est, _) in conocidos.items():
             if ruta not in vistos and est in ("pendiente", "ignorado", "error", "saltado"):
                 c.execute("DELETE FROM archivos WHERE ruta=?", (ruta,))
@@ -576,7 +580,11 @@ def bucle_escaneo():
         try:
             for b in db().execute("SELECT id, cada_min, escaneada FROM bibliotecas WHERE activa=1").fetchall():
                 ult = time.mktime(time.strptime(b["escaneada"], "%Y-%m-%d %H:%M:%S")) if b["escaneada"] else 0
-                if b["cada_min"] and time.time() - ult > b["cada_min"] * 60:
+                pronto = estado_srv["repasar"].get(b["id"])
+                if pronto and time.time() >= pronto:
+                    estado_srv["repasar"].pop(b["id"], None)      # lo que se saltó por recién copiado ya está quieto
+                    escanear(b["id"])
+                elif b["cada_min"] and time.time() - ult > b["cada_min"] * 60:
                     escanear(b["id"])
         except Exception:
             traceback.print_exc()
@@ -798,6 +806,9 @@ def resultado(n, d):
     f = db().execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
     if not f:
         return {"ok": False}
+    if f["estado"] != "en_curso" or f["nodo"] != n["id"]:
+        # entrega tardía de un equipo que lo perdió (caducó, se dio por atascado…): ya lo tiene otro o está hecho
+        return {"ok": False, "error": "este trabajo ya no es de este equipo"}
     if est in ("entregado", "saltado", "error", "fallo"):      # módulos recién instalados: ¿sus pasos funcionan?
         modulos.resultado(d.get("extras"), est != "error", lambda x: evento("info", x))
     nombre = os.path.basename(f["ruta"])
@@ -968,11 +979,46 @@ def fotogramas(fid, viejo, parte, dur):
         log(f"fotogramas {fid}: {e}")
 
 
+def en_papelera(papelera, viejo, dia=None):
+    """Dónde va el original en la papelera. En Windows también vale con el original en otra unidad (relpath fallaba)."""
+    unidad, resto = os.path.splitdrive(viejo)
+    unidad = unidad.replace(":", "").strip("\\/").replace("\\", "_").replace("/", "_")
+    return os.path.join(papelera, dia or time.strftime("%Y%m%d"), *([unidad] if unidad else []), resto.lstrip("\\/"))
+
+
+def sustituir(viejo, nuevo, parte, papelera=""):
+    """Pone «parte» en lugar de «viejo». Si falla a medias, el original vuelve a su sitio y se lanza el error."""
+    if papelera:
+        destino = en_papelera(papelera, viejo)
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        shutil.move(viejo, destino)
+        try:
+            os.replace(parte, nuevo)
+        except OSError:
+            shutil.move(destino, viejo)
+            raise
+    elif nuevo == viejo:
+        os.replace(parte, nuevo)            # atómico: en ningún momento falta el archivo
+    else:
+        os.replace(parte, nuevo)
+        try:
+            os.remove(viejo)
+        except OSError as e:                # el nuevo ya está; el viejo sobra pero no se pierde nada
+            log(f"no se pudo quitar {os.path.basename(viejo)}: {e}")
+
+
 def cambiar(fid, parte, n, d):
     """Pone el archivo nuevo en lugar del original: permisos del original, plugins antes/después, original a la papelera
     o borrado. Si algo falla antes de tocar el original, el original queda intacto y el archivo vuelve a la cola."""
     f = db().execute("SELECT a.*, b.perfil, b.nombre AS bib FROM archivos a JOIN bibliotecas b ON b.id=a.biblioteca WHERE a.id=?",
                      (fid,)).fetchone()
+    if not f:                       # su biblioteca se borró mientras se convertía: el original no se toca
+        try:
+            os.remove(parte)
+        except OSError:
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
+        cola.marcar(fid, "error", motivo="cambiar: la biblioteca ya no existe", nodo=None)
+        return
     viejo = f["ruta"]
     prf = perfil(f["perfil"]) or dict(PERFILES[0])
     if prf.get("conservar_nombre"):     # mismo nombre (solo cambia la extensión si cambia el contenedor): las *arr no ven nada nuevo
@@ -1016,16 +1062,12 @@ def cambiar(fid, parte, n, d):
         except Exception as e:
             log(f"{x.get('id')} en {os.path.basename(viejo)}: {e}")
     papelera = ajuste("papelera") if ajuste("original") == "papelera" else ""
-    if papelera:
-        destino = os.path.join(papelera, time.strftime("%Y%m%d"), os.path.relpath(viejo, "/").lstrip("./"))
-        os.makedirs(os.path.dirname(destino), exist_ok=True)
-        shutil.move(viejo, destino)
-        os.replace(parte, nuevo)
-    elif nuevo == viejo:
-        os.replace(parte, nuevo)            # atómico: en ningún momento falta el archivo
-    else:
-        os.replace(parte, nuevo)
-        os.remove(viejo)
+    try:
+        sustituir(viejo, nuevo, parte, papelera)
+    except OSError as e:            # el original sigue (o ha vuelto) en su sitio: no se queda colgado en «cambiando»
+        cola.marcar(fid, "error", motivo=f"cambiar: {e}"[:300], nodo=None)
+        evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=e), n["nombre"])
+        return
     try:
         ctx["subtitulos"] = subtitulos_externos(viejo, nuevo)
     except OSError as e:
@@ -1190,7 +1232,8 @@ def estado():
     return {"ahora": ahora(), "version": VERSION, "totales": totales(), "trabajos": trab, "nodos": nodos_lista(), "dias": dias,
             "por_motor": por_motor, "eventos": ev, "mapa": mapa_actividad(), "pausa": bool(ajuste("pausa")), "freno": estado_srv["freno"],
             "escaneando": {str(k): v for k, v in estado_srv["escaneando"].items()},
-            "salud": {str(k): v for k, v in estado_srv["salud"].items()}}
+            "salud": {str(k): v for k, v in estado_srv["salud"].items()},
+            "lan": next((x for x in direcciones() if x.startswith("http://")), None)}   # para las líneas de instalar nodo
 
 
 # ───────────────────────── nodos: alta ─────────────────────────
@@ -1336,7 +1379,8 @@ def probar_perfil(prf, q=""):
     c = db()
     q = (q or "").strip()
     f = (c.execute("SELECT id, ruta, size, dur FROM archivos WHERE ruta LIKE ? ORDER BY size DESC LIMIT 1", (f"%{q}%",)).fetchone() if q
-         else c.execute("SELECT id, ruta, size, dur FROM archivos WHERE estado='pendiente' ORDER BY size DESC LIMIT 1").fetchone())
+         else c.execute("SELECT id, ruta, size, dur FROM archivos ORDER BY estado='pendiente' DESC, size DESC LIMIT 1").fetchone())
+    # sin búsqueda vale cualquiera: si no queda nada pendiente, «no encuentro ningún vídeo con ese nombre» confundía
     if not f or not os.path.exists(f["ruta"]):
         return {"ok": False, "motivo": t("prb.sin_archivo", L())}
     p = encoders.probe(f["ruta"])
@@ -1920,20 +1964,20 @@ class H(BaseHTTPRequestHandler):
                 c.execute("UPDATE nodos SET nombre=? WHERE id=?", (str(d["nombre"])[:40], nid))
             return {"ok": True}
         if p == "/api/perfiles/probar":
-            return self._json(probar_perfil(d.get("perfil") or {}, d.get("q") or ""))
+            return probar_perfil(d.get("perfil") or {}, d.get("q") or "")
         if p == "/api/modulos/revisar":          # buscar módulos nuevos ya (y probarlos); «indice» solo para pruebas
             r = modulos.revisar(lambda x: evento("info", x), d.get("indice") if isinstance(d.get("indice"), list) else None)
-            return self._json({"hecho": [{"id": a, "version": b, "resultado": c} for a, b, c in r]})
+            return {"hecho": [{"id": a, "version": b, "resultado": c} for a, b, c in r]}
         if p == "/api/modulos/instalar":
             try:
                 r = modulos.desde_url(str(d.get("url") or ""), lambda x: evento("info", x))
             except Exception as e:
                 r = f"no se pudo descargar: {e}"
-            return self._json({"ok": r is None, "motivo": r})
+            return {"ok": r is None, "motivo": r}
         m = re.match(r"/api/modulos/([a-z0-9_]+)/volver", p)
         if m:
             modulos.volver(m.group(1), "a petición", lambda x: evento("info", x))
-            return self._json({"ok": True})
+            return {"ok": True}
         m = re.match(r"/api/plugins/([A-Za-z0-9_]+)", p)
         if m:
             pid = m.group(1)

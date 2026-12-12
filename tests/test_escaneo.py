@@ -40,6 +40,22 @@ class Escaneo(unittest.TestCase):
         self.assertEqual(c.execute("SELECT count(*) FROM archivos").fetchone()[0], 0)
         shutil.rmtree(d)
 
+    def test_lo_reciente_se_repasa_pronto(self):
+        """Un vídeo recién copiado se salta, pero no debe esperar a la pasada de 6 h (biblioteca nueva = «0 vídeos»)."""
+        d = tempfile.mkdtemp()
+        open(os.path.join(d, "nuevo.mkv"), "wb").close()
+        c = sqlite3.connect(":memory:", isolation_level=None)
+        c.row_factory = sqlite3.Row
+        c.execute("CREATE TABLE bibliotecas (id, nombre, ruta, perfil, escaneando, escaneada)")
+        c.execute("CREATE TABLE archivos (biblioteca, ruta, mtime, size, estado, motivo)")
+        c.execute("INSERT INTO bibliotecas VALUES (1, 'b', ?, 1, 0, NULL)", (d,))
+        server.estado_srv["repasar"].pop(1, None)
+        with mock.patch.object(server, "db", return_value=c), mock.patch.object(server, "perfil", return_value={}),                 mock.patch.object(server, "evento"), mock.patch.object(server, "t", return_value="x"),                 mock.patch.object(server, "L", return_value="es"), mock.patch.object(server, "descomprimir_rar", return_value=[]):
+            server.escanear(1)
+        cuando = server.estado_srv["repasar"].pop(1)
+        self.assertLessEqual(cuando, server.time.time() + server.RECIENTE_S + 120)
+        shutil.rmtree(d)
+
 
 if __name__ == "__main__":
     unittest.main()

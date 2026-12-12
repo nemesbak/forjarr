@@ -218,10 +218,13 @@ def progreso(nodo, trabajos):
             if x.get("pct") != v.get("pct") or x.get("pausado") or v.get("pausado") or x.get("fase", v.get("fase")) != v.get("fase"):
                 v["mov"] = time.time()
             v.update({k: x[k] for k in ("pct", "fps", "pausado", "fase") if k in x}, t=time.time())
-            if atascado(v, atasco_seg) and not j.es_trozo:     # ffmpeg colgado (GPU, red…): se cancela y vuelve a la cola
+            if atascado(v, atasco_seg):     # ffmpeg colgado (GPU, red…): se cancela y vuelve a la cola
                 parados.append((j, v.get("pct") or 0))
     for j, pct in parados:
         cancelar.append(j.id)
+        if j.es_trozo:                  # un trozo colgado bloqueaba el archivo entero en «equipo» para siempre
+            trozo_terminado(nodo, j.id, "fallo")
+            continue
         f = c.execute("SELECT intentos FROM archivos WHERE id=?", (j.fid,)).fetchone()
         i = (f["intentos"] or 0) + 1                       # como cualquier fallo: al llegar al máximo, a error
         marcar(j.fid, "error" if i >= int(ajuste("max_intentos") or 2) else "pendiente", nodo=None, intentos=i,

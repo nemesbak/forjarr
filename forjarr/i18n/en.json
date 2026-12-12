@@ -914,6 +914,7 @@
  "mot.vmaf_bajo": "low quality: VMAF {v}, minimum {n}",
  "mot.grande": "not worth it: ended up at {p} % of the original",
  "ev.escaneo_error": "Scan of {bib} failed: {e}",
+ "ev.escaneo_vacio": "The folder is empty or unreadable (network drive disconnected?): nothing is changed until the next scan",
  "ev.salud_error": "Health check of {bib} failed: {e}",
  "idioma.nombre": "English",
  "nodos.ceder_max": "Hand it to another machine after (min)",
