@@ -136,3 +136,28 @@ class CancelarConSalidaDirecta(unittest.TestCase):
         with self.assertRaises(node.Cancelado):
             t._ejecutar([sys.executable, "-c", "import time; time.sleep(60)"], {}, out, 100, 100)
         self.assertFalse(os.path.exists(out))
+
+
+class CancelarEnLaPrueba(unittest.TestCase):
+    def test_calidad_a_medida_para_si_se_cancela(self):
+        """Cancelado en la fase «probando», seguía 6 min de pruebas de calidad a medida (prueba en Odin, 2026-12-12)."""
+        from forjarr import encoders
+        d = tempfile.mkdtemp()
+        src = os.path.join(d, "a.mkv")
+        open(src, "w").close()
+        t = node.Trabajo.__new__(node.Trabajo)
+        t.fid, t._cancel, t.motor = 9, False, "cpu"
+        t.d = {"ruta": src, "parte": os.path.join(d, ".forjarr-9.part"), "size": 1000, "codec": "hevc",
+               "perfil": {"codec": "hevc", "contenedor": "mp4", "vmaf": True, "prueba": True}}
+        t.n = mock.Mock(local=lambda x: x, cfg={"salida_directa": True}, caps={"vmaf": True})
+        llamadas = []
+
+        def prueba(*_a, **_k):
+            llamadas.append(1)
+            t._cancel = True                 # el servidor lo cancela mientras prueba
+            return 0.5, 99.0                 # sobra calidad: pediría más pasos de calidad a medida
+        with mock.patch.dict(os.environ, {"FORJARR_TMP": d}), mock.patch.object(encoders, "probe", return_value={"streams": [], "format": {}}), \
+                mock.patch.object(encoders, "resumen", return_value={"dur": 100}), \
+                mock.patch.object(encoders, "prueba", side_effect=prueba), self.assertRaises(node.Cancelado):
+            t._correr()
+        self.assertEqual(len(llamadas), 1)

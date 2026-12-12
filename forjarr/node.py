@@ -758,6 +758,8 @@ class Trabajo:
                 base = dict(encoders.CALIDAD.get(d["codec"], {}), **(prf.get("calidad") or {}))
                 paso = 0
                 while qm - minimo >= 4 and paso < 9:
+                    if self._cancel:            # cancelado mientras probaba: no se sigue probando
+                        raise Cancelado()
                     paso += 3
                     p2 = dict(prf, calidad={m: int(v) + paso for m, v in base.items()})
                     try:
@@ -775,6 +777,8 @@ class Trabajo:
                 base = dict(encoders.CALIDAD.get(d["codec"], {}), **(prf.get("calidad") or {}))
                 paso = 0
                 while paso > -9 and qm is not None and qm < minimo:
+                    if self._cancel:
+                        raise Cancelado()
                     paso -= 3
                     p2 = dict(prf, calidad={m: max(1, int(v) + paso) for m, v in base.items()})
                     try:
@@ -787,6 +791,8 @@ class Trabajo:
                         break
                     prf, est, qm = p2, e2, q2
                     log(f"[{self.fid}] calidad a medida: {paso} → ~{est:.0%} del original, VMAF {qm:.1f}")
+            if self._cancel:
+                raise Cancelado()
             v = veredicto.tras_prueba(prf, motor, est, qm)
             if v:
                 return self.resultado(**v)
