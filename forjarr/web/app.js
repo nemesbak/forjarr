@@ -652,7 +652,8 @@ function editarPerfil(p) {
     panel("extras", `<div class="form">${campo("bool", "conservar_nombre", p.conservar_nombre, t("prf.conservar_nombre"), {ayuda: t("prf.conservar_nombre_ayuda"), ancho: 1})}
       ${campo("bool", "conservar_fecha", p.conservar_fecha, t("prf.conservar_fecha"), {ayuda: t("prf.conservar_fecha_ayuda"), ancho: 1})}
       ${campo("bool", "revisar", p.revisar, t("rev.marcar"), {ayuda: t("prf.revisar_ayuda"), ancho: 1})}
-      ${campo("bool", "etiqueta", p.etiqueta, t("prf.etiqueta"), {ayuda: t("prf.etiqueta_ayuda"), ancho: 1})}</div>
+      ${campo("bool", "etiqueta", p.etiqueta, t("prf.etiqueta"), {ayuda: t("prf.etiqueta_ayuda"), ancho: 1})}
+      ${campo("seleccion", "dolby_vision", p.dolby_vision || "quitar", t("prf.dolby_vision"), {valores: [["quitar", t("prf.dv_quitar")], ["conservar", t("prf.dv_conservar")]], ayuda: t("prf.dolby_vision_ayuda")})}</div>
       <div class="seccion-t prf-sep">${t("prf.pasos_video")}</div><p class="ayuda">${t("prf.pasos_video_ayuda")}</p><div class="pasos-zona" data-grupos="video,otros"></div>
       ${mas(campo("texto", "preset_cpu", (p.preset_cpu || {})[p.codec] || "", t("prf.preset_cpu"), {ayuda: t("prf.preset_cpu_ayuda"), ph: "medium"}))}`);
   modal(`<div class="prf-ed">${cabModal(p.id ? p.nombre : t("prf.nuevo"), t("prf.modal_sub2"))}
@@ -892,7 +893,7 @@ function datosPerfil() {
     variante: VARIANTES_PRF[codec] ? leer("variante") : undefined, agrandar: leer("agrandar", "bool"),
     max_alto: leer("max_alto") === "otra" ? Number($("#f_alto_otra")?.value || 0) : leer("max_alto", "numero"), motores: PRF_MOT.filter(x => x.on).map(x => x.m), calidad: temp.calidad, vmaf: leer("vmaf", "bool"),
     vmaf_gpu: leer("vmaf_gpu", "numero"), vmaf_cpu: leer("vmaf_cpu", "numero"), vmaf_trozos: leer("vmaf_trozos", "numero"),
-    max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), prueba: leer("prueba", "bool"), calidad_auto: leer("calidad_auto", "bool"), recomprimir: leer("recomprimir", "bool"), etiqueta: leer("etiqueta", "bool"), conservar_nombre: leer("conservar_nombre", "bool"), conservar_fecha: leer("conservar_fecha", "bool"), revisar: leer("revisar", "bool"),
+    max_ratio: leer("max_ratio", "numero") / 100, a_cpu_si_falla: leer("a_cpu_si_falla", "bool"), prueba: leer("prueba", "bool"), calidad_auto: leer("calidad_auto", "bool"), recomprimir: leer("recomprimir", "bool"), etiqueta: leer("etiqueta", "bool"), conservar_nombre: leer("conservar_nombre", "bool"), conservar_fecha: leer("conservar_fecha", "bool"), dolby_vision: leer("dolby_vision"), revisar: leer("revisar", "bool"),
     idiomas_audio: leer("idiomas_audio") || "", idiomas_subs: leer("idiomas_subs") || "", quitar_comentarios: leer("quitar_comentarios", "bool"), quitar_subs: leer("quitar_subs", "bool"),
     preset_cpu: Object.assign({}, temp.preset_cpu || {}, leer("preset_cpu") ? {[codec]: leer("preset_cpu")} : {}),
     extras: temp.extras || [],

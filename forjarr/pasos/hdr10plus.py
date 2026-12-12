@@ -6,7 +6,7 @@ de GPU, nunca). Así que, después de convertir, se sacan del original y se mete
   original HEVC  ->  mensajes SEI T.35 de HDR10+ (uno por fotograma, en orden de decodificación -> se ordenan por pts)
   original AV1   ->  OBU de metadatos T.35 de HDR10+ (uno por unidad temporal = fotograma mostrado, ya en orden)
   nuevo AV1      ->  flujo OBU; delante de cada fotograma mostrado se mete un OBU de metadatos T.35 con los mismos bytes
-  nuevo HEVC     ->  (no soportado aún: el paso no hace nada y lo deja dicho en el registro)
+  nuevo HEVC     ->  lo hace el servidor antes de cambiar el original (forjarr/dovi.py, con hdr10plus_tool y mkvmerge)
 
 Como original y convertido son el MISMO vídeo, el fotograma k del uno es el k del otro: no hay que alinear nada. Si los
 números no cuadran, el paso falla y el original se queda. También quita cualquier T.35 que ya hubiera en el nuevo (los RPU
@@ -19,7 +19,7 @@ Solo biblioteca estándar.
 import os
 import subprocess
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 
 AUD = b"\x00\x00\x01\x46\x01"           # delimitador de unidad de acceso HEVC (lo inserta hevc_metadata=aud=insert)
 SEI = b"\x00\x00\x01\x4e\x01"           # NAL SEI prefijo

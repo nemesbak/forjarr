@@ -408,6 +408,14 @@ def encajar(w, h, aspecto, modo="bandas"):
     return f"pad={nw}:{nh}:(ow-iw)/2:(oh-ih)/2:black,setsar=1", nw, nh
 
 
+def conserva_dv(perfil):
+    """¿El perfil quiere el Dolby Vision del original en el convertido? En HEVC lo mete el servidor (dovi.py, solo MKV);
+    en AV1 lo pasa SVT-AV1 al convertir (perfil 10), así que solo por CPU."""
+    if perfil.get("dolby_vision") != "conservar":
+        return False
+    return perfil.get("codec") == "av1" or (perfil.get("codec") == "hevc" and (perfil.get("contenedor") or "mkv") == "mkv")
+
+
 DESENTRELAZAR = "bwdif=mode=send_frame:parity=auto:deint=interlaced"      # solo toca los fotogramas entrelazados
 
 
@@ -546,8 +554,8 @@ def video_args(codec, engine, perfil, src_info):
         elif codec == "av1":
             a = ["-c:v", enc, "-preset", str(preset), "-crf", str(q), "-svtav1-params",
                  "tune=0:enable-qm=1:qm-min=0" if src_info.get("hdr") else "tune=0"]   # HDR: matrices de cuantización (menos bandas)
-            if src_info.get("dv"):         # ffmpeg escribiría Dolby Vision 10.x por su cuenta: AV1 limpio con HDR10(+)
-                a += ["-dolbyvision", "0"]
+            if src_info.get("dv"):         # SVT-AV1 pasa el RPU del original como Dolby Vision 10.x; si no, AV1 limpio con HDR10(+)
+                a += ["-dolbyvision", "1" if conserva_dv(perfil) else "0"]
         elif codec == "vp9":           # -cpu-used: 0 lento y pequeño … 5 rápido
             a = ["-c:v", enc, "-crf", str(q), "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", str(preset)]
         else:

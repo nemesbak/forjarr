@@ -725,6 +725,8 @@ class Trabajo:
         p = encoders.probe(src)
         fi = encoders.resumen(p, d["size"])
         trozo, unir = d.get("trozo"), d.get("unir")
+        if fi.get("dv") and d["codec"] == "av1" and motor != "cpu" and encoders.conserva_dv(prf):
+            raise RuntimeError("Dolby Vision en AV1: solo SVT-AV1 (CPU) lo conserva")     # a_cpu_si_falla lo repite en CPU
         if encoders.paso_activo(prf, "recortar") and "_recorte" not in prf and not trozo and not unir:
             self.fase = "bandas"           # una vez por archivo: los trozos reciben el mismo recorte con el perfil
             prf["_recorte"] = encoders.detectar_bandas(src, fi["dur"], fi.get("width"), fi.get("height"))

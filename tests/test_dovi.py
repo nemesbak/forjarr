@@ -1,0 +1,113 @@
+"""Dolby Vision y HDR10+: conservarlos al convertir (forjarr/dovi.py, en el servidor antes de cambiar el original)."""
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+import unittest.mock as mock
+
+from forjarr import dovi
+from forjarr import encoders as e
+
+V = {"index": 0, "codec_type": "video", "codec_name": "hevc", "width": 3840, "height": 2160,
+     "color_transfer": "smpte2084", "side_data_list": [{"side_data_type": "DOVI configuration record", "dv_profile": 7}]}
+P = {"streams": [V, {"index": 1, "codec_type": "audio", "codec_name": "truehd", "channels": 8}], "format": {"duration": "60"}}
+
+
+class Opcion(unittest.TestCase):
+    def test_quien_lo_conserva(self):
+        self.assertFalse(e.conserva_dv({"codec": "hevc"}))                                   # por defecto se quita
+        self.assertTrue(e.conserva_dv({"codec": "hevc", "dolby_vision": "conservar"}))
+        self.assertFalse(e.conserva_dv({"codec": "hevc", "contenedor": "mp4", "dolby_vision": "conservar"}))
+        self.assertTrue(e.conserva_dv({"codec": "av1", "dolby_vision": "conservar"}))
+        self.assertFalse(e.conserva_dv({"codec": "h264", "dolby_vision": "conservar"}))
+
+    def test_svt_av1_lo_pasa_solo_si_se_pide(self):
+        info = e.resumen(P)
+        _, a = e.video_args("av1", "cpu", {"codec": "av1"}, info)
+        self.assertEqual(a[a.index("-dolbyvision") + 1], "0")
+        _, a = e.video_args("av1", "cpu", {"codec": "av1", "dolby_vision": "conservar"}, info)
+        self.assertEqual(a[a.index("-dolbyvision") + 1], "1")
+
+    def test_perfil_5_solo_se_salta_si_se_quita(self):
+        from forjarr import server
+        mock.patch.object(server, "L", lambda: "es").start()
+        self.addCleanup(mock.patch.stopall)
+        inf = dict(e.resumen(P), codec="h264", dv_perfil=5)
+        self.assertEqual(server.decidir({"filtros": "[]"}, "/x/a.mkv", inf, {"codec": "hevc"})[0], "saltado")
+        self.assertNotEqual(server.decidir({"filtros": "[]"}, "/x/a.mkv", inf, {"codec": "hevc", "dolby_vision": "conservar"})[0],
+                            "saltado")
+
+    def test_modo_rpu(self):
+        self.assertEqual(dovi.modo_rpu(7), 2)        # 7 → 8.1 (sin la capa de mejora)
+        self.assertEqual(dovi.modo_rpu(8), 2)
+        self.assertEqual(dovi.modo_rpu(5), 0)        # el 5 no tiene HDR10 debajo: sigue 5
+
+
+class Poner(unittest.TestCase):
+    def test_no_hace_nada_si_no_toca(self):
+        with mock.patch.object(dovi, "meter") as m:
+            self.assertEqual(dovi.poner("/a.mkv", "/b.mkv", {"dv": True}, {"codec": "hevc"}), [])          # se quita
+            self.assertEqual(dovi.poner("/a.mkv", "/b.mkv", {"dv": True}, {"codec": "av1", "dolby_vision": "conservar"}), [])
+            self.assertEqual(dovi.poner("/a.mkv", "/b.mp4", {"dv": True}, {"codec": "hevc", "dolby_vision": "conservar"}), [])
+            self.assertEqual(dovi.poner("/a.mkv", "/b.mkv", {"dv": False}, {"codec": "hevc", "dolby_vision": "conservar"}), [])
+        m.assert_not_called()
+
+    def test_fotogramas_distintos_no_se_toca_el_nuevo(self):
+        d = tempfile.mkdtemp()
+        nuevo = os.path.join(d, "b.mkv")
+        open(nuevo, "w").close()
+        with mock.patch.object(dovi, "fotogramas", return_value=100), mock.patch.object(dovi, "_a_hevc"), \
+                mock.patch.object(dovi, "fotogramas_rpu", return_value=99), self.assertRaises(RuntimeError):
+            dovi.meter(nuevo, rpu=os.path.join(d, "r.bin"))
+        self.assertEqual(os.listdir(d), ["b.mkv"])             # ni temporales ni nada cambiado
+        shutil.rmtree(d)
+
+
+class CambiarSiFalla(unittest.TestCase):
+    def test_si_no_se_puede_meter_el_original_se_queda(self):
+        from forjarr import server
+        d = tempfile.mkdtemp()
+        viejo, parte = os.path.join(d, "a DV.mkv"), os.path.join(d, ".forjarr-1.part")
+        for f in (viejo, parte):
+            with open(f, "w") as fh:
+                fh.write(f)
+        fila = {"ruta": viejo, "perfil": 1, "bib": "b", "info": '{"dv": true, "dv_perfil": 8}', "dur": 60}
+        c = mock.Mock()
+        c.execute.return_value.fetchone.return_value = fila
+        with mock.patch.object(server, "db", return_value=c), mock.patch.object(server, "perfil",
+                return_value={"codec": "hevc", "dolby_vision": "conservar", "conservar_nombre": True}), \
+                mock.patch.object(server, "activos", return_value=[]), mock.patch.object(server, "fotogramas"), \
+                mock.patch.object(server.dovi, "poner", side_effect=RuntimeError("Dolby Vision: 10 vs 9")), \
+                mock.patch.object(server.cola, "marcar") as marcar, mock.patch.object(server, "evento"), \
+                mock.patch.object(server, "L", return_value="es"):
+            server.cambiar(1, parte, {"id": "x", "nombre": "x"}, {})
+        self.assertTrue(os.path.exists(viejo))
+        self.assertFalse(os.path.exists(parte))
+        self.assertEqual(marcar.call_args[0][1], "error")
+        shutil.rmtree(d)
+
+
+@unittest.skipIf(dovi.faltan() or not shutil.which("ffmpeg") or os.name == "nt", "sin dovi_tool/mkvmerge/ffmpeg")
+class Real(unittest.TestCase):
+    """Con las herramientas de verdad (en la imagen Docker): un HEVC sin DV recibe el RPU de otro y queda perfil 8."""
+
+    def test_mete_el_rpu(self):
+        d = tempfile.mkdtemp()
+        ff = lambda *a: subprocess.run(["ffmpeg", "-v", "error", "-y", *a], check=True, capture_output=True)
+        a = os.path.join(d, "a.mkv")
+        ff("-f", "lavfi", "-i", "testsrc2=s=320x180:r=24:d=2", "-c:v", "libx265", "-x265-params", "log-level=error", a)
+        rpu = os.path.join(d, "r.bin")
+        subprocess.run([dovi.herramienta("dovi_tool"), "generate", "-j", "/dev/stdin", "-o", rpu],
+                       input='{"cm_version":"V40","length":48,"level6":{"max_display_mastering_luminance":1000,'
+                             '"min_display_mastering_luminance":1,"max_content_light_level":1000,'
+                             '"max_frame_average_light_level":400}}', text=True, check=True, capture_output=True)
+        dovi.meter(a, rpu=rpu)
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream_side_data=dv_profile", "-of", "csv=p=0", a], capture_output=True, text=True)
+        self.assertIn("8", r.stdout)
+        shutil.rmtree(d)
+
+
+if __name__ == "__main__":
+    unittest.main()

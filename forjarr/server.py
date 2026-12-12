@@ -18,7 +18,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import cola, discovery, editor, encoders, modulos, plugins, rar
+from . import cola, discovery, dovi, editor, encoders, modulos, plugins, rar
 from . import estadisticas as bps
 from . import nivel as niv
 from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, dentro, ffmpeg_bin, gb, huella, idiomas, leer, log, t
@@ -138,7 +138,7 @@ def condiciones(ruta, inf, prf):
 def decidir(bib, ruta, inf, prf, p=None):
     if not inf.get("codec") and not inf.get("raras"):
         return "error", "sin vídeo"
-    if inf.get("dv_perfil") == 5:              # sin HDR10 debajo: convertido saldría con colores morados/verdes
+    if inf.get("dv_perfil") == 5 and not encoders.conserva_dv(prf):   # sin HDR10 debajo: sin su DV saldría morado/verde
         return "saltado", t("motivo.dv5", L())
     cond = inf.get("codec") and condiciones(ruta, inf, prf)
     if cond:
@@ -1031,8 +1031,8 @@ def cambiar(fid, parte, n, d):
                                                                              prf.get("contenedor") or "mkv", prf.get("etiqueta")))
     if json.loads(f["info"] or "{}").get("hdr") and encoders.paso_activo(prf, "sdr"):
         nuevo = os.path.join(os.path.dirname(nuevo), encoders.sin_hdr(os.path.basename(nuevo)))
-    elif json.loads(f["info"] or "{}").get("dv") and prf["codec"] == "av1" and not prf.get("conservar_nombre"):
-        nuevo = os.path.join(os.path.dirname(nuevo), encoders.sin_dv(os.path.basename(nuevo)))   # el AV1 sale sin Dolby Vision
+    elif json.loads(f["info"] or "{}").get("dv") and not encoders.conserva_dv(prf) and not prf.get("conservar_nombre"):
+        nuevo = os.path.join(os.path.dirname(nuevo), encoders.sin_dv(os.path.basename(nuevo)))   # sale sin Dolby Vision
     ctx = {"viejo": viejo, "nuevo": nuevo, "info": json.loads(f["info"] or "{}"), "biblioteca": f["bib"], "datos": {}}
     try:
         if nuevo != viejo and os.path.exists(nuevo):
@@ -1064,6 +1064,18 @@ def cambiar(fid, parte, n, d):
             fn(x, {"viejo": viejo, "nuevo": nuevo, "perfil": prf})
         except Exception as e:
             log(f"{x.get('id')} en {os.path.basename(viejo)}: {e}")
+    try:        # Dolby Vision / HDR10+ que el codificador no conserva: del original al nuevo, sin recodificar
+        metidos = dovi.poner(viejo, parte, ctx["info"], prf)
+        if metidos:
+            evento("info", t("ev.metadatos", L(), nombre=os.path.basename(viejo), que=", ".join(metidos)), n["nombre"])
+    except Exception as e:      # el original se queda: mejor sin convertir que convertido sin lo que se pidió conservar
+        try:
+            os.remove(parte)
+        except OSError:
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
+        cola.marcar(fid, "error", motivo=f"metadatos: {e}"[:300], nodo=None)
+        evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=e), n["nombre"])
+        return
     papelera = ajuste("papelera") if ajuste("original") == "papelera" else ""
     try:
         sustituir(viejo, nuevo, parte, papelera)
