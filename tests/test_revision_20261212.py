@@ -121,3 +121,18 @@ class RestosDelNodo(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FORJARR_TMP": d}):
             node.limpiar_restos(activos={5, 50000003})
         self.assertEqual(sorted(os.listdir(d)), ["5.prog", "out-5.mkv", "src-5.mkv", "src-50000003.mkv"])
+
+
+class CancelarConSalidaDirecta(unittest.TestCase):
+    def test_el_part_junto_al_original_se_borra(self):
+        """Al cancelar (p. ej. se borró la biblioteca) el .part de la salida directa se quedaba junto al original
+        (prueba en Odin, 2026-12-12)."""
+        import sys
+        d = tempfile.mkdtemp()
+        out = os.path.join(d, ".forjarr-9.part")
+        open(out, "w").close()
+        t = node.Trabajo.__new__(node.Trabajo)
+        t.fid, t._cancel, t.prog = 9, True, os.path.join(d, "9.prog")
+        with self.assertRaises(node.Cancelado):
+            t._ejecutar([sys.executable, "-c", "import time; time.sleep(60)"], {}, out, 100, 100)
+        self.assertFalse(os.path.exists(out))

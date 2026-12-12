@@ -366,6 +366,19 @@ def deshacer_equipo(fid, sin=False):
     _soltar(fid)
 
 
+def quitar_biblioteca(bid):
+    """Se borra una biblioteca: sus trozos fuera (carpeta incluida) y sus archivos de la cola. Lo que un nodo está
+    convirtiendo se cancela en su próximo latido (ya no está en la base). Solo «cambiando» sigue: está sustituyendo el
+    original y cambiar() ya sabe acabar sin biblioteca."""
+    c = db()
+    for r in c.execute("SELECT id FROM archivos WHERE biblioteca=? AND estado IN ('equipo', 'troceando', 'en_curso')",
+                       (bid,)).fetchall():
+        limpiar_equipo(r["id"])
+        _soltar(r["id"])
+    c.execute("DELETE FROM archivos WHERE biblioteca=? AND estado<>'cambiando'", (bid,))
+    c.execute("DELETE FROM bibliotecas WHERE id=?", (bid,))
+
+
 def es_de_equipo(f):
     aj = _aj(f["ajustes"])
     return bool(aj.get("unir") or aj.get("equipo"))

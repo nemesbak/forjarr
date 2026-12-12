@@ -208,6 +208,21 @@ class TestEquipo(BaseCola):
         self.assertIsNone(cola.vivo(t["fid"]))
         self.assertIsNotNone(cola.asignar_trozo(ODIN, {"cpu": 1}, self.puede))
 
+    def test_borrar_biblioteca_con_trabajos_en_marcha(self):
+        """Borrar una biblioteca dejaba sus trozos en la carpeta del vídeo y el archivo «pendiente» sin biblioteca
+        (prueba en Odin, 2026-12-12). Lo que está en marcha se cancela (el nodo lo ve en su latido); «cambiando» sigue."""
+        fid, ruta = self.repartido(2)
+        d = cola.carpeta_trozos(ruta, fid)
+        os.makedirs(d, exist_ok=True)
+        otro, _ = self.archivo(estado="en_curso", nombre="b.mkv")
+        db.db().execute("UPDATE archivos SET nodo='pc' WHERE id=?", (otro,))
+        cambia, _ = self.archivo(estado="cambiando", nombre="c.mkv")
+        cola.quitar_biblioteca(1)
+        self.assertFalse(os.path.exists(d))
+        self.assertEqual([r[0] for r in db.db().execute("SELECT id FROM archivos")], [cambia])
+        self.assertEqual(db.db().execute("SELECT count(*) FROM trozos").fetchone()[0], 0)
+        self.assertEqual(cola.progreso(PC, [{"fid": otro, "pct": 10}]), [otro])
+
     def test_trozo_atascado_se_libera(self):
         """Un trozo con ffmpeg congelado dejaba el archivo en «equipo» para siempre (revisión 2026-12-12)."""
         self.repartido(2)

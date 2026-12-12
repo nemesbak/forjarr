@@ -765,6 +765,9 @@ def trocear(fid, prf, motor, codec, nodo):
                 durs.append(float(x[2]) - float(x[1]))
         if len(durs) < 2:
             raise RuntimeError("sale un solo trozo")
+        if not db().execute("SELECT 1 FROM archivos WHERE id=? AND estado='troceando'", (fid,)).fetchone():
+            shutil.rmtree(d, ignore_errors=True)     # se borró su biblioteca (o se canceló) mientras se cortaba
+            return
         # la carpeta la crea el servidor (root): los equipos que escriben por SMB/NFS necesitan poder dejar ahí sus trozos
         st = os.stat(f["ruta"])
         for x in [d] + [os.path.join(d, y) for y in os.listdir(d)]:
@@ -1926,8 +1929,7 @@ class H(BaseHTTPRequestHandler):
             elif m.group(2) == "escanear":
                 threading.Thread(target=escanear, args=(bid,), daemon=True).start()
             else:
-                c.execute("DELETE FROM archivos WHERE biblioteca=? AND estado NOT IN ('en_curso','cambiando')", (bid,))
-                c.execute("DELETE FROM bibliotecas WHERE id=?", (bid,))
+                cola.quitar_biblioteca(bid)
             return {"ok": True}
         if p == "/api/perfiles":
             datos = {k: v for k, v in d.items() if k != "id"}

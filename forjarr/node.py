@@ -659,6 +659,9 @@ class Trabajo:
                 pass  # mejor esfuerzo: si no se puede, se sigue sin ello
             if self._cancel:
                 self.proc.kill()            # cancelar() pudo llegar antes de que existiera el proceso
+                self.proc.wait()
+                if os.path.exists(out):     # con salida directa es el .part junto al original: nadie lo recogería
+                    os.remove(out)
                 raise Cancelado()
             motivo = self.n.motivo_pausa(self.motor) or ("pausa general" if self.n.pausa else None)
             if motivo and not congelado:
