@@ -1,12 +1,12 @@
 """Pasos de vídeo: filtros que se añaden a la cadena de ffmpeg."""
 from .. import encoders as E
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 RUIDO = {"suave": "hqdn3d=1.5:1.5:4:4", "medio": "hqdn3d=3:2.5:6:5", "fuerte": "hqdn3d=5:4:8:7"}
 
 
 def _desentrelazar(x, ctx):
-    return ["bwdif=mode=send_frame:parity=auto:deint=interlaced"]      # solo toca los fotogramas entrelazados
+    return [E.DESENTRELAZAR]
 
 
 def _ruido(x, ctx):

@@ -46,6 +46,16 @@ class TestRemux(unittest.TestCase):
         x = {"id": "audio_anadir", "idioma": "es", "criterio": "mejor", "formatos": [], "a": "ac3", "canales": "6", "si_falta": True}
         self.assertFalse(e.remux_cambia(P, prf(x), "/x/a.mkv"))
 
+    def test_anadir_ac3_51_de_un_estereo_no_inventa_canales(self):
+        """DVD con castellano en AC3 estéreo: se añadía un «AC3 5.1» sacado del estéreo (prueba en Odin, 2026-12-12).
+        Nunca más canales que el original: si ya hay un AC3 con todos los que tiene, no se añade nada."""
+        x = {"id": "audio_anadir", "idioma": "es", "criterio": "mejor", "formatos": [], "a": "ac3", "canales": "6", "si_falta": True}
+        est = dict(P, streams=[V, A(1, "ac3", "eng", 1, 2), A(2, "ac3", "spa", 0, 2)])
+        self.assertFalse(e.remux_cambia(est, prf(x), "/x/a.mkv"))
+        aac = dict(P, streams=[V, A(1, "aac", "spa", 1, 2)])        # estéreo AAC: se añade AC3, pero estéreo
+        c = e.comando("a.mkv", "b.mkv", aac, "copiar", "cpu", prf(x), "x")[0]
+        self.assertEqual(c[c.index("-ac:a:1") + 1], "2")
+
     def test_quitar_cambia_y_luego_ya_no(self):
         x = {"id": "audio_quitar", "formatos": ["truehd"]}
         self.assertTrue(e.remux_cambia(P, prf(x), "/x/a.mkv"))

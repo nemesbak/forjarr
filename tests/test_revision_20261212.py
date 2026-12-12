@@ -161,3 +161,33 @@ class CancelarEnLaPrueba(unittest.TestCase):
                 mock.patch.object(encoders, "prueba", side_effect=prueba), self.assertRaises(node.Cancelado):
             t._correr()
         self.assertEqual(len(llamadas), 1)
+
+
+class Entrelazado(unittest.TestCase):
+    """Un 1080i salía en HEVC con los campos tal cual: muchas teles/apps no desentrelazan HEVC → peines al moverse
+    (prueba en Odin, 2026-12-12). Ahora se desentrelaza solo, y el VMAF compara contra el original desentrelazado igual."""
+
+    def info(self, orden):
+        from forjarr import encoders
+        p = {"streams": [{"codec_type": "video", "codec_name": "mpeg2video", "width": 1920, "height": 1080, "field_order": orden}],
+             "format": {"duration": "60"}}
+        return encoders.resumen(p, 1000)
+
+    def test_solo_si_viene_entrelazado(self):
+        from forjarr import encoders as e
+        self.assertTrue(self.info("tb")["entrelazado"])
+        self.assertFalse(self.info("progressive")["entrelazado"])
+        vf, _ = e.video_args("hevc", "nvenc", {}, self.info("tt"))
+        self.assertTrue(vf[1].startswith("bwdif"), vf)
+        vf, _ = e.video_args("hevc", "nvenc", {}, self.info("progressive"))
+        self.assertNotIn("bwdif", vf[1])
+
+    def test_no_dos_veces_y_referencia_igual(self):
+        from forjarr import encoders as e
+        prf = {"extras": [{"id": "desentrelazar"}]}
+        vf, _ = e.video_args("hevc", "cpu", prf, self.info("tt"))
+        self.assertEqual(vf[1].count("bwdif"), 1)
+        self.assertIn("bwdif", e.ajuste_referencia({}, self.info("tt"))[0])
+        self.assertNotIn("bwdif", e.ajuste_referencia({"entrelazado": "conservar"}, self.info("tt"))[0])
+        vf, _ = e.video_args("hevc", "cpu", {"entrelazado": "conservar"}, self.info("tt"))
+        self.assertNotIn("bwdif", vf[1])

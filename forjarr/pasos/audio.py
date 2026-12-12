@@ -3,7 +3,7 @@ import re
 
 from .. import encoders as E
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 VOL = ["", "normalizado", "nocturno"]
 # para «solo si falta»: si se pide EAC3, un AC3 ya vale (lo reproduce todo lo que reproduce EAC3). Al revés no:
@@ -36,9 +36,12 @@ def _anadir(x, ctx):
     src = E._elegir_audio(ctx["todos"], ctx["audios"], x if nuevo else (x.get("de") or "primera"))
     if src is None:
         return []
+    a = x.get("a") or "aac"
+    origen = src.get("channels") or 2
+    if int(x.get("canales") or 0) > origen:     # nunca más canales que el original: un «5.1» sacado de un estéreo engaña
+        x = dict(x, canales=str(origen))
     if x.get("si_falta", True) and x.get("criterio") is not None:     # «solo si no hay ya una así» (como Tdarr)
-        a = x.get("a") or "aac"
-        ch = int(x.get("canales") or 0) or min(src.get("channels") or 2, E.AUDIO_MAX_CANALES.get(a, 8))
+        ch = int(x.get("canales") or 0) or min(origen, E.AUDIO_MAX_CANALES.get(a, 8))
         if any(f in IGUALES.get(a, {a}) and (not x.get("idioma") or lg in E.idiomas(x["idioma"])) and c >= ch for f, lg, c in ctx["salen"]):
             return []
     return [{"de": src, "regla": x, "titulo": x.get("titulo") or E.nombre_audio(x, src)}]

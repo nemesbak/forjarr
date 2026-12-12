@@ -257,7 +257,7 @@ def resumen(p, size=None):
                   if s.get("codec_type") in ("video", "audio", "subtitle") and s.get("codec_name") in (None, "", "none", "unknown")],
         "codec": v.get("codec_name"), "width": v.get("width"), "height": v.get("height"),
         "fps": _fps(v),
-        "pix": v.get("pix_fmt"), "dur": dur, "kbps": int(size * 8 / dur / 1000) if dur else 0,
+        "pix": v.get("pix_fmt"), "entrelazado": v.get("field_order") in ("tt", "bb", "tb", "bt"), "dur": dur, "kbps": int(size * 8 / dur / 1000) if dur else 0,
         "hdr": v.get("color_transfer") in ("smpte2084", "arib-std-b67"),
         "dv": "DOVI" in sides.upper() or "dolby" in sides.lower(),
         # perfil 5: sin capa HDR10 (colores IPTPQc2); quitando el DV saldría morado/verde y el VMAF no lo ve
@@ -408,10 +408,21 @@ def encajar(w, h, aspecto, modo="bandas"):
     return f"pad={nw}:{nh}:(ow-iw)/2:(oh-ih)/2:black,setsar=1", nw, nh
 
 
+DESENTRELAZAR = "bwdif=mode=send_frame:parity=auto:deint=interlaced"      # solo toca los fotogramas entrelazados
+
+
+def desentrelaza(perfil, info):
+    """¿Sale desentrelazado? Con el paso «desentrelazar», o solo si el original es entrelazado (salvo que el perfil diga
+    entrelazado = conservar): HEVC/AV1 entrelazado se ve con peines en muchas teles y apps."""
+    return paso_activo(perfil, "desentrelazar") or (bool(info.get("entrelazado")) and perfil.get("entrelazado") != "conservar")
+
+
 def ajuste_referencia(perfil, info):
     """Lo que hay que hacer al original para compararlo (VMAF) con el convertido: el mismo recorte de bandas y, si se
     pasa a SDR, el mismo tono. Devuelve (filtros acabados en coma o "", ancho, alto) del original ya ajustado."""
     f, w, h = [], info.get("width") or 1920, info.get("height") or 1080
+    if desentrelaza(perfil, info):
+        f.append(DESENTRELAZAR)
     rc = perfil.get("_recorte") if paso_activo(perfil, "recortar") else ""
     if rc:
         f.append(rc)
@@ -485,6 +496,8 @@ def video_args(codec, engine, perfil, src_info):
     q = (perfil.get("calidad") or {}).get(engine, CALIDAD[codec].get(engine, 0))
     bits10 = bool(perfil.get("bits10", True)) and codec != "h264"
     filtros = filtros_extra(perfil, src_info)
+    if desentrelaza(perfil, src_info) and DESENTRELAZAR not in filtros:
+        filtros.insert(0, DESENTRELAZAR)
     alto = int(perfil.get("max_alto") or 0)
     h0 = src_info.get("height") or 0
     if alto and (h0 > alto or (perfil.get("agrandar") and 0 < h0 < alto)):     # agrandar: solo si el perfil lo pide

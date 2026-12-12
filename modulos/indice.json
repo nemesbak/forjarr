@@ -1,9 +1,9 @@
 [
  {
   "id": "audio",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "api": 1,
-  "sha256": "251b6a9d57d04037efab0909ac7ceae1d40d676723ca2c4700843f1f83918647",
+  "sha256": "e3c52a63dad7ed2411b692f8fa6bc1f6e66441cd02427154e978105bcd15dc41",
   "url": "https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/pasos/audio.py"
  },
  {
@@ -29,9 +29,9 @@
  },
  {
   "id": "video",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "api": 1,
-  "sha256": "816dcf7005c2819873bbd932798c38680456a5fa3e55bc0137fd40b6f24d8cca",
+  "sha256": "4d09dc45fc53734d2d214bd41be422bada58099125b21ceb4e6edcbf71ec64cb",
   "url": "https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/pasos/video.py"
  }
 ]
