@@ -222,3 +222,10 @@ class AdjuntoYPistaAnadida(unittest.TestCase):
         tipos = [s["codec_type"] for s in e.probe(out)["streams"]]
         self.assertEqual(tipos.count("audio"), 2)
         self.assertEqual(tipos.count("attachment"), 1)
+
+
+class NombreAudio(unittest.TestCase):
+    def test_mono_es_1_0(self):
+        """Del FLAC mono del anime salía «AC3 1» (pruebas en Odin, 2026-12-12)."""
+        self.assertEqual(e.nombre_audio({"a": "ac3", "canales": "1"}, {"channels": 1}), "AC3 1.0")
+        self.assertEqual(e.nombre_audio({"a": "eac3", "canales": "6"}, {"channels": 6}), "E-AC3 5.1")

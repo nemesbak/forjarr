@@ -760,10 +760,13 @@ def ordenar_audio(audios, idioma):
     return sorted(audios, key=lambda s: 0 if _lang(s) in quiere else 1)
 
 
+CANALES_TXT = {1: "1.0", 2: "2.0", 3: "2.1", 6: "5.1", 7: "6.1", 8: "7.1"}
+
+
 def nombre_audio(x, s):
     a = x.get("a") or "aac"
     ch = int(x.get("canales") or 0) or min(s.get("channels") or 2, AUDIO_MAX_CANALES.get(a, 8))
-    return f"{a.upper().replace('EAC3', 'E-AC3')} {'2.0' if ch == 2 else '5.1' if ch == 6 else '7.1' if ch == 8 else ch}"
+    return f"{a.upper().replace('EAC3', 'E-AC3')} {CANALES_TXT.get(ch, f'{ch}ch')}"
 
 
 AUDIO_RESTO = ("copiar", "nucleo", "eac3", "ac3", "aac", "opus", "flac", "mp3")
