@@ -79,7 +79,8 @@ class MeterEnAV1(unittest.TestCase):
             if k == 0:
                 b += obu(1, b"\x00\x00")                   # cabecera de secuencia
             if viejo_t35:
-                b += obu(5, h.leb128(4) + b"\xb5\x00\x3b" + b"\x80")   # RPU de Dolby suelto
+                b += obu(5, h.leb128(4) + b"\xb5\x00\x3b" + b"\x80")   # RPU de Dolby: se queda
+                b += h.obu_t35(HP + b"w")                           # HDR10+ viejo: fuera
             b += obu(6, bytes([k]) * 20)                   # fotograma
         return b
 
@@ -89,10 +90,11 @@ class MeterEnAV1(unittest.TestCase):
         tus, metidos, quitados = h.inyectar(io.BytesIO(self.flujo(3, viejo_t35=True)), sal, obus, trozo=7)
         self.assertEqual((tus, metidos, quitados), (3, 2, 3))
         tipos = [(t, c) for t, c in leer_obus(sal.getvalue())]
-        self.assertEqual([t for t, _ in tipos], [2, 1, 5, 6, 2, 6, 2, 5, 6])
+        self.assertEqual([t for t, _ in tipos], [2, 1, 5, 5, 6, 2, 5, 6, 2, 5, 5, 6])
         meta = [c for t, c in tipos if t == 5]
-        self.assertEqual(meta[0], h.leb128(4) + HP + b"\x00" + b"\x80")
-        self.assertEqual(meta[1], h.leb128(4) + HP + b"\x02" + b"\x80")
+        dolby = h.leb128(4) + b"\xb5\x00\x3b" + b"\x80"      # el RPU de Dolby Vision (perfil 10) no se toca
+        self.assertEqual(meta, [dolby, h.leb128(4) + HP + b"\x00" + b"\x80", dolby, dolby,
+                                h.leb128(4) + HP + b"\x02" + b"\x80"])
 
     def test_flujo_cortado_falla(self):
         with self.assertRaises(ValueError):

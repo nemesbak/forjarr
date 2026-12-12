@@ -19,7 +19,7 @@ Solo biblioteca estándar.
 import os
 import subprocess
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 AUD = b"\x00\x00\x01\x46\x01"           # delimitador de unidad de acceso HEVC (lo inserta hevc_metadata=aud=insert)
 SEI = b"\x00\x00\x01\x4e\x01"           # NAL SEI prefijo
@@ -172,7 +172,7 @@ def obu_t35(payload):
 
 def inyectar(entrada, salida, obus, trozo=8 << 20):
     """Copia un flujo OBU (Low Overhead, con tamaños) metiendo obus[k] en la unidad temporal k, delante de su primer
-    fotograma. Quita los T.35 que ya hubiera. Devuelve (unidades, metidos, quitados)."""
+    fotograma. Quita los T.35 HDR10+ que ya hubiera (los de Dolby Vision no). Devuelve (unidades, metidos, quitados)."""
     tu, metidos, quitados, pendiente = -1, 0, 0, False
     buf, pos = b"", 0
     while True:
@@ -197,8 +197,8 @@ def inyectar(entrada, salida, obus, trozo=8 << 20):
                     out.append(obus[tu])
                     metidos += 1
                 pendiente = False
-            if tipo == 5 and leer_leb128(buf, cuerpo)[0] == 4:
-                quitados += 1                                # T.35 viejo (Dolby o HDR10+): fuera
+            if tipo == 5 and t35_hdr10p(buf[cuerpo:cuerpo + tam]) is not None:
+                quitados += 1                                # HDR10+ viejo: fuera (el RPU de Dolby Vision se queda)
             else:
                 out.append(buf[pos:cuerpo + tam])
             pos = cuerpo + tam
@@ -274,6 +274,12 @@ def fps(ffprobe, f):
     return (r.stdout.strip().splitlines() or [""])[0].split(",")[0].strip() or "24000/1001"
 
 
+def con_dv(ffprobe, f):
+    r = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream_side_data=dv_profile",
+                        "-of", "csv=p=0", f], capture_output=True, text=True, timeout=120)
+    return any(x.strip(", ") for x in r.stdout.splitlines())
+
+
 def comando_montaje(ffmpeg, fps_txt, obu, out, tmp):
     """Vídeo con HDR10+ (flujo OBU) + todo lo demás del convertido. -max_interleave_delta 0: sin él ffmpeg suelta el
     audio sin esperar al vídeo y el MKV sale con el vídeo gigas detrás del audio (Bugonia: el 2.º fotograma a 5 GB);
@@ -310,8 +316,16 @@ def aplicar(src, out, ffmpeg, ffprobe, log=print):
         if abs(tus - len(hp)) > 2 or metidos < con - 2:
             raise RuntimeError(f"HDR10+: {tus} fotogramas en el nuevo, {len(hp)} en el original, metidos {metidos}/{con}")
         # vídeo con HDR10+ + todo lo demás del convertido (audio, subtítulos, adjuntos, capítulos, metadatos)
-        r = subprocess.run(comando_montaje(ffmpeg, fps(ffprobe, out), obu, out, tmp), capture_output=True, text=True,
-                           timeout=7200)
+        if con_dv(ffprobe, out):    # SVT-AV1 lo dejó como perfil 10: ffmpeg no sabe montarlo desde OBU suelto, mkvmerge sí
+            from ..dovi import herramienta
+            r = subprocess.run([herramienta("mkvmerge", bajar=False), "-q", "-o", tmp, "--default-duration",
+                                f"0:{fps(ffprobe, out)}p", obu, "-D", out], capture_output=True, text=True, timeout=7200)
+            r.returncode = 0 if r.returncode == 1 else r.returncode        # 1 = avisos
+            if not r.returncode and not con_dv(ffprobe, tmp):
+                raise RuntimeError("HDR10+: al volver a montar se ha perdido el Dolby Vision")
+        else:
+            r = subprocess.run(comando_montaje(ffmpeg, fps(ffprobe, out), obu, out, tmp), capture_output=True, text=True,
+                               timeout=7200)
         if r.returncode:
             raise RuntimeError("HDR10+: no se pudo volver a montar: " + r.stderr[-200:])
         os.replace(tmp, out)
