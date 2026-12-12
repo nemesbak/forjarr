@@ -921,7 +921,7 @@ def editor_recortar(fid, cortes):
             pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         papelera = ajuste("papelera") if ajuste("original") == "papelera" else ""
         if papelera:
-            destino = os.path.join(papelera, time.strftime("%Y%m%d"), os.path.relpath(ruta, "/").lstrip("./"))
+            destino = en_papelera(papelera, ruta)
             os.makedirs(os.path.dirname(destino), exist_ok=True)
             shutil.copy2(ruta, destino)
         os.replace(tmp, ruta)
@@ -984,6 +984,36 @@ def en_papelera(papelera, viejo, dia=None):
     unidad, resto = os.path.splitdrive(viejo)
     unidad = unidad.replace(":", "").strip("\\/").replace("\\", "_").replace("/", "_")
     return os.path.join(papelera, dia or time.strftime("%Y%m%d"), *([unidad] if unidad else []), resto.lstrip("\\/"))
+
+
+def vaciar_papelera(papelera, dias, hoy=None):
+    """Borra de la papelera los días (carpetas AAAAMMDD) con más de «dias» días. 0 = nunca. Devuelve cuántos días quitó."""
+    import datetime
+    if not papelera or not dias or not os.path.isdir(papelera):
+        return 0
+    limite = (hoy or datetime.date.today()) - datetime.timedelta(days=int(dias))
+    quitados = 0
+    for n in os.listdir(papelera):
+        try:
+            dia = datetime.datetime.strptime(n, "%Y%m%d").date()
+        except ValueError:
+            continue                    # solo lo que ha puesto Forjarr
+        if dia < limite:
+            shutil.rmtree(os.path.join(papelera, n), ignore_errors=True)
+            quitados += 1
+    return quitados
+
+
+def bucle_papelera():
+    while True:
+        try:
+            if ajuste("original") == "papelera":
+                n = vaciar_papelera(ajuste("papelera"), ajuste("papelera_dias"))
+                if n:
+                    log(f"papelera: {n} día/s con más de {ajuste('papelera_dias')} días vaciados")
+        except Exception as e:
+            log(f"papelera: {e}")
+        time.sleep(3600)
 
 
 def sustituir(viejo, nuevo, parte, papelera=""):
@@ -2058,7 +2088,7 @@ def main():
     log(f"Forjarr {VERSION} — servidor en :{HTTP_PORT}")
     discovery.anunciar(lambda: ajuste("nombre") or "Forjarr")
     cola.recuperar()
-    for f in (bucle_escaneo, vigilar, bucle_estadisticas, bucle_nivel):
+    for f in (bucle_escaneo, vigilar, bucle_estadisticas, bucle_nivel, bucle_papelera):
         threading.Thread(target=f, daemon=True, name=f.__name__).start()
     threading.Thread(target=modulos.bucle, args=(lambda x: evento("info", x),), daemon=True, name="modulos").start()
     srv = Servidor(("0.0.0.0", HTTP_PORT), H)

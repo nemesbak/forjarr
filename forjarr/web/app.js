@@ -1103,6 +1103,7 @@ VISTAS.ajustes = async function () {
     ${seccion(t("aj.sec_cola"), `${campo("seleccion", "orden", a.orden, t("aj.orden"), {valores: [["grande", t("aj.orden_grande")], ["pequeno", t("aj.orden_pequeno")], ["ruta", t("aj.orden_ruta")], ["antiguo", t("aj.orden_antiguo")]]})}
       ${campo("seleccion", "original", a.original, t("aj.original"), {valores: [["borrar", t("aj.original_borrar")], ["papelera", t("aj.original_papelera")]]})}
       ${campo("texto", "papelera", a.papelera, t("aj.papelera"), {ayuda: t("aj.papelera_ayuda"), ph: "/mnt/user/forjarr-papelera"})}
+      ${campo("numero", "papelera_dias", a.papelera_dias ?? 30, t("aj.papelera_dias"), {ayuda: t("aj.papelera_dias_ayuda")})}
       ${campo("bool", "descomprimir", a.descomprimir !== false, t("aj.descomprimir"), {ayuda: t("aj.descomprimir_ayuda")})}
       ${campo("bool", "rar_borrar", a.rar_borrar !== false, t("aj.rar_borrar"))}`)}
     ${seccion(t("aj.sec_nodos"), `${campo("bool", "auto_aceptar", a.auto_aceptar, t("aj.auto_aceptar"), {ayuda: t("aj.auto_aceptar_ayuda")})}
@@ -1122,7 +1123,7 @@ VISTAS.ajustes = async function () {
 };
 async function guardarAjustes() {
   const d = {};
-  [["nombre"], ["idioma"], ["clave"], ["orden"], ["original"], ["papelera"], ["max_intentos", "numero"], ["resumen_hora", "numero"], ["caduca_nodo", "numero"],
+  [["nombre"], ["idioma"], ["clave"], ["orden"], ["original"], ["papelera"], ["papelera_dias", "numero"], ["max_intentos", "numero"], ["resumen_hora", "numero"], ["caduca_nodo", "numero"],
     ["url_publica"], ["descomprimir", "bool"], ["rar_borrar", "bool"], ["auto_aceptar", "bool"], ["nodo_interno", "bool"], ["en_equipo", "bool"], ["headscale_url"]].forEach(([k, tp]) => d[k] = leer(k, tp));
   cambiarEstilo("equipos", leer("estilo_equipos"));
   await api("/api/ajustes", d); toast(t("comun.guardado")); $("#aj-barra")?.classList.add("oculto");

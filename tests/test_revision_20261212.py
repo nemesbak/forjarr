@@ -95,3 +95,17 @@ class Descarga(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VaciarPapelera(unittest.TestCase):
+    def test_borra_solo_los_dias_viejos(self):
+        """La papelera crecía sin fin: nada la vaciaba (revisión 2026-12-12)."""
+        d = tempfile.mkdtemp()
+        for dia in ("20261001", "20261205", "20261212", "otra"):
+            os.makedirs(os.path.join(d, dia, "x"))
+            open(os.path.join(d, dia, "x", "a.mkv"), "w").close()
+        hoy = __import__("datetime").date(2026, 12, 12)
+        self.assertEqual(server.vaciar_papelera(d, 30, hoy), 1)
+        self.assertEqual(sorted(os.listdir(d)), ["20261205", "20261212", "otra"])
+        self.assertEqual(server.vaciar_papelera(d, 0, hoy), 0)          # 0 = nunca
+        self.assertEqual(server.vaciar_papelera("", 30, hoy), 0)
