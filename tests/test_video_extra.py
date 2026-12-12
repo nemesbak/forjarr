@@ -27,10 +27,10 @@ def probe(hdr=False, portada=False, subs=()):
 
 class Video(unittest.TestCase):
     def test_mp4_con_caratula_el_nivel_hevc_solo_al_video(self):
-        """hevc_metadata se aplicaba también a la carátula PNG/JPG y ffmpeg fallaba (revisión 2026-12-12)."""
+        """Las opciones HEVC se aplicaban también a la carátula PNG/JPG y ffmpeg fallaba (revisión 2026-12-12)."""
         cmd = e.comando("a.mp4", "b.mp4", probe(portada=True), "hevc", "nvenc", {"contenedor": "mp4"}, "p")[0]
-        self.assertNotIn("-bsf:v", cmd)
-        self.assertIn("-bsf:v:0", cmd)
+        self.assertNotIn("-level", cmd)
+        self.assertIn("-level:v:0", cmd)
 
     def test_sdr_solo_si_hay_hdr_y_con_color_bt709(self):
         prf = {"contenedor": "mkv", "extras": [{"id": "sdr", "metodo": "mobius"}]}

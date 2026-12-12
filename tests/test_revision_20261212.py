@@ -95,3 +95,29 @@ class Descarga(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RestosDelNodo(unittest.TestCase):
+    def test_al_arrancar_quita_lo_de_trabajos_cortados(self):
+        """Un nodo parado a mitad dejaba src-/out-/.prog en su temporal para siempre (1,3 GB en Odin, 2026-12-12)."""
+        import time
+        d = tempfile.mkdtemp()
+        viejo = time.time() - 3 * 3600
+        for n, t in (("src-7.mkv", viejo), ("out-7.mkv", time.time()), ("7.prog", time.time()),
+                     ("src-9.mkv", time.time()), ("otro.txt", viejo)):
+            open(os.path.join(d, n), "w").close()
+            os.utime(os.path.join(d, n), (t, t))
+        with mock.patch.dict(os.environ, {"FORJARR_TMP": d}):
+            node.limpiar_restos()
+        self.assertEqual(sorted(os.listdir(d)), ["otro.txt", "src-9.mkv"])     # descarga reciente: se reanuda
+
+    def test_en_marcha_no_toca_lo_de_sus_trabajos(self):
+        import time
+        d = tempfile.mkdtemp()
+        viejo = time.time() - 3 * 3600
+        for n in ("src-5.mkv", "out-5.mkv", "5.prog", "src-50000003.mkv", "src-6.mkv", "out-6.mkv"):
+            open(os.path.join(d, n), "w").close()
+            os.utime(os.path.join(d, n), (viejo, viejo))
+        with mock.patch.dict(os.environ, {"FORJARR_TMP": d}):
+            node.limpiar_restos(activos={5, 50000003})
+        self.assertEqual(sorted(os.listdir(d)), ["5.prog", "out-5.mkv", "src-5.mkv", "src-50000003.mkv"])

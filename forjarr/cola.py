@@ -160,12 +160,14 @@ def devolver_del_nodo(nid, mas_viejos_que=None, salvo=()):
     c = db()
     if mas_viejos_que is None:
         filas = c.execute("SELECT id, ruta FROM archivos WHERE estado='en_curso' AND nodo=?", (nid,)).fetchall()
-        trozos = c.execute("SELECT fid, n FROM trozos WHERE estado='en_curso' AND nodo=?", (nid,)).fetchall()
+        trozos = c.execute("SELECT t.fid, t.n, a.ruta FROM trozos t LEFT JOIN archivos a ON a.id=t.fid "
+                           "WHERE t.estado='en_curso' AND t.nodo=?", (nid,)).fetchall()
     else:
         lim = time.time() - mas_viejos_que
         filas = c.execute("SELECT id, ruta FROM archivos WHERE estado='en_curso' AND nodo=? AND inicio < ?",
                           (nid, time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(lim)))).fetchall()
-        trozos = c.execute("SELECT fid, n FROM trozos WHERE estado='en_curso' AND nodo=? AND inicio < ?", (nid, lim)).fetchall()
+        trozos = c.execute("SELECT t.fid, t.n, a.ruta FROM trozos t LEFT JOIN archivos a ON a.id=t.fid "
+                           "WHERE t.estado='en_curso' AND t.nodo=? AND t.inicio < ?", (nid, lim)).fetchall()
     devueltos = []
     for r in filas:
         if r["id"] not in salvo:
@@ -176,6 +178,7 @@ def devolver_del_nodo(nid, mas_viejos_que=None, salvo=()):
         if j.id not in salvo:
             c.execute("UPDATE trozos SET estado='pendiente', nodo=NULL WHERE fid=? AND n=?", (r["fid"], r["n"]))
             _soltar(j.id)
+            devueltos.append(f"{r['ruta'] or r['fid']} · {r['n'] + 1}")      # el trozo cuenta en el aviso
     return devueltos
 
 

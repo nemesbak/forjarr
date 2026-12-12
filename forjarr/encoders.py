@@ -545,10 +545,9 @@ def video_args(codec, engine, perfil, src_info):
         if alto and h > alto:
             w, h = round(w * alto / h), alto
         lv = nivel_hevc(w, h, src_info.get("fps"))
-        if engine == "amf":      # con AMF el filtro hevc_metadata rompe la salida («Invalid data»): AMF trae su propio -level
-            a += ["-level", f"{lv / 30:.1f}"]
-        else:
-            a += ["-bsf:v", f"hevc_metadata=level={lv}"]
+        # la opción -level de cada codificador, no el filtro hevc_metadata: rompía la salida con AMF («Invalid data») y
+        # con NVENC tiraba los paquetes con SEI de subtítulos (rc 0 pero archivo roto). «5», no «5.0»: qsv/vaapi
+        a += ["-level", f"{lv / 30:.1f}".removesuffix(".0")]
     kbps = int(perfil.get("kbps") or 0)
     if perfil.get("modo") == "bitrate" and kbps > 0:
         a = con_bitrate(a, engine, kbps)
@@ -932,7 +931,7 @@ def comando(src, out, p, codec, engine, perfil, progreso, solo_video=False, unir
     if portadas:                         # se copia tal cual y sigue siendo carátula
         cmd += [y for x in portadas for y in ("-map", f"{e}:{x['index']}")]
         vf = ["-filter:v:0" if y == "-vf" else y for y in vf]
-        va = [f"{y}:0" if y in ("-c:v", "-profile:v", "-bsf:v") else y for y in va]   # la carátula se copia: ni filtro HEVC
+        va = [f"{y}:0" if y in ("-c:v", "-profile:v") else "-level:v:0" if y == "-level" else y for y in va]   # la carátula se copia: ni nivel HEVC
         for k in range(len(portadas)):
             va += [f"-c:v:{k + 1}", "copy", f"-disposition:v:{k + 1}", "attached_pic"]
     if not copia:                        # vídeo recodificado: fuera las estadísticas del original

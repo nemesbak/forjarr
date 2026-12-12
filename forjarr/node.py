@@ -99,6 +99,22 @@ def procesos_activos(nombres):
     return None
 
 
+def limpiar_restos(horas=2, activos=()):
+    """Lo que dejaron trabajos cortados (nodo parado o caído a mitad), salvo lo de los trabajos en marcha (activos: sus
+    ids). La descarga reciente se queda para reanudarla si vuelve el mismo trabajo."""
+    d = encoders.tmpdir()
+    for x in os.listdir(d):
+        f = os.path.join(d, x)
+        m = re.match(r"(?:src-|out-)?(\d+)(?:\.prog$|\.)", x)
+        if not m or int(m.group(1)) in activos:
+            continue
+        try:
+            if x.startswith("out-") or x.endswith(".prog") or                     (x.startswith("src-") and time.time() - os.path.getmtime(f) > horas * 3600):
+                os.remove(f)
+        except OSError:
+            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
+
+
 class Nodo:
     def __init__(self, servidor=None, nid=None, token=None, nombre=None, interno=False):
         est = {} if interno else _leer_estado()
@@ -203,6 +219,7 @@ class Nodo:
         def todo():
             if not self.interno:
                 self.buscar_servidor()
+            limpiar_restos()            # al arrancar no hay nada en marcha (tampoco en el nodo interno)
             log("probando codificadores…")
             self.caps = encoders.detectar()
             log("codificadores: " + json.dumps(self.caps.get("codecs"), ensure_ascii=False))
@@ -218,11 +235,14 @@ class Nodo:
             threading.Thread(target=todo, daemon=True, name="nodo").start()
 
     def bucle_latido(self):
-        enviadas = None
+        enviadas, repaso = None, time.time()
         while True:
             try:
                 with self._lock:
                     tr = [t.vivo() for t in self.trabajos.values()]
+                    if time.time() - repaso > 3600:         # cada hora, por si algo se quedó a medias sin reiniciar
+                        repaso = time.time()
+                        limpiar_restos(activos=set(self.trabajos))
                 caps = self.caps if self.caps != enviadas else None
                 r = self.api("/api/nodo/latido", {"trabajos": tr, "caps": caps, "version": self.version(),
                                                     "drenando": self.drenando, "auto_actualizar": self.puede_actualizarse()})

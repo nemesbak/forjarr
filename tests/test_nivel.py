@@ -31,7 +31,16 @@ class Nivel(unittest.TestCase):
 
     def test_con_reescalado_cuenta_la_salida(self):
         _, a = e.video_args("hevc", "nvenc", {"max_alto": 1080}, {"width": 3840, "height": 2160, "fps": 24})
-        self.assertEqual(a[a.index("-bsf:v") + 1], "hevc_metadata=level=123")
+        self.assertEqual(a[a.index("-level") + 1], "4.1")
+
+    def test_ninguna_gpu_usa_hevc_metadata(self):
+        """Con NVENC el filtro tiraba paquetes con SEI de subtítulos (Disney+, Spidey): salía roto con rc 0 y se repetía
+        en CPU (prueba en Odin, 2026-12-12). Todas las GPU usan su propia opción -level."""
+        info = {"width": 3840, "height": 2160, "fps": 24}
+        for m in ("nvenc", "qsv", "vaapi", "amf"):
+            _, a = e.video_args("hevc", m, {}, info)
+            self.assertNotIn("-bsf:v", a, m)
+            self.assertEqual(a[a.index("-level") + 1], "5", m)      # 150 → «5», no «5.0» (qsv/vaapi no lo aceptan)
 
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "sin ffmpeg")

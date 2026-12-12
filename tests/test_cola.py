@@ -203,7 +203,8 @@ class TestEquipo(BaseCola):
         t = cola.asignar_trozo(PC, {"cpu": 1}, self.puede)
         self.assertEqual(cola.progreso(PC, [{"fid": t["fid"], "pct": 50}]), [])
         self.assertEqual(cola.vivo(t["fid"])["de"], fid)
-        cola.devolver_del_nodo("pc")
+        # el aviso decía «no estaba convirtiendo nada» con un trozo entre manos (prueba en Odin, 2026-12-12)
+        self.assertEqual(len(cola.devolver_del_nodo("pc")), 1)
         self.assertIsNone(cola.vivo(t["fid"]))
         self.assertIsNotNone(cola.asignar_trozo(ODIN, {"cpu": 1}, self.puede))
 
