@@ -16,7 +16,7 @@ ARG DOVI_TOOL=2.3.4
 ARG HDR10PLUS_TOOL=1.7.2
 ADD https://github.com/quietvoid/dovi_tool/releases/download/${DOVI_TOOL}/dovi_tool-${DOVI_TOOL}-x86_64-unknown-linux-musl.tar.gz /tmp/dovi.tgz
 ADD https://github.com/quietvoid/hdr10plus_tool/releases/download/${HDR10PLUS_TOOL}/hdr10plus_tool-${HDR10PLUS_TOOL}-x86_64-unknown-linux-musl.tar.gz /tmp/hdr10plus.tgz
-RUN tar xzf /tmp/dovi.tgz -C /usr/local/bin dovi_tool && tar xzf /tmp/hdr10plus.tgz -C /usr/local/bin hdr10plus_tool     && rm /tmp/dovi.tgz /tmp/hdr10plus.tgz && dovi_tool --version && hdr10plus_tool --version
+RUN tar xzf /tmp/dovi.tgz -C /usr/local/bin && tar xzf /tmp/hdr10plus.tgz -C /usr/local/bin     && rm /tmp/dovi.tgz /tmp/hdr10plus.tgz && dovi_tool --version && hdr10plus_tool --version
 COPY forjarr /app/forjarr
 WORKDIR /app
 ENV FORJARR_CONFIG=/config FORJARR_MODE=server FORJARR_PORT=8108 FORJARR_TMP=/tmp/forjarr \
