@@ -49,9 +49,18 @@ class Poner(unittest.TestCase):
         with mock.patch.object(dovi, "meter") as m:
             self.assertEqual(dovi.poner("/a.mkv", "/b.mkv", {"dv": True}, {"codec": "hevc"}), [])          # se quita
             self.assertEqual(dovi.poner("/a.mkv", "/b.mkv", {"dv": True}, {"codec": "av1", "dolby_vision": "conservar"}), [])
-            self.assertEqual(dovi.poner("/a.mkv", "/b.mp4", {"dv": True}, {"codec": "hevc", "dolby_vision": "conservar"}), [])
+            self.assertEqual(dovi.poner("/a.mkv", "/b.mkv", {"dv": True}, {"codec": "hevc", "contenedor": "mp4",
+                                                                           "dolby_vision": "conservar"}), [])
             self.assertEqual(dovi.poner("/a.mkv", "/b.mkv", {"dv": False}, {"codec": "hevc", "dolby_vision": "conservar"}), [])
         m.assert_not_called()
+
+    def test_el_nuevo_es_el_part_del_servidor(self):
+        """El servidor pasa «.forjarr-N.part»: por mirar la extensión no se metía nada (pruebas en Odin, Mario P7)."""
+        with mock.patch.object(dovi, "sacar_rpu"), mock.patch.object(dovi, "perfil_rpu", return_value=8),                 mock.patch.object(dovi, "meter") as m:
+            hecho = dovi.poner("/a.mkv", "/d/.forjarr-20.part", {"dv": True, "dv_perfil": 7},
+                               {"codec": "hevc", "dolby_vision": "conservar"})
+        self.assertEqual(hecho, ["Dolby Vision 8"])
+        m.assert_called_once()
 
     def test_fotogramas_distintos_no_se_toca_el_nuevo(self):
         d = tempfile.mkdtemp()

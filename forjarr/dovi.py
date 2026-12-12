@@ -216,8 +216,8 @@ def poner(viejo, nuevo, info, perfil, tmp=None):
     que se ha metido, para el registro. Lanza si falla (y el original se queda)."""
     from .encoders import paso_activo
     hecho = []
-    if (perfil.get("codec") != "hevc" or not nuevo.lower().endswith(".mkv")):
-        return hecho
+    if perfil.get("codec") != "hevc" or (perfil.get("contenedor") or "mkv") != "mkv":   # «nuevo» es el .part: no
+        return hecho                                                                       # mirar su extensión
     dv = info.get("dv") and perfil.get("dolby_vision") == "conservar"
     hp = paso_activo(perfil, "hdr10plus") and info.get("hdr")
     if not dv and not hp:
