@@ -1,4 +1,4 @@
-<p align="center"><img src="forjarr/web/logo.png" width="128" alt="Forjarr"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/logo-oscuro.png"><img src="docs/logo-claro.png" width="420" alt="Forjarr"></picture></p>
 <h1 align="center">Forjarr</h1>
 <p align="center"><a href="https://github.com/nemesbak/forjarr/actions/workflows/pruebas.yml"><img src="https://github.com/nemesbak/forjarr/actions/workflows/pruebas.yml/badge.svg" alt="Pruebas"></a> <a href="https://github.com/nemesbak/forjarr/actions/workflows/codeql.yml"><img src="https://github.com/nemesbak/forjarr/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a></p>
 <p align="center">
