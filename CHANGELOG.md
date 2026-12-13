@@ -1,0 +1,38 @@
+# Changelog
+
+Every version of Forjarr, newest first. The version shown in the web panel comes from `forjarr/common.py`;
+a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/forjarr:<version>`.
+
+## 1.2.0 — 2026-12-13
+
+**Dolby Vision and HDR10+**
+- Profile option "Dolby Vision: keep". HEVC keeps the original's DV (profile 7 becomes 8.1, 5 stays 5); AV1 writes profile 10 (CPU only). HDR10+ is kept in HEVC too. `dovi_tool` and `hdr10plus_tool` ship in the image.
+- File details: "Dolby Vision → 8.1" and "Copy HDR10+/DV from another file" (the source is picked by browsing folders), with no re-encode. The file is only replaced if frames and duration match.
+
+**"Space" goal (like Tdarr)**
+- A profile can convert everything without measuring quality: no VMAF, no sample test, no CPU retry. The original stays only if the new file is not smaller or comes out damaged. A ready-made template is included.
+
+**Simpler**
+- Recycle bin: one switch, off by default (the original is deleted once the new file is checked). Turn it on and choose a folder if you want it.
+- Live demo with sample data on GitHub Pages.
+
+**Fixes**
+- Interlaced sources are deinterlaced automatically; added audio never invents channels.
+- Attachments (fonts) no longer break encodes when an audio track is added.
+- HEVC level is set with `-level` on every GPU (the bitstream filter broke NVENC with some subtitle SEI).
+- Cancelling during the quality test stops it; deleting a library cancels its jobs and removes its chunks.
+- Jobs frozen for more than 30 min (adjustable) move to another free machine.
+- The "testing 0 %" card now shows progress.
+- Security and quality review (CodeQL, ruff, ESLint, PSScriptAnalyzer).
+
+## 1.1.0 — 2026-12-11
+
+New codecs (VP9, ProRes, DNxHR, FFV1, MPEG-2) and containers (MOV, TS). Any resolution, constant quality or fixed bitrate,
+frame rate and aspect ratio steps. Profile editor in five steps with recipes. AMF level fix.
+Full notes: https://github.com/nemesbak/forjarr/releases/tag/v1.1.0
+
+## 1.0.0 — 2026-12-09
+
+First stable release: distributed HEVC/AV1 conversion with VMAF checks, every GPU engine, Sonarr/Radarr and
+Emby/Jellyfin/Plex integration, profile steps and plugins.
+Full notes: https://github.com/nemesbak/forjarr/releases/tag/v1.0.0

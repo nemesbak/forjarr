@@ -6,7 +6,7 @@ import re
 import sys
 import time
 
-VERSION = "1.0.0"
+VERSION = "1.2.0"
 AQUI = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(AQUI, "web")
 I18N = os.path.join(AQUI, "i18n")
