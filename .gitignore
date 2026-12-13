@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 /config/
 *.db
+dev-config/
+_site/
