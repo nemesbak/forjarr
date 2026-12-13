@@ -1090,7 +1090,7 @@ def bytes_audio(p, dur):
     return b
 
 
-def prueba(src, p, size, codec, engine, perfil, carpeta, medir=True, prefijo=None, trozos=3, seg=20, **kw):
+def prueba(src, p, size, codec, engine, perfil, carpeta, medir=True, prefijo=None, trozos=3, seg=20, avance=None, **kw):
     """Antes de convertir entero: unas muestras de 20 s con los MISMOS ajustes. Devuelve (tamaño final estimado / original,
     peor VMAF de las muestras o None). Cuesta un minuto y evita horas en archivos que al final se descartarían."""
     inf = resumen(p, size)
@@ -1122,6 +1122,8 @@ def prueba(src, p, size, codec, engine, perfil, carpeta, medir=True, prefijo=Non
                 q = vmaf_par(enc, ref, rw, rh, ref_f=ref_f)
                 if q is not None:
                     notas.append(q)
+            if avance:                  # para la tarjeta del panel: si no, se queda en «probando 0 %» media hora
+                avance((i + 1) / trozos)
     finally:
         shutil.rmtree(carpeta, ignore_errors=True)
     vid = max(size - bytes_audio(p, dur), size * 0.5)

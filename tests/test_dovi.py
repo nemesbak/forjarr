@@ -191,3 +191,55 @@ class Real(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AccionesFicha(unittest.TestCase):
+    """Acciones de la ficha: Dolby Vision 7 → 8.1 y copiar HDR10+/DV de otro archivo, en el sitio y sin recodificar."""
+
+    def test_81_solo_perfil_7_en_mkv_hevc(self):
+        for info, ruta in (({"codec": "hevc", "dv_perfil": 8}, "a.mkv"), ({"codec": "hevc", "dv_perfil": 7}, "a.mp4"),
+                           ({"codec": "av1", "dv_perfil": 7}, "a.mkv")):
+            with self.assertRaises(ValueError):
+                dovi.a_81(ruta, info)
+
+    def test_81_convierte_descartando_la_capa_de_mejora(self):
+        cmds = []
+        with tempfile.TemporaryDirectory() as d:
+            ruta = os.path.join(d, "p.mkv")
+            open(ruta, "wb").close()
+            with mock.patch.object(dovi, "_run", side_effect=lambda c, **k: cmds.append(c)), \
+                    mock.patch.object(dovi, "herramienta", side_effect=lambda n, **k: n), \
+                    mock.patch.object(dovi, "fotogramas", return_value=10), mock.patch.object(dovi, "fps_de", return_value="24/1"), \
+                    mock.patch.object(dovi, "comprobar"), mock.patch.object(dovi, "perfil_dv_de", return_value=8), \
+                    mock.patch.object(dovi.os, "replace") as rep:
+                dovi.a_81(ruta, {"codec": "hevc", "dv_perfil": 7})
+            conv = next(c for c in cmds if c[0] == "dovi_tool")
+            self.assertEqual(conv[1:5], ["-m", "2", "convert", "--discard"])
+            self.assertEqual(rep.call_args[0][1], ruta)
+
+    def test_81_no_sustituye_si_no_queda_en_8(self):
+        with tempfile.TemporaryDirectory() as d:
+            ruta = os.path.join(d, "p.mkv")
+            open(ruta, "wb").close()
+            with mock.patch.object(dovi, "_run"), mock.patch.object(dovi, "herramienta", side_effect=lambda n, **k: n), \
+                    mock.patch.object(dovi, "fotogramas", return_value=10), mock.patch.object(dovi, "fps_de", return_value="24/1"), \
+                    mock.patch.object(dovi, "comprobar"), mock.patch.object(dovi, "perfil_dv_de", return_value=7), \
+                    mock.patch.object(dovi.os, "replace") as rep:
+                with self.assertRaises(RuntimeError):
+                    dovi.a_81(ruta, {"codec": "hevc", "dv_perfil": 7})
+            rep.assert_not_called()
+
+    def test_copiar_pide_destino_hevc_mkv_y_algo_que_copiar(self):
+        with self.assertRaises(ValueError):
+            dovi.copiar("f.mkv", "d.mkv", {"dv": True}, {"codec": "av1"})
+        with self.assertRaises(ValueError):
+            dovi.copiar("f.mkv", "d.mkv", {"dv": False, "hdr": False}, {"codec": "hevc"})
+
+    def test_copiar_recorta_si_el_destino_no_tiene_bandas(self):
+        with mock.patch.object(dovi, "sacar_rpu") as sr, mock.patch.object(dovi, "perfil_rpu", return_value=8), \
+                mock.patch.object(dovi, "meter") as me:
+            hecho = dovi.copiar("f.mkv", "/x/d.mkv", {"dv": True, "dv_perfil": 7, "height": 2160},
+                                {"codec": "hevc", "height": 1600}, hdr10plus=False)
+        self.assertTrue(sr.call_args.kwargs["recorte"])
+        self.assertEqual(me.call_args.kwargs["original"], "f.mkv")
+        self.assertEqual(hecho, ["Dolby Vision 8"])

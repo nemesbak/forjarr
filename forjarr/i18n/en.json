@@ -923,5 +923,17 @@
  "ev.salud_error": "Health check of {bib} failed: {e}",
  "idioma.nombre": "English",
  "nodos.ceder_max": "Hand it to another machine after (min)",
- "nodos.ceder_max_ayuda": "If a conversion has been paused this long (people watching, a game open…), it stops and another free machine does it. 0 = always wait."
+ "nodos.ceder_max_ayuda": "If a conversion has been paused this long (people watching, a game open…), it stops and another free machine does it. 0 = always wait.",
+ "ev.meta_hecho": "{nombre}: {que} added without re-encoding",
+ "ev.meta_mal": "{nombre}: could not add the metadata, the file is unchanged ({e})",
+ "meta.sin_fuente": "That file does not exist (or it is the same one)",
+ "meta.a81": "Dolby Vision → 8.1",
+ "meta.a81_seguro": "The profile 7 enhancement layer is dropped and it becomes 8.1, without re-encoding. The file is replaced (no recycle bin). Continue?",
+ "meta.copiar": "Copy HDR10+/DV from another file",
+ "meta.copiar_ayuda": "Server path of another release of the SAME video (remux, WEB…). They must match frame by frame; otherwise nothing is touched.",
+ "meta.ruta": "Source file",
+ "meta.dv": "Dolby Vision",
+ "meta.hdr10plus": "HDR10+",
+ "meta.empezado": "Started: the result will show in the activity",
+ "meta.trabajando": "Adding metadata…"
 }

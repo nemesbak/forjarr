@@ -1423,7 +1423,22 @@ async function ficha(id) {
       <button class="btn" onclick="revisar(${r.id}, 'original')">${ico("prohibido")}<span>${t("rev.original")}</span></button>
       <button class="btn" onclick="editorCortes(${r.id})">${ico("tijera")}<span>${t("rev.recortar")}</span></button></div></div>` : ""}
     <div class="botones ficha-acc">${r.estado === "revisar" ? "" : `<button class="btn" onclick="editorCortes(${r.id})">${ico("tijera")}<span>${t("editor.abrir")}</span></button>`}
+      ${r.editor && r.editor.fase === "metadatos" ? `<span class="chip">${t("meta.trabajando")}</span>` : !OCUPADO.includes(r.estado) && (r.estado === "hecho" ? r.codec : i.codec) === "hevc" && /\.mkv$/i.test(r.ruta || "") ? `${i.dv_perfil === 7 && r.estado !== "hecho" ? `<button class="btn" onclick="meta81(${r.id})">${t("meta.a81")}</button>` : ""}<button class="btn" onclick="metaCopiar(${r.id})">${t("meta.copiar")}</button>` : ""}
       ${["pendiente", "ignorado", "saltado", "error"].includes(r.estado) ? `<label class="chk-linea"><input type="checkbox" ${r.revisar ? "checked" : ""} onchange="api('/api/cola/accion', {ids: [${r.id}], accion: this.checked ? 'revisar' : 'no_revisar'}).then(() => toast(t('comun.guardado')))"> ${t("rev.marcar")}</label>` : ""}</div></div>`);
+}
+const OCUPADO = ["en_curso", "cambiando", "troceando", "equipo", "recortando"];
+async function meta81(id) {
+  if (!await dialogo(t("meta.a81_seguro"))) return;
+  const r = await api("/api/metadatos", {id, accion: "dv81"}); r.error ? toast(r.error) : (toast(t("meta.empezado")), cerrar());
+}
+function metaCopiar(id) {
+  modal(`${cabModal(t("meta.copiar"), t("meta.copiar_ayuda"))}<div class="form"><label>${t("meta.ruta")}<input id="meta-ruta" class="mono" placeholder="/media/…/peli.mkv"></label>
+    <label class="chk-linea"><input type="checkbox" id="meta-dv" checked> ${t("meta.dv")}</label><label class="chk-linea"><input type="checkbox" id="meta-hp" checked> ${t("meta.hdr10plus")}</label></div>
+    <div class="modal-pie"><button class="btn plano" onclick="ficha(${id})">${t("comun.cancelar")}</button><button class="btn ascua" onclick="metaCopiarYa(${id})">${ico("ok")}<span>${t("comun.aceptar")}</span></button></div>`);
+}
+async function metaCopiarYa(id) {
+  const r = await api("/api/metadatos", {id, accion: "copiar", fuente: $("#meta-ruta").value, dv: $("#meta-dv").checked, hdr10plus: $("#meta-hp").checked});
+  r.error ? toast(r.error) : (toast(t("meta.empezado")), cerrar());
 }
 async function revisar(id, accion) {
   if (accion === "original" && !await dialogo(t("rev.original_seguro"))) return;

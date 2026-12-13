@@ -213,6 +213,7 @@ def meter(nuevo, rpu=None, hdr10plus=None, tmp=None, original=None):
         _run([herramienta("mkvmerge"), "-q", "-o", out, "--default-duration", f"0:{fps_de(nuevo)}p", v, "-D", nuevo],
              timeout=6 * 3600)
         comprobar(nuevo, out, n0, con_dv=bool(rpu))
+        _mismos_permisos(nuevo, out)
         os.replace(out, nuevo)
     finally:
         _quitar(v, v2, out)
@@ -267,6 +268,89 @@ def poner(viejo, nuevo, info, perfil, tmp=None):
         if not rpu and not js:
             return hecho
         meter(nuevo, rpu, js, tmp=tmp, original=viejo)
+        return hecho
+    finally:
+        _quitar(*(x for x in (rpu, js) if x))
+
+
+def _mismos_permisos(de, a):
+    """El archivo nuevo con el dueño y los permisos del que sustituye (en la biblioteca, para Jellyfin/Emby y las *arr)."""
+    try:
+        st = os.stat(de)
+        os.chmod(a, st.st_mode & 0o7777)
+        os.chown(a, st.st_uid, st.st_gid)
+    except (AttributeError, OSError):
+        pass  # mejor esfuerzo: en Windows no hay chown y el archivo sigue sirviendo
+
+
+def es_hevc_mkv(info, ruta):
+    return info.get("codec") == "hevc" and ruta.lower().endswith(".mkv")
+
+
+def a_81(ruta, info, tmp=None):
+    """Dolby Vision perfil 7 → 8.1 en el sitio, sin recodificar: se queda la capa base con el RPU convertido y se
+    descarta la capa de mejora (lo que reproducen bien casi todos los aparatos). Solo sustituye si todo cuadra."""
+    if not es_hevc_mkv(info, ruta) or info.get("dv_perfil") != 7:
+        raise ValueError("solo un MKV HEVC con Dolby Vision perfil 7")
+    tmp = tmp or os.path.dirname(ruta)
+    base = os.path.join(tmp, ".forjarr-81-" + os.path.basename(ruta))
+    v, v2, out = base + ".hevc", base + ".2.hevc", base + ".mkv"
+    try:
+        n0 = fotogramas(ruta)
+        _a_hevc(ruta, v)
+        _run([herramienta("dovi_tool"), "-m", "2", "convert", "--discard", v, "-o", v2], timeout=6 * 3600)
+        _quitar(v)
+        _run([herramienta("mkvmerge"), "-q", "-o", out, "--default-duration", f"0:{fps_de(ruta)}p", v2, "-D", ruta],
+             timeout=6 * 3600)
+        comprobar(ruta, out, n0, con_dv=True)
+        if perfil_dv_de(out) != 8:
+            raise RuntimeError("Dolby Vision: no ha quedado en perfil 8")
+        _mismos_permisos(ruta, out)
+        os.replace(out, ruta)
+    finally:
+        _quitar(v, v2, out)
+
+
+def perfil_dv_de(f):
+    p = json.loads(_run([ffmpeg_bin("ffprobe"), "-v", "error", "-select_streams", "v:0", "-print_format", "json",
+                         "-show_streams", f], timeout=600).stdout or "{}")
+    for s in p.get("streams", []):
+        for d in s.get("side_data_list") or []:
+            if "dv_profile" in d:
+                return int(d["dv_profile"])
+    return 0
+
+
+def copiar(fuente, destino, info_f, info_d, dv=True, hdr10plus=True):
+    """Copia el Dolby Vision y/o el HDR10+ de «fuente» (otra edición del mismo vídeo: un remux, una WEB) a «destino»,
+    sin recodificar. Tienen que coincidir fotograma a fotograma; si no, falla y «destino» se queda como estaba.
+    Devuelve lo que se ha metido."""
+    if not es_hevc_mkv(info_d, destino):
+        raise ValueError("el destino tiene que ser un MKV HEVC")
+    dv = dv and info_f.get("dv")
+    hdr10plus = hdr10plus and info_f.get("hdr")
+    if not dv and not hdr10plus:
+        raise ValueError("el otro archivo no tiene Dolby Vision ni HDR")
+    tmp = os.path.dirname(destino)
+    marca = ".forjarr-copia-" + os.path.basename(destino)
+    rpu = os.path.join(tmp, marca + ".bin") if dv else None
+    js = os.path.join(tmp, marca + ".json") if hdr10plus else None
+    hecho = []
+    try:
+        if dv:
+            recorte = (info_f.get("height") or 0) != (info_d.get("height") or 0)   # el destino sin bandas negras
+            sacar_rpu(fuente, rpu, info_f.get("dv_perfil") or 8, recorte=recorte, tmp=tmp)
+            hecho.append(f"Dolby Vision {perfil_rpu(rpu)}")
+        if js:
+            try:
+                sacar_hdr10plus(fuente, js, tmp=tmp)
+                hecho.append("HDR10+")
+            except RuntimeError:
+                if not rpu:
+                    raise RuntimeError("el otro archivo no tiene HDR10+")
+                _quitar(js)
+                js = None
+        meter(destino, rpu, js, tmp=tmp, original=fuente)
         return hecho
     finally:
         _quitar(*(x for x in (rpu, js) if x))

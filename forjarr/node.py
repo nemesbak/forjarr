@@ -549,6 +549,10 @@ class Trabajo:
         # en Windows, congelar AMF deja la GPU colgada: se corta y se repite luego
         return not ES_WINDOWS or (psutil is not None and self.motor == "cpu")
 
+    def _avance_prueba(self, x):
+        """Cada tanda de muestras va de 0 a 100 %: con la calidad a medida puede haber varias seguidas."""
+        self.pct = round(x * 100, 1)
+
     def resultado(self, **kw):
         if self._cancel and kw.get("estado") != "hecho":
             # El servidor ya lo devolvió a la cola (reinicio, desconexión): matar ffmpeg no es un fallo
@@ -744,11 +748,12 @@ class Trabajo:
                     fl.write("file '" + os.path.join(carpeta, f"o{k:03d}.mkv").replace("\\", "/").replace("'", "'\\''") + "'\n")
         # prueba previa con muestras: si no va a compensar o no llega a la calidad, se decide ya y no tras horas
         if prf.get("prueba", True) and not trozo and not unir:
-            self.fase = "probando"
+            self.fase, self.pct = "probando", 0.0
             medir = bool(prf.get("vmaf", True) and prf.get("codec") not in veredicto.SIN_AHORRO and self.n.caps.get("vmaf"))
             try:
                 est, qm = encoders.prueba(src, p, d["size"], d["codec"], motor, prf,
                                           os.path.join(encoders.tmpdir(), f"prueba-{self.fid}"), medir=medir,
+                                          avance=self._avance_prueba,
                                           prefijo=None if ES_WINDOWS or not self.n.cfg.get("prioridad_baja", True) else ["nice", "-n", "15"])
             except Exception as e:          # si la prueba falla, se convierte como siempre: las comprobaciones finales siguen
                 est, qm = None, None
@@ -766,7 +771,8 @@ class Trabajo:
                     p2 = dict(prf, calidad={m: int(v) + paso for m, v in base.items()})
                     try:
                         e2, q2 = encoders.prueba(src, p, d["size"], d["codec"], motor, p2,
-                                                 os.path.join(encoders.tmpdir(), f"prueba-{self.fid}"), medir=True)
+                                                 os.path.join(encoders.tmpdir(), f"prueba-{self.fid}"), medir=True,
+                                                 avance=self._avance_prueba)
                     except Exception as e:
                         log(f"[{self.fid}] calidad a medida: {e}")
                         break
@@ -785,7 +791,8 @@ class Trabajo:
                     p2 = dict(prf, calidad={m: max(1, int(v) + paso) for m, v in base.items()})
                     try:
                         e2, q2 = encoders.prueba(src, p, d["size"], d["codec"], motor, p2,
-                                                 os.path.join(encoders.tmpdir(), f"prueba-{self.fid}"), medir=True)
+                                                 os.path.join(encoders.tmpdir(), f"prueba-{self.fid}"), medir=True,
+                                                 avance=self._avance_prueba)
                     except Exception as e:
                         log(f"[{self.fid}] calidad a medida: {e}")
                         break

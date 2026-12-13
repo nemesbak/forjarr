@@ -923,5 +923,17 @@
  "ev.salud_error": "Error al revisar la salud de {bib}: {e}",
  "idioma.nombre": "Español",
  "nodos.ceder_max": "Pasarlo a otro equipo tras (min)",
- "nodos.ceder_max_ayuda": "Si una conversión lleva este tiempo detenida (gente viendo, un juego abierto…), se corta y la hace otro equipo libre. 0 = esperar siempre."
+ "nodos.ceder_max_ayuda": "Si una conversión lleva este tiempo detenida (gente viendo, un juego abierto…), se corta y la hace otro equipo libre. 0 = esperar siempre.",
+ "ev.meta_hecho": "{nombre}: {que} puesto sin recodificar",
+ "ev.meta_mal": "{nombre}: no se han podido poner los metadatos, el archivo se queda como estaba ({e})",
+ "meta.sin_fuente": "No existe ese archivo (o es el mismo)",
+ "meta.a81": "Dolby Vision → 8.1",
+ "meta.a81_seguro": "Se quita la capa de mejora del perfil 7 y queda en 8.1, sin recodificar. El archivo se sustituye (sin papelera). ¿Seguir?",
+ "meta.copiar": "Copiar HDR10+/DV de otro archivo",
+ "meta.copiar_ayuda": "Ruta en el servidor de otra edición del MISMO vídeo (remux, WEB…). Tienen que coincidir fotograma a fotograma; si no, no se toca nada.",
+ "meta.ruta": "Archivo de origen",
+ "meta.dv": "Dolby Vision",
+ "meta.hdr10plus": "HDR10+",
+ "meta.empezado": "En marcha: verás el resultado en la actividad",
+ "meta.trabajando": "Poniendo metadatos…"
 }

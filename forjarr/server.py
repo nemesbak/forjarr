@@ -947,6 +947,36 @@ def editor_recortar(fid, cortes):
                      s=int(f["dur"] - esperado)), "", {"ruta": ruta})
 
 
+OCUPADO = ("en_curso", "cambiando", "troceando", "equipo", "recortando")
+
+
+def metadatos(fid, accion, fuente=None, dv=True, hdr10plus=True):
+    """Acciones de la ficha sobre el archivo tal como está en la biblioteca, sin recodificar: Dolby Vision 7 → 8.1, o
+    copiar el Dolby Vision/HDR10+ de otro archivo del mismo vídeo. dovi.py solo sustituye si todo cuadra."""
+    from . import dovi
+    c = db()
+    f = c.execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
+    ruta, info = f["ruta"], json.loads(f["info"] or "{}")
+    _editor_fase(fid, "metadatos")
+    try:
+        info = info | encoders.resumen(encoders.probe(ruta), os.path.getsize(ruta))   # el de ahora, no el de antes de convertir
+        if accion == "dv81":
+            dovi.a_81(ruta, info)
+            hecho = ["Dolby Vision 8.1"]
+        else:
+            info_f = encoders.resumen(encoders.probe(fuente), os.path.getsize(fuente))
+            hecho = dovi.copiar(fuente, ruta, info_f, info, dv=dv, hdr10plus=hdr10plus)
+        size = os.path.getsize(ruta)
+        nueva = encoders.resumen(encoders.probe(ruta), size)
+        c.execute("UPDATE archivos SET info=?, size=? WHERE id=?", (json.dumps(info | nueva), size, fid))
+    except Exception as e:
+        _editor_fase(fid, "error", error=str(e)[:200])
+        evento("error", t("ev.meta_mal", L(), nombre=os.path.basename(ruta), e=str(e)[:200]), "", {"ruta": ruta})
+        return
+    _editor_fase(fid, None)
+    evento("info", t("ev.meta_hecho", L(), nombre=os.path.basename(ruta), que=", ".join(hecho)), "", {"ruta": ruta})
+
+
 def revision(fid, accion):
     """Aprobar (se cambia como siempre) o quedarse el original (el convertido se borra y no se vuelve a intentar)."""
     f = db().execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
@@ -2037,6 +2067,19 @@ class H(BaseHTTPRequestHandler):
                     return {"error": t("editor.ocupado", L())}
                 threading.Thread(target=editor_recortar, args=(fid, g["cortes"]), daemon=True).start()
             return {"ok": True, "cortes": g["cortes"]}
+        if p == "/api/metadatos":
+            fid, acc = int(d["id"]), d.get("accion")
+            f = c.execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
+            if not f or acc not in ("dv81", "copiar"):
+                return {"error": "no existe"}
+            if f["estado"] in OCUPADO or (EDITOR.get(fid) or {}).get("fase") not in (None, "error"):
+                return {"error": t("editor.ocupado", L())}
+            fuente = (d.get("fuente") or "").strip()
+            if acc == "copiar" and (not os.path.isfile(fuente) or os.path.abspath(fuente) == os.path.abspath(f["ruta"])):
+                return {"error": t("meta.sin_fuente", L())}
+            threading.Thread(target=metadatos, args=(fid, acc, fuente, bool(d.get("dv", True)), bool(d.get("hdr10plus", True))),
+                             daemon=True).start()
+            return {"ok": True}
         if p == "/api/revision":
             return revision(int(d["id"]), d.get("accion"))
         if p == "/api/cola/accion":
