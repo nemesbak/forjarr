@@ -92,7 +92,7 @@ class Poner(unittest.TestCase):
             mock.patch.object(dovi, "iniciales_perdidos", return_value=2),
             mock.patch.object(dovi, "cuadrar_rpu") as cuadrar,
             mock.patch.object(dovi, "_run"),
-            mock.patch.object(dovi, "fps_de", return_value="24/1"),
+            mock.patch.object(dovi, "fps_de", return_value="24/1"), mock.patch.object(dovi, "sin_video_principal", return_value=["-D"]),
             mock.patch.object(dovi, "herramienta"),
             mock.patch.object(dovi, "comprobar"),
             mock.patch.object(dovi.os, "replace"),
@@ -209,7 +209,7 @@ class AccionesFicha(unittest.TestCase):
             open(ruta, "wb").close()
             with mock.patch.object(dovi, "_run", side_effect=lambda c, **k: cmds.append(c)), \
                     mock.patch.object(dovi, "herramienta", side_effect=lambda n, **k: n), \
-                    mock.patch.object(dovi, "fotogramas", return_value=10), mock.patch.object(dovi, "fps_de", return_value="24/1"), \
+                    mock.patch.object(dovi, "fotogramas", return_value=10), mock.patch.object(dovi, "fps_de", return_value="24/1"), mock.patch.object(dovi, "sin_video_principal", return_value=["-D"]), \
                     mock.patch.object(dovi, "comprobar"), mock.patch.object(dovi, "perfil_dv_de", return_value=8), \
                     mock.patch.object(dovi.os, "replace") as rep:
                 dovi.a_81(ruta, {"codec": "hevc", "dv_perfil": 7})
@@ -222,7 +222,7 @@ class AccionesFicha(unittest.TestCase):
             ruta = os.path.join(d, "p.mkv")
             open(ruta, "wb").close()
             with mock.patch.object(dovi, "_run"), mock.patch.object(dovi, "herramienta", side_effect=lambda n, **k: n), \
-                    mock.patch.object(dovi, "fotogramas", return_value=10), mock.patch.object(dovi, "fps_de", return_value="24/1"), \
+                    mock.patch.object(dovi, "fotogramas", return_value=10), mock.patch.object(dovi, "fps_de", return_value="24/1"), mock.patch.object(dovi, "sin_video_principal", return_value=["-D"]), \
                     mock.patch.object(dovi, "comprobar"), mock.patch.object(dovi, "perfil_dv_de", return_value=7), \
                     mock.patch.object(dovi.os, "replace") as rep:
                 with self.assertRaises(RuntimeError):
@@ -255,3 +255,11 @@ class ElegirOrigen(unittest.TestCase):
             self.assertNotIn("archivos", H._explorar(None, d))
             r = H._explorar(None, d, True)
         self.assertEqual((r["dirs"], r["archivos"]), (["sub"], ["a.mkv", "c.MP4"]))
+
+
+class SinVideoPrincipal(unittest.TestCase):
+    def test_conserva_otras_pistas_de_video(self):
+        """Zootopia+ con la carátula como pista de vídeo: con -D se perdía y fallaba (2026-12-13)."""
+        pistas = [{"id": 0, "type": "video"}, {"id": 1, "type": "audio"}, {"id": 6, "type": "video"}]
+        self.assertEqual(dovi.opciones_sin_principal(pistas), ["-d", "6"])
+        self.assertEqual(dovi.opciones_sin_principal(pistas[:2]), ["-D"])

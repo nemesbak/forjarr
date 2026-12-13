@@ -210,13 +210,26 @@ def meter(nuevo, rpu=None, hdr10plus=None, tmp=None, original=None):
                 raise RuntimeError(f"Dolby Vision: {fr} fotogramas en el original y {n0} en el convertido")
             _run([herramienta("dovi_tool"), "inject-rpu", "-i", v, "--rpu-in", rpu, "-o", v2], timeout=6 * 3600)
             os.replace(v2, v)
-        _run([herramienta("mkvmerge"), "-q", "-o", out, "--default-duration", f"0:{fps_de(nuevo)}p", v, "-D", nuevo],
-             timeout=6 * 3600)
+        _run([herramienta("mkvmerge"), "-q", "-o", out, "--default-duration", f"0:{fps_de(nuevo)}p", v]
+             + sin_video_principal(nuevo) + [nuevo], timeout=6 * 3600)
         comprobar(nuevo, out, n0, con_dv=bool(rpu))
         _mismos_permisos(nuevo, out)
         os.replace(out, nuevo)
     finally:
         _quitar(v, v2, out)
+
+
+def opciones_sin_principal(pistas):
+    """Opciones de mkvmerge para tomar de un archivo todo menos su primer vídeo (el que se sustituye). Con -D se perdían
+    las demás pistas de vídeo (una carátula guardada como pista y no como adjunto) y la comprobación fallaba."""
+    videos = [t["id"] for t in pistas if t.get("type") == "video"]
+    resto = videos[1:]
+    return ["-d", ",".join(str(x) for x in resto)] if resto else ["-D"]
+
+
+def sin_video_principal(f):
+    j = json.loads(_run([herramienta("mkvmerge"), "-J", f], timeout=600).stdout or "{}")
+    return opciones_sin_principal(j.get("tracks") or [])
 
 
 def comprobar(antes, despues, n0, con_dv=True):
@@ -300,8 +313,8 @@ def a_81(ruta, info, tmp=None):
         _a_hevc(ruta, v)
         _run([herramienta("dovi_tool"), "-m", "2", "convert", "--discard", v, "-o", v2], timeout=6 * 3600)
         _quitar(v)
-        _run([herramienta("mkvmerge"), "-q", "-o", out, "--default-duration", f"0:{fps_de(ruta)}p", v2, "-D", ruta],
-             timeout=6 * 3600)
+        _run([herramienta("mkvmerge"), "-q", "-o", out, "--default-duration", f"0:{fps_de(ruta)}p", v2]
+             + sin_video_principal(ruta) + [ruta], timeout=6 * 3600)
         comprobar(ruta, out, n0, con_dv=True)
         if perfil_dv_de(out) != 8:
             raise RuntimeError("Dolby Vision: no ha quedado en perfil 8")
