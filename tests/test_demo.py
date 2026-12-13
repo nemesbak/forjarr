@@ -6,6 +6,8 @@ import sys
 import tempfile
 import unittest
 
+from forjarr.common import idiomas
+
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -20,6 +22,11 @@ class Demo(unittest.TestCase):
         self.assertEqual(d["ajustes"]["papelera"], "")          # por defecto, sin papelera
         with open(os.path.join(sal, "index.html"), encoding="utf-8") as f:
             self.assertIn('src="demo.js"', f.read())
+        with open(os.path.join(sal, "i18n", "index.json"), encoding="utf-8") as f:
+            lenguas = json.load(f)
+        self.assertEqual(lenguas, idiomas())
+        for lengua in lenguas:
+            self.assertTrue(os.path.isfile(os.path.join(sal, "i18n", lengua["codigo"] + ".json")))
 
 
 if __name__ == "__main__":
