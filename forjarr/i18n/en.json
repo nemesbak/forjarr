@@ -936,5 +936,14 @@
  "meta.hdr10plus": "HDR10+",
  "meta.empezado": "Started: the result will show in the activity",
  "meta.trabajando": "Adding metadata…",
- "meta.elige": "Pick a video below"
+ "meta.elige": "Pick a video below",
+ "prf.objetivo": "Goal",
+ "prf.obj_calidad": "Quality: only if it looks the same",
+ "prf.obj_espacio": "Space: always convert (like Tdarr)",
+ "prf.objetivo_ayuda": "Quality measures every conversion and keeps the original if it looks worse. Space always converts with the chosen quality, without measuring: faster, but it may look worse.",
+ "prf.espacio_aviso": "Space mode: quality is not measured, no samples are tested and nothing is retried on the CPU. The original is only kept if the new file is not smaller, or if it comes out broken (different duration or tracks).",
+ "prf.fr_espacio": "Always converts without checking quality; the original is kept only if the new file is not smaller.",
+ "prf.k_espacio": "not checked",
+ "plt.espacio": "Save space (like Tdarr)",
+ "plt.espacio_ayuda": "Converts everything without measuring quality. Fastest way to free disk space; may look slightly worse."
 }

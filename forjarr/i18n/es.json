@@ -936,5 +936,14 @@
  "meta.hdr10plus": "HDR10+",
  "meta.empezado": "En marcha: verás el resultado en la actividad",
  "meta.trabajando": "Poniendo metadatos…",
- "meta.elige": "Elige un vídeo abajo"
+ "meta.elige": "Elige un vídeo abajo",
+ "prf.objetivo": "Objetivo",
+ "prf.obj_calidad": "Calidad: solo si se ve igual",
+ "prf.obj_espacio": "Espacio: convertir siempre (como Tdarr)",
+ "prf.objetivo_ayuda": "Calidad mide cada conversión y se queda el original si se ve peor. Espacio convierte siempre con la calidad elegida, sin medir: más rápido, pero puede verse peor.",
+ "prf.espacio_aviso": "Modo espacio: no se mide la calidad, no se prueba con muestras ni se repite con el procesador. Solo se queda el original si el nuevo pesa lo mismo o más, o si sale dañado (duración o pistas distintas).",
+ "prf.fr_espacio": "Convierte siempre, sin comprobar la calidad; solo se queda el original si el nuevo no pesa menos.",
+ "prf.k_espacio": "sin comprobar",
+ "plt.espacio": "Ahorrar espacio (como Tdarr)",
+ "plt.espacio_ayuda": "Convierte todo sin medir la calidad. Lo más rápido para liberar disco; puede verse algo peor."
 }

@@ -18,7 +18,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import cola, discovery, dovi, editor, encoders, modulos, plugins, rar
+from . import cola, discovery, dovi, editor, encoders, modulos, plugins, rar, veredicto
 from . import estadisticas as bps
 from . import nivel as niv
 from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, dentro, ffmpeg_bin, gb, huella, idiomas, leer, log, t
@@ -704,7 +704,7 @@ def coger(n, libres):
             if not cola.asignar(f["id"], n, motor, f["ruta"], f["size"]):
                 break
             return {"fid": f["id"], "ruta": f["ruta"], "size": f["size"], "dur": f["dur"], "motor": motor, "codec": prf["codec"],
-                    "perfil": prf, "parte": cola.Trabajo(f["id"]).salida(f["ruta"]),
+                    "perfil": veredicto.efectivo(prf), "parte": cola.Trabajo(f["id"]).salida(f["ruta"]),
                     "equipo": not copia and not encoders.paso_activo(prf, "hdr10plus")   # los trozos no pasan por «tras»
                     and vale_equipo(n, f, aj, prf["codec"], motor)}
     return None

@@ -69,5 +69,21 @@ class TestFinal(unittest.TestCase):
         self.assertIsNone(v.tras_fallo(SIN_CPU, "nvenc", "x"))      # antes se quedaba «solo CPU» sin CPU en el perfil
 
 
+class TestEspacio(unittest.TestCase):
+    """Objetivo «espacio» (como Tdarr): convertir siempre sin comprobar la calidad; solo que pese menos."""
+    E = dict(PRF, codec="hevc", objetivo="espacio", vmaf=True, prueba=True, calidad_auto=True)
+
+    def test_sin_calidad_ni_cpu(self):
+        e = v.efectivo(self.E)
+        self.assertEqual((e["vmaf"], e["prueba"], e["calidad_auto"], e["a_cpu_si_falla"]), (False, False, False, False))
+        self.assertIsNone(v.final(e, "nvenc", 100, 95, 60.0, 10))          # VMAF 60: se entrega igual
+        self.assertEqual(v.final(e, "nvenc", 100, 101, None, 10)["estado"], "saltado")   # más grande: no
+        self.assertIsNone(v.tras_fallo(e, "nvenc", "x"))
+
+    def test_calidad_no_cambia(self):
+        self.assertIs(v.efectivo(PRF), PRF)
+        self.assertIs(v.efectivo(dict(self.E, codec="copiar"))["prueba"], True)
+
+
 if __name__ == "__main__":
     unittest.main()

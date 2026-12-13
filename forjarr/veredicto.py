@@ -14,6 +14,16 @@ HOLGURA_RITMO = 1.05      # a mitad de conversión: 5 % de tolerancia antes de c
 SIN_AHORRO = ("prores", "dnxhr", "ffv1")
 
 
+def efectivo(prf):
+    """Objetivo «espacio» (como Tdarr): se convierte siempre, sin medir la calidad, sin muestras, sin calidad a medida y
+    sin repetir con el procesador. Solo se exige que el nuevo pese menos que el original; las comprobaciones de que el
+    archivo está entero (duración, pistas) siguen igual. Se aplica en el servidor: los nodos viejos también lo cumplen."""
+    if prf.get("objetivo") != "espacio" or prf.get("codec") in SIN_AHORRO or prf.get("codec") == "copiar":
+        return prf
+    return dict(prf, vmaf=False, vmaf_gpu=0, vmaf_cpu=0, prueba=False, calidad_auto=False, a_cpu_si_falla=False,
+                max_ratio=1.0)
+
+
 def minimo(prf, motor):
     if prf.get("codec") in SIN_AHORRO:
         return 0.0

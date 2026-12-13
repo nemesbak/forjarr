@@ -388,6 +388,7 @@ pre{background:var(--panel2);border-radius:12px;padding:12px 14px;overflow:auto;
 .b-carga i{height:14px;border-radius:2px;background:var(--borde)}.b-carga i.on{background:var(--ok)}
 .b-nom{display:block;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ok-t{color:var(--ok)}
+.atencion-t{color:var(--aviso)}
 .c-carril{display:grid;grid-template-columns:210px minmax(0,1fr);gap:16px;padding:14px 0;border-top:1px solid var(--borde);align-items:start}
 .c-carril:first-child{border:0;padding-top:0}
 .c-chips{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
