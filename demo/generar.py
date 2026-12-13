@@ -159,6 +159,8 @@ def main():
         shutil.rmtree(sal)
     shutil.copytree(os.path.join(RAIZ, "forjarr", "web"), sal)
     shutil.copytree(os.path.join(RAIZ, "forjarr", "i18n"), os.path.join(sal, "i18n"))
+    with open(os.path.join(sal, "i18n", "index.json"), "w", encoding="utf-8") as f:
+        json.dump(server.idiomas(), f, ensure_ascii=False)
     shutil.copy(os.path.join(RAIZ, "demo", "demo.js"), sal)
     with open(os.path.join(sal, "datos.json"), "w", encoding="utf-8") as f:
         json.dump(datos, f, ensure_ascii=False, default=str)

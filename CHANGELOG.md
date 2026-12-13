@@ -17,6 +17,7 @@ a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/fo
 - Live demo with sample data on GitHub Pages.
 
 **Fixes**
+- The live demo includes the server's language index, so the language menu lists every available translation.
 - Interlaced sources are deinterlaced automatically; added audio never invents channels.
 - Attachments (fonts) no longer break encodes when an audio track is added.
 - HEVC level is set with `-level` on every GPU (the bitstream filter broke NVENC with some subtitle SEI).
