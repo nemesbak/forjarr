@@ -1,5 +1,6 @@
 """Editor de cortes y revisión: vista previa que cualquier navegador reproduce, tira de miniaturas, anuncios propuestos
 (negro + silencio a la vez, como Comskip) y recorte sin recodificar (todas las pistas tal cual, al fotograma clave)."""
+import contextlib
 import os
 import re
 import subprocess
@@ -102,10 +103,8 @@ def detectar(src, dur, progreso=None):
     hilo.start()
     for linea in p.stdout:
         if progreso and linea.startswith("out_time_us=") and dur:
-            try:
+            with contextlib.suppress(ValueError):  # mejor esfuerzo: si no se puede, se sigue sin ello
                 progreso(min(99, int(linea.split("=")[1]) / 1e6 / dur * 100))
-            except ValueError:
-                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     p.wait()
     hilo.join(30)
     negros, sil = leer_marcas("".join(err))

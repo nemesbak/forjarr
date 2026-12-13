@@ -22,7 +22,8 @@ from . import cola, discovery, dovi, editor, encoders, modulos, plugins, rar, ve
 from . import estadisticas as bps
 from . import nivel as niv
 from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, dentro, ffmpeg_bin, gb, huella, idiomas, leer, log, t
-from .db import NODO_CFG, PERFILES, ahora, ajuste, ajustes, db, perfil, poner, preparar
+from .db import NODO_CFG, ahora, ajuste, ajustes, db, perfil, perfil_o_base, poner, preparar
+import contextlib
 
 estado_srv = {"freno": None, "escaneando": {}, "salud": {}, "repasar": {}}   # repasar: bid -> cuándo volver a mirar lo reciente
 nodos_vivo = {}      # nid -> {"drenando": bool, "auto": bool} según su último latido
@@ -201,7 +202,7 @@ def escanear(bid):
     bib = c.execute("SELECT * FROM bibliotecas WHERE id=?", (bid,)).fetchone()
     if not bib or estado_srv["escaneando"].get(bid):
         return
-    prf = perfil(bib["perfil"]) or dict(PERFILES[0])
+    prf = perfil_o_base(bib["perfil"])
     estado_srv["escaneando"][bid] = {"vistos": 0, "nuevos": 0}
     c.execute("UPDATE bibliotecas SET escaneando=1 WHERE id=?", (bid,))
     try:
@@ -359,10 +360,8 @@ def suelto_borrar(fid):
     base = os.path.realpath(b["ruta"])
     for r in (f["ruta"], f["original"]):
         if r and os.path.realpath(r).startswith(base + os.sep):
-            try:
+            with contextlib.suppress(OSError):  # mejor esfuerzo: si no se puede, se sigue sin ello
                 os.remove(r)
-            except OSError:
-                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
             dd = os.path.dirname(r)
             if os.path.realpath(dd) != base:
                 shutil.rmtree(dd, ignore_errors=True)   # cada suelto vive en su propia subcarpeta (con sus .srt, si los hay)
@@ -438,7 +437,7 @@ def reconsiderar(bid):
     """Tras cambiar perfil o filtros: lo ignorado/pendiente se vuelve a decidir sin volver a pasar ffprobe."""
     c = db()
     bib = c.execute("SELECT * FROM bibliotecas WHERE id=?", (bid,)).fetchone()
-    prf = perfil(bib["perfil"]) or dict(PERFILES[0])
+    prf = perfil_o_base(bib["perfil"])
     for r in c.execute("SELECT id, ruta, info FROM archivos WHERE biblioteca=? AND estado IN ('pendiente','ignorado')", (bid,)).fetchall():
         inf = json.loads(r["info"] or "{}")
         est, motivo = decidir(bib, r["ruta"], inf, prf)
@@ -612,10 +611,8 @@ def max_dias():
     """Los días de espera más largos de todos los perfiles: lo que aún espera se pone al final del reparto."""
     m = 0.0
     for r in db().execute("SELECT datos FROM perfiles"):
-        try:
+        with contextlib.suppress(ValueError, TypeError, AttributeError):  # mejor esfuerzo: si no se puede, se sigue sin ello
             m = max(m, float((json.loads(r[0]).get("condiciones") or {}).get("min_dias") or 0))
-        except (ValueError, TypeError, AttributeError):
-            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     return m
 
 
@@ -666,7 +663,7 @@ def coger(n, libres):
         if not os.path.exists(f["ruta"]):          # borrado o renombrado por fuera: no repartirlo en bucle
             cola.marcar(f["id"], "error", motivo=t("motivo.desaparecido", L()))
             continue
-        prf = perfiles.get(f["perfil"]) or perfil(f["perfil"]) or dict(PERFILES[0])
+        prf = perfiles.get(f["perfil"]) or perfil_o_base(f["perfil"])
         perfiles[f["perfil"]] = prf
         aj = json.loads(f["ajustes"] or "{}") if f["ajustes"] else {}
         if aj.get("nodo") and aj["nodo"] != n["id"]:      # elegido para otro equipo
@@ -918,11 +915,9 @@ def editor_recortar(fid, cortes):
             raise RuntimeError(f"duración {nueva:.0f} s, se esperaban {esperado:.0f} s")
         st = os.stat(ruta)
         os.chmod(tmp, st.st_mode & 0o7777)
-        try:
+        with contextlib.suppress(AttributeError, OSError):  # mejor esfuerzo: si no se puede, se sigue sin ello
             os.chown(tmp, st.st_uid, st.st_gid)
-        except (AttributeError, OSError):
-            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
-        papelera = ajuste("papelera") if ajuste("original") == "papelera" else ""
+        papelera = ajuste("papelera")
         if papelera:
             destino = en_papelera(papelera, ruta)
             os.makedirs(os.path.dirname(destino), exist_ok=True)
@@ -941,7 +936,7 @@ def editor_recortar(fid, cortes):
             os.remove(vieja)
     c.execute("UPDATE archivos SET espera=NULL, cortes=NULL WHERE id=?", (fid,))
     bib = c.execute("SELECT * FROM bibliotecas WHERE id=?", (f["biblioteca"],)).fetchone()
-    alta(c, bib, ruta, perfil(f["bperfil"]) or dict(PERFILES[0]))
+    alta(c, bib, ruta, perfil_o_base(f["bperfil"]))
     _editor_fase(fid, None)
     evento("info", t("ev.recortado", L(), nombre=os.path.basename(ruta), n=len(cortes),
                      s=int(f["dur"] - esperado)), "", {"ruta": ruta})
@@ -1046,14 +1041,12 @@ def cambiar(fid, parte, n, d):
     f = db().execute("SELECT a.*, b.perfil, b.nombre AS bib FROM archivos a JOIN bibliotecas b ON b.id=a.biblioteca WHERE a.id=?",
                      (fid,)).fetchone()
     if not f:                       # su biblioteca se borró mientras se convertía: el original no se toca
-        try:
+        with contextlib.suppress(OSError):  # mejor esfuerzo: si no se puede, se sigue sin ello
             os.remove(parte)
-        except OSError:
-            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         cola.marcar(fid, "error", motivo="cambiar: la biblioteca ya no existe", nodo=None)
         return
     viejo = f["ruta"]
-    prf = perfil(f["perfil"]) or dict(PERFILES[0])
+    prf = perfil_o_base(f["perfil"])
     if prf.get("conservar_nombre"):     # mismo nombre (solo cambia la extensión si cambia el contenedor): las *arr no ven nada nuevo
         nuevo = os.path.splitext(viejo)[0] + "." + (prf.get("contenedor") or "mkv")
     else:
@@ -1074,17 +1067,13 @@ def cambiar(fid, parte, n, d):
         fotogramas(fid, viejo, parte, f["dur"])
         st = os.stat(viejo)
         os.chmod(parte, st.st_mode & 0o7777)
-        try:
+        with contextlib.suppress(AttributeError, OSError):  # mejor esfuerzo: si no se puede, se sigue sin ello
             os.chown(parte, st.st_uid, st.st_gid)
-        except (AttributeError, OSError):
-            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         # «conservar fecha» (como Tdarr): Emby/Jellyfin no lo suben a «recién añadido» ni las *arr lo ven como nuevo
         os.utime(parte, (st.st_atime, st.st_mtime) if prf.get("conservar_fecha") else None)
     except Exception as e:
-        try:
+        with contextlib.suppress(OSError):  # mejor esfuerzo: si no se puede, se sigue sin ello
             os.remove(parte)
-        except OSError:
-            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         cola.marcar(fid, "pendiente" if "ya no está" not in str(e) else "error", motivo=f"cambiar: {e}"[:300], nodo=None)
         evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=e), n["nombre"])
         return
@@ -1099,14 +1088,12 @@ def cambiar(fid, parte, n, d):
         if metidos:
             evento("info", t("ev.metadatos", L(), nombre=os.path.basename(viejo), que=", ".join(metidos)), n["nombre"])
     except Exception as e:      # el original se queda: mejor sin convertir que convertido sin lo que se pidió conservar
-        try:
+        with contextlib.suppress(OSError):  # mejor esfuerzo: si no se puede, se sigue sin ello
             os.remove(parte)
-        except OSError:
-            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         cola.marcar(fid, "error", motivo=f"metadatos: {e}"[:300], nodo=None)
         evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=e), n["nombre"])
         return
-    papelera = ajuste("papelera") if ajuste("original") == "papelera" else ""
+    papelera = ajuste("papelera")
     try:
         sustituir(viejo, nuevo, parte, papelera)
     except OSError as e:            # el original sigue (o ha vuelto) en su sitio: no se queda colgado en «cambiando»
@@ -1459,10 +1446,8 @@ def probar_perfil(prf, q=""):
         return {"ok": True, "archivo": os.path.basename(f["ruta"]), "motor": motor, "seg": round(time.time() - t0, 1), "antes": pistas(p), "despues": pistas(sale),
                 "size": f["size"], "estimado": est, "cmd": cmd}
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.remove(out)
-        except OSError:
-            pass
 
 
 def nodo_interno():
@@ -1566,7 +1551,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(b)))
                 self.end_headers()
                 self.wfile.write(b)
-                return
+                return None
             if p == "/nodo.ps1":                 # instalador de Windows con la dirección de este servidor ya puesta
                 host = self.headers.get("Host") or f"{self.server.server_address[0]}:{HTTP_PORT}"
                 proto = self.headers.get("X-Forwarded-Proto") or "http"
@@ -1580,7 +1565,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(b)))
                 self.end_headers()
                 self.wfile.write(b)
-                return
+                return None
             if not p.startswith("/api/"):
                 return self._estatico(p)
             if p == "/api/sesion":
@@ -1637,7 +1622,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", "max-age=86400")
                 self.end_headers()
                 self.wfile.write(b)
-                return
+                return None
             if p == "/api/archivo":
                 r = db().execute("SELECT * FROM archivos WHERE id=?", (int(q["id"]),)).fetchone()
                 if not r:
@@ -1691,7 +1676,7 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(b)))
             self.end_headers()
             self.wfile.write(b)
-            return
+            return None
         if f and (EDITOR.get(fid) or {}).get("fase") != "tira":
             threading.Thread(target=editor_tira, args=(fid,), daemon=True).start()
         return self._json({"esperar": True}, 202)
@@ -1871,7 +1856,7 @@ class H(BaseHTTPRequestHandler):
             o = json.loads(opc) if opc else {}
         except ValueError:
             o = {}
-        prf = (perfil(int(o["perfil"])) if str(o.get("perfil") or "").isdigit() else None) or perfil(b["perfil"]) or dict(PERFILES[0])
+        prf = (perfil(int(o["perfil"])) if str(o.get("perfil") or "").isdigit() else None) or perfil_o_base(b["perfil"])
         aj = {k: o[k] for k in ("perfil", "codec", "calidad", "alto", "motor", "nodo", "siempre") if o.get(k) not in (None, "", False)}
         fid = alta(c, b, ruta, prf, prioridad=1000, ajustes=aj or None)
         f = c.execute("SELECT estado, motivo FROM archivos WHERE id=?", (fid,)).fetchone()
@@ -1908,7 +1893,7 @@ class H(BaseHTTPRequestHandler):
                     self.send_header("Content-Length", str(len(b)))
                     self.end_headers()
                     self.wfile.write(b)
-                    return
+                    return None
                 time.sleep(1)
                 return self._json({"ok": False}, 401)
             if not self._sesion_ok():

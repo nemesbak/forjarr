@@ -1106,7 +1106,6 @@ VISTAS.ajustes = async function () {
       ${campo("clave", "clave", a.clave, t("aj.clave"), {ayuda: t("aj.clave_ayuda"), ph: t("aj.sin_clave")})}
       ${campo("seleccion", "estilo_equipos", ESTILO.equipos, t("aj.estilo_equipos"), {valores: [["c", t("aj.estilo_c")], ["a", t("aj.estilo_a")], ["b", t("aj.estilo_b")]], ayuda: t("aj.estilo_panel_ayuda")})}`)}
     ${seccion(t("aj.sec_cola"), `${campo("seleccion", "orden", a.orden, t("aj.orden"), {valores: [["grande", t("aj.orden_grande")], ["pequeno", t("aj.orden_pequeno")], ["ruta", t("aj.orden_ruta")], ["antiguo", t("aj.orden_antiguo")]]})}
-      ${campo("seleccion", "original", a.original, t("aj.original"), {valores: [["borrar", t("aj.original_borrar")], ["papelera", t("aj.original_papelera")]]})}
       ${campo("texto", "papelera", a.papelera, t("aj.papelera"), {ayuda: t("aj.papelera_ayuda"), ph: "/mnt/user/forjarr-papelera"})}
       ${campo("bool", "descomprimir", a.descomprimir !== false, t("aj.descomprimir"), {ayuda: t("aj.descomprimir_ayuda")})}
       ${campo("bool", "rar_borrar", a.rar_borrar !== false, t("aj.rar_borrar"))}`)}
@@ -1127,7 +1126,7 @@ VISTAS.ajustes = async function () {
 };
 async function guardarAjustes() {
   const d = {};
-  [["nombre"], ["idioma"], ["clave"], ["orden"], ["original"], ["papelera"], ["max_intentos", "numero"], ["resumen_hora", "numero"], ["caduca_nodo", "numero"],
+  [["nombre"], ["idioma"], ["clave"], ["orden"], ["papelera"], ["max_intentos", "numero"], ["resumen_hora", "numero"], ["caduca_nodo", "numero"],
     ["url_publica"], ["descomprimir", "bool"], ["rar_borrar", "bool"], ["auto_aceptar", "bool"], ["nodo_interno", "bool"], ["en_equipo", "bool"], ["headscale_url"]].forEach(([k, tp]) => d[k] = leer(k, tp));
   cambiarEstilo("equipos", leer("estilo_equipos"));
   await api("/api/ajustes", d); toast(t("comun.guardado")); $("#aj-barra")?.classList.add("oculto");

@@ -1,6 +1,7 @@
 """Level HEVC exagerado en archivos ya hechos: AMF (y conversores viejos) escribían 5.2 hasta en 1080p y teles Android con
 decodificador hasta 5.1 rechazan el archivo. Se reescribe solo la etiqueta (remux con hevc_metadata, sin recodificar),
 se comprueba que pistas y duración siguen iguales y se cambia el archivo de golpe."""
+import contextlib
 import os
 import shutil
 import subprocess
@@ -74,10 +75,8 @@ def arreglar(ruta, info, n=None, intercalar=False):
         st = os.stat(ruta)
         shutil.copymode(ruta, tmp)
         if hasattr(os, "chown"):                       # Windows no tiene dueños: solo en Linux
-            try:
+            with contextlib.suppress(OSError):  # mejor esfuerzo: si no se puede, se sigue sin ello
                 os.chown(tmp, st.st_uid, st.st_gid)
-            except OSError:
-                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         os.replace(tmp, ruta)
     finally:
         if os.path.exists(tmp):

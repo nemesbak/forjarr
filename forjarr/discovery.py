@@ -4,6 +4,7 @@ El servidor escucha UDP en el puerto 8109. Un nodo sin servidor configurado mand
 servidor le contesta con su nombre y su puerto HTTP. La IP sale del propio paquete de respuesta.
 Requisito: el contenedor del servidor en red «host» (los broadcast no atraviesan el NAT de Docker).
 """
+import contextlib
 import json
 import socket
 import threading
@@ -52,10 +53,8 @@ def buscar(espera=3.0):
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     s.settimeout(espera)
     for b in _broadcasts():
-        try:
+        with contextlib.suppress(OSError):  # mejor esfuerzo: si no se puede, se sigue sin ello
             s.sendto(PREGUNTA, (b, DISCOVERY_PORT))
-        except OSError:
-            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     vistos = {}
     try:
         while True:

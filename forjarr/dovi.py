@@ -15,6 +15,7 @@ original se queda como estaba.
 Herramientas: dovi_tool y hdr10plus_tool (quietvoid, MIT) y mkvmerge (MKVToolNix). En Docker vienen en la imagen; en
 Windows, dovi_tool y hdr10plus_tool se bajan solas la primera vez y mkvmerge se busca donde lo instala MKVToolNix.
 """
+import contextlib
 import io
 import json
 import os
@@ -152,10 +153,8 @@ def sacar_hdr10plus(src, js, tmp=None):
 
 def _quitar(*fs):
     for f in fs:
-        try:
+        with contextlib.suppress(OSError):  # mejor esfuerzo: si no se puede, se sigue sin ello
             os.remove(f)
-        except OSError:
-            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
 
 
 def fps_de(f):

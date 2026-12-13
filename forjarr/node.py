@@ -3,6 +3,7 @@
 Funciona en Docker (Linux) y en Windows (python -m forjarr node). Sin dependencias; psutil es opcional (en Windows permite
 congelar la CPU sin perder lo hecho).
 """
+import contextlib
 import http.client
 import json
 import os
@@ -580,10 +581,8 @@ class Trabajo:
             for f in [getattr(self, "tmp_src", None), getattr(self, "tmp_out", None), getattr(self, "prog", None),
                       getattr(self, "tmp_lista", None)] + (getattr(self, "tmp_portadas", None) or []):
                 if f and os.path.exists(f):
-                    try:
+                    with contextlib.suppress(OSError):  # mejor esfuerzo: si no se puede, se sigue sin ello
                         os.remove(f)
-                    except OSError:
-                        pass  # mejor esfuerzo: si no se puede, se sigue sin ello
             with self.n._lock:
                 self.n.trabajos.pop(self.fid, None)
 
@@ -881,7 +880,7 @@ class Trabajo:
                 self._subir(out)
             self.resultado(estado="trozo_ok", seg=seg, nuevo=nuevo)
             log(f"[{self.fid}] trozo {trozo['n'] + 1}/{trozo['total']} listo en {seg // 60} min")
-            return
+            return None
         q = None
         if prf.get("vmaf", True) and prf.get("codec") not in veredicto.SIN_AHORRO and self.n.caps.get("vmaf"):
             self.fase = "VMAF"

@@ -3,6 +3,7 @@
 Motores (engine): nvenc (NVIDIA), amf (AMD), qsv (Intel Quick Sync), vaapi (Intel/AMD en Linux), cpu (x265 / SVT-AV1 / x264).
 Los de GPU ocupan «hueco de GPU» en el nodo y cpu ocupa «hueco de CPU».
 """
+import contextlib
 import json
 import os
 import platform
@@ -485,10 +486,8 @@ def sacar_portadas(src, p, carpeta):
         ruta = os.path.join(carpeta, f"portada-{len(out)}-{re.sub(r'[^A-Za-z0-9_.-]', '', nombre)}")
         # MKV: el adjunto está en la cabecera; -dump_attachment lo escribe sin leer el resto (Resident Evil y Warcraft
         # 4K por la red: descodificarlo tardaba más de 5 min). ffmpeg sale con error por no tener salida: da igual.
-        try:
+        with contextlib.suppress(Exception):  # mejor esfuerzo: si no se puede, se sigue sin ello
             run([ffmpeg_bin(), "-v", "error", "-y", f"-dump_attachment:{x['index']}", ruta, "-i", src], timeout=120)
-        except Exception:
-            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
         if not (os.path.isfile(ruta) and os.path.getsize(ruta) > 0):   # MP4: la carátula es una pista de vídeo de verdad
             run([ffmpeg_bin(), "-v", "error", "-y", "-i", src, "-map", f"0:{x['index']}", "-frames:v", "1",
                  "-c:v", "png" if ext == "png" else "mjpeg", "-q:v", "2", "-f", "image2", ruta], timeout=300)
@@ -651,10 +650,7 @@ def pistas(p, perfil):
           and not (perfil.get("quitar_comentarios") and _comentario(s))]
     if au and not a2:
         a2 = au
-    if perfil.get("quitar_subs"):
-        s2 = []
-    else:
-        s2 = [s for s in su if not isub or lang(s) in _SIN_IDIOMA or lang(s) in isub]
+    s2 = [] if perfil.get("quitar_subs") else [s for s in su if not isub or lang(s) in _SIN_IDIOMA or lang(s) in isub]
     return a2, s2
 
 
@@ -1083,10 +1079,8 @@ def bytes_audio(p, dur):
     b = 0
     for s in p.get("streams", []):
         if s.get("codec_type") in ("audio", "subtitle"):
-            try:
+            with contextlib.suppress(ValueError):  # mejor esfuerzo: si no se puede, se sigue sin ello
                 b += int(s.get("bit_rate") or (s.get("tags") or {}).get("BPS") or 0) / 8 * dur
-            except ValueError:
-                pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     return b
 
 

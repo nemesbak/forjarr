@@ -1,4 +1,5 @@
 """Forjarr — piezas compartidas por el servidor y los nodos."""
+import contextlib
 import json
 import os
 import re
@@ -46,10 +47,8 @@ def huella():
 
 if ES_WINDOWS:          # la consola de Windows (cp1252) revienta con «→», emojis, etc.
     for _s in (sys.stdout, sys.stderr):
-        try:
+        with contextlib.suppress(AttributeError, ValueError):  # mejor esfuerzo: si no se puede, se sigue sin ello
             _s.reconfigure(encoding="utf-8", errors="replace")
-        except (AttributeError, ValueError):
-            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
 
     # Todo en segundo plano: en Windows cada ffmpeg/ffprobe/nvidia-smi abriría su propia ventana de consola.
     # Se añade CREATE_NO_WINDOW a cualquier proceso que lance Forjarr (también subprocess.run, que usa Popen).

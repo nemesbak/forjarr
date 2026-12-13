@@ -1,4 +1,5 @@
 """Base de datos del servidor (SQLite en /config/forjarr.db)."""
+import contextlib
 import json
 import os
 import secrets
@@ -19,8 +20,7 @@ AJUSTES = {
     "clave": "",                    # contraseña de la interfaz (vacía = sin contraseña)
     "api_key": "",
     "nodo_interno": True,           # el propio servidor también convierte
-    "original": "borrar",           # borrar | papelera
-    "papelera": "",                 # carpeta para los originales si original = papelera
+    "papelera": "",                 # carpeta para los originales; vacía = el original se borra
     "descomprimir": True,           # .rar completos de las bibliotecas: se abren en su carpeta
     "rar_borrar": True,             # y luego se borran los volúmenes
     "orden": "grande",              # grande | pequeno | ruta | antiguo
@@ -28,8 +28,8 @@ AJUSTES = {
     "resumen_hora": 9,
     "caduca_nodo": 180,             # s sin latido -> lo del nodo vuelve a la cola
     "nombre": "Forjarr",
-    "en_equipo": True,
-    "headscale_url": "",            # si usas Headscale en vez de Tailscale: su dirección (para la invitación)              # los archivos largos se reparten en trozos entre los equipos con el mismo motor
+    "en_equipo": True,              # los archivos largos se reparten en trozos entre los equipos con el mismo motor
+    "headscale_url": "",            # si usas Headscale en vez de Tailscale: su dirección (para la invitación)
 }
 
 PERFILES = [
@@ -92,13 +92,14 @@ def preparar():
                 "ajustes TEXT",                                                 # opciones propias de un archivo (sueltos)
                 "cortes TEXT", "revisar INTEGER DEFAULT 0", "espera TEXT",
                 "stats INTEGER DEFAULT 0", "nivel INTEGER DEFAULT 0"):      # editor de cortes y cola «Revisar»
-        try:
+        with contextlib.suppress(sqlite3.OperationalError):  # mejor esfuerzo: si no se puede, se sigue sin ello
             c.execute(f"ALTER TABLE archivos ADD COLUMN {col}")
-        except sqlite3.OperationalError:
-            pass  # mejor esfuerzo: si no se puede, se sigue sin ello
     if not c.execute("SELECT 1 FROM perfiles LIMIT 1").fetchone():
         for p in PERFILES:
             c.execute("INSERT INTO perfiles(datos) VALUES(?)", (json.dumps(p, ensure_ascii=False),))
+    if ajuste("original") == "borrar":      # antes había dos ajustes (original + papelera): ahora basta la carpeta
+        poner("papelera", "")
+    c.execute("DELETE FROM ajustes WHERE k='original'")
     if not ajuste("api_key"):
         poner("api_key", secrets.token_hex(16))
     # lo que hacía el propio servidor vuelve a la cola; lo de los otros nodos sigue: si vuelven a dar señales de vida,
@@ -123,6 +124,11 @@ def ajustes():
 
 def poner(k, v):
     db().execute("INSERT OR REPLACE INTO ajustes VALUES(?,?)", (k, json.dumps(v, ensure_ascii=False)))
+
+
+def perfil_o_base(pid):
+    """El perfil, o el primero de fábrica si ya no existe."""
+    return perfil(pid) or dict(PERFILES[0])
 
 
 def perfil(pid):
