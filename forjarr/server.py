@@ -1612,7 +1612,7 @@ class H(BaseHTTPRequestHandler):
                 a["clave"] = "********" if a.get("clave") else ""
                 return self._json(a)
             if p == "/api/explorar":
-                return self._json(self._explorar(q.get("ruta") or "/"))
+                return self._json(self._explorar(q.get("ruta") or "/", bool(q.get("archivos"))))
             if p == "/api/sueltos":
                 return self._json(sueltos_lista())
             m = re.match(r"/api/bibliotecas/(\d+)/estadisticas$", p)
@@ -1743,13 +1743,18 @@ class H(BaseHTTPRequestHandler):
         return sorted(out, key=lambda x: (["filtro", "integracion", "freno", "aviso"].index(x.get("tipo", "aviso"))
                                           if x.get("tipo") in ("filtro", "integracion", "freno", "aviso") else 9, x["id"]))
 
-    def _explorar(self, ruta):
+    def _explorar(self, ruta, archivos=False):
+        """Carpetas de «ruta» y, con archivos, también sus vídeos (para elegir el origen en la ficha)."""
         ruta = os.path.normpath(ruta)
         try:
-            dirs = sorted(d for d in os.listdir(ruta) if os.path.isdir(os.path.join(ruta, d)) and not d.startswith("."))
+            todo = sorted(d for d in os.listdir(ruta) if not d.startswith("."))
         except OSError:
-            dirs = []
-        return {"ruta": ruta, "padre": os.path.dirname(ruta), "dirs": dirs[:500]}
+            todo = []
+        dirs = [d for d in todo if os.path.isdir(os.path.join(ruta, d))]
+        out = {"ruta": ruta, "padre": os.path.dirname(ruta), "dirs": dirs[:500]}
+        if archivos:
+            out["archivos"] = [d for d in todo if os.path.splitext(d)[1].lower() in VIDEO_EXT and not d.startswith(".forjarr-") and os.path.isfile(os.path.join(ruta, d))][:500]
+        return out
 
     def _fuente(self, fid):
         """Descarga del original para nodos que no ven la biblioteca (admite Range para reanudar)."""

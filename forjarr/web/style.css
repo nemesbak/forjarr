@@ -277,6 +277,7 @@ pre{background:var(--panel2);border-radius:12px;padding:12px 14px;overflow:auto;
 .explorador div:last-child{border:0}
 .explorador div:hover{background:var(--panel2)}
 .explorador .ico{color:var(--tenue)}
+.explorador div.elegido{background:var(--panel2);font-weight:600}
 
 /* modal */
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(3px);display:flex;align-items:flex-start;justify-content:center;z-index:50;overflow:auto;padding:6vh 16px}

@@ -935,5 +935,6 @@
  "meta.dv": "Dolby Vision",
  "meta.hdr10plus": "HDR10+",
  "meta.empezado": "Started: the result will show in the activity",
- "meta.trabajando": "Adding metadata…"
+ "meta.trabajando": "Adding metadata…",
+ "meta.elige": "Pick a video below"
 }

@@ -243,3 +243,15 @@ class AccionesFicha(unittest.TestCase):
         self.assertTrue(sr.call_args.kwargs["recorte"])
         self.assertEqual(me.call_args.kwargs["original"], "f.mkv")
         self.assertEqual(hecho, ["Dolby Vision 8"])
+
+
+class ElegirOrigen(unittest.TestCase):
+    def test_explorar_lista_videos_si_se_piden(self):
+        from forjarr.server import H
+        with tempfile.TemporaryDirectory() as d:
+            for n in ("a.mkv", "b.txt", ".forjarr-x.mkv", "c.MP4"):
+                open(os.path.join(d, n), "w").close()
+            os.mkdir(os.path.join(d, "sub"))
+            self.assertNotIn("archivos", H._explorar(None, d))
+            r = H._explorar(None, d, True)
+        self.assertEqual((r["dirs"], r["archivos"]), (["sub"], ["a.mkv", "c.MP4"]))

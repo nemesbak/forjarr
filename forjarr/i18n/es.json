@@ -935,5 +935,6 @@
  "meta.dv": "Dolby Vision",
  "meta.hdr10plus": "HDR10+",
  "meta.empezado": "En marcha: verás el resultado en la actividad",
- "meta.trabajando": "Poniendo metadatos…"
+ "meta.trabajando": "Poniendo metadatos…",
+ "meta.elige": "Elige un vídeo abajo"
 }

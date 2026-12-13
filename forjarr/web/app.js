@@ -1431,12 +1431,22 @@ async function meta81(id) {
   if (!await dialogo(t("meta.a81_seguro"))) return;
   const r = await api("/api/metadatos", {id, accion: "dv81"}); r.error ? toast(r.error) : (toast(t("meta.empezado")), cerrar());
 }
-function metaCopiar(id) {
-  modal(`${cabModal(t("meta.copiar"), t("meta.copiar_ayuda"))}<div class="form"><label>${t("meta.ruta")}<input id="meta-ruta" class="mono" placeholder="/media/…/peli.mkv"></label>
+async function metaCopiar(id) {
+  const r = await api(`/api/archivo?id=${id}`);
+  modal(`${cabModal(t("meta.copiar"), t("meta.copiar_ayuda"))}<div class="form"><div class="campo ancho"><label for="meta-ruta">${t("meta.ruta")}</label><input id="meta-ruta" class="mono" readonly placeholder="${t("meta.elige")}"><div id="meta-exp"></div></div>
     <label class="chk-linea"><input type="checkbox" id="meta-dv" checked> ${t("meta.dv")}</label><label class="chk-linea"><input type="checkbox" id="meta-hp" checked> ${t("meta.hdr10plus")}</label></div>
     <div class="modal-pie"><button class="btn plano" onclick="ficha(${id})">${t("comun.cancelar")}</button><button class="btn ascua" onclick="metaCopiarYa(${id})">${ico("ok")}<span>${t("comun.aceptar")}</span></button></div>`);
+  explorarArchivo((r.ruta || "/").replace(/[\/][^\/]*$/, "") || "/", r.ruta);
+}
+// elegir el archivo de origen: carpetas y vídeos del servidor (rutas en data-, nunca dentro de un onclick)
+async function explorarArchivo(ruta, propio) {
+  const d = await api("/api/explorar?archivos=1&ruta=" + encodeURIComponent(ruta)), base = d.ruta.replace(/\/$/, "");
+  $("#meta-exp").innerHTML = `<div class="explorador"><div data-dir="${esc(d.padre)}">${ico("arriba")}<span>..</span></div>${d.dirs.map(x => `<div data-dir="${esc(base + "/" + x)}">${ico("bibliotecas")}<span>${esc(x)}</span></div>`).join("")}${(d.archivos || []).filter(x => base + "/" + x !== propio).map(x => `<div data-fich="${esc(base + "/" + x)}" class="${$("#meta-ruta").value === base + "/" + x ? "elegido" : ""}">${ico("play")}<span>${esc(x)}</span></div>`).join("")}</div>`;
+  $("#meta-exp").querySelectorAll("[data-dir]").forEach(el => el.onclick = () => explorarArchivo(el.dataset.dir, propio));
+  $("#meta-exp").querySelectorAll("[data-fich]").forEach(el => el.onclick = () => { $("#meta-ruta").value = el.dataset.fich; $("#meta-exp").querySelectorAll(".elegido").forEach(x => x.classList.remove("elegido")); el.classList.add("elegido"); });
 }
 async function metaCopiarYa(id) {
+  if (!$("#meta-ruta").value) return toast(t("meta.elige"), "mal");
   const r = await api("/api/metadatos", {id, accion: "copiar", fuente: $("#meta-ruta").value, dv: $("#meta-dv").checked, hdr10plus: $("#meta-hp").checked});
   r.error ? toast(r.error) : (toast(t("meta.empezado")), cerrar());
 }
