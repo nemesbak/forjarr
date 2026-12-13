@@ -42,7 +42,9 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/forjarr
             name=docker.io/nemesbak/forjarr,enable=${{ steps.hub.outcome == 'success' }}
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
+            # latest = la última versión publicada (lo que usa la gente); develop = lo último de main, para probar
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=raw,value=develop,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=sha,format=short
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7

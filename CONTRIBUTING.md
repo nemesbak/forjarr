@@ -15,6 +15,8 @@ Thanks for helping! / ¡Gracias por ayudar!
     FORJARR_CONFIG=./dev-config python -m forjarr server      # panel at http://localhost:8108
     python demo/generar.py _site && python -m http.server -d _site   # the demo, with sample data
 
+Everything happens on `main` (pull requests go there). The `latest` image is only updated when a version is released; every push to `main` builds the `develop` image.
+
 Good first issues are labelled [`good first issue`](https://github.com/nemesbak/forjarr/labels/good%20first%20issue).
 Questions go to [Discussions](https://github.com/nemesbak/forjarr/discussions); security problems, see `SECURITY.md`.
 

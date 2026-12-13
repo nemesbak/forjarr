@@ -83,6 +83,8 @@ docker run -d --name forjarr --network host --restart unless-stopped \
 
 Hace falta la red del host para que los nodos encuentren el servidor por el puerto UDP 8109. Sin tarjeta NVIDIA, quita `--runtime=nvidia`; con Intel o AMD en Linux, añade `--device /dev/dri`.
 
+`latest` es siempre la última versión publicada (ver [CHANGELOG](CHANGELOG.md)). Si quieres probar lo último antes de que salga, usa `develop`; también puedes fijar una versión, por ejemplo `1.2.0`.
+
 ## Docker Compose
 
 ```yaml

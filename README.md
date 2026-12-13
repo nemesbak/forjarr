@@ -83,6 +83,8 @@ docker run -d --name forjarr --network host --restart unless-stopped \
 
 Host networking is needed so nodes can find the server over UDP port 8109. Without an NVIDIA card, remove `--runtime=nvidia`; for Intel or AMD on Linux, add `--device /dev/dri`.
 
+`latest` is always the latest release (see the [CHANGELOG](CHANGELOG.md)). To try what is coming before it is released, use `develop`; you can also pin a version, e.g. `1.2.0`.
+
 ## Docker Compose
 
 ```yaml
