@@ -27,7 +27,7 @@
  "aj.orden_pequeno": "Smallest first",
  "aj.orden_ruta": "By folder",
  "aj.papelera": "Recycle folder",
- "aj.papelera_ayuda": "Leave it empty and the original is deleted when done. Set a folder to keep originals there by date; empty it whenever you like.",
+ "aj.papelera_ayuda": "Sorted by date. Empty it whenever you like: Forjarr never empties it by itself.",
  "aj.resumen_hora": "Daily summary time",
  "aj.resumen_hora_ayuda": "Used by notification plugins (0-23).",
  "aj.sec_cola": "Queue and files",
@@ -942,5 +942,8 @@
  "prf.fr_espacio": "Always converts without checking quality; the original is kept only if the new file is not smaller.",
  "prf.k_espacio": "not checked",
  "plt.espacio": "Save space (like Tdarr)",
- "plt.espacio_ayuda": "Converts everything without measuring quality. Fastest way to free disk space; may look slightly worse."
+ "plt.espacio_ayuda": "Converts everything without measuring quality. Fastest way to free disk space; may look slightly worse.",
+ "aj.usar_papelera": "Keep originals in a recycle bin",
+ "aj.usar_papelera_ayuda": "Off (the usual): the original is deleted as soon as the new file has been checked. Turn it on if you would rather keep it for a while, just in case.",
+ "aj.papelera_falta": "Enter the recycle bin folder or turn it off."
 }

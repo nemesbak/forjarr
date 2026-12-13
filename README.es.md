@@ -6,6 +6,7 @@ Reduce tu biblioteca a HEVC o AV1 con todos los equipos que tengas,<br>
 sin cambiar nunca un archivo por otro que haya salido peor.
 </p>
 <p align="center">
+<a href="https://nemesbak.github.io/forjarr/"><b>▶ Ver la demo</b></a> ·
 <a href="README.md">Read in English</a> ·
 <a href="#instalación-rápida">Instalación rápida</a> ·
 <a href="#docker-compose">Docker Compose</a> ·

@@ -27,7 +27,7 @@
  "aj.orden_pequeno": "Primero los más pequeños",
  "aj.orden_ruta": "Por carpeta",
  "aj.papelera": "Carpeta papelera",
- "aj.papelera_ayuda": "Déjala vacía y el original se borra al terminar. Si pones una carpeta, se guarda ahí ordenado por fecha; vacíala cuando quieras.",
+ "aj.papelera_ayuda": "Se ordena por fecha. Vacíala cuando quieras: Forjarr no la vacía solo.",
  "aj.resumen_hora": "Hora del resumen diario",
  "aj.resumen_hora_ayuda": "Para los plugins de avisos (0-23).",
  "aj.sec_cola": "Cola y archivos",
@@ -942,5 +942,8 @@
  "prf.fr_espacio": "Convierte siempre, sin comprobar la calidad; solo se queda el original si el nuevo no pesa menos.",
  "prf.k_espacio": "sin comprobar",
  "plt.espacio": "Ahorrar espacio (como Tdarr)",
- "plt.espacio_ayuda": "Convierte todo sin medir la calidad. Lo más rápido para liberar disco; puede verse algo peor."
+ "plt.espacio_ayuda": "Convierte todo sin medir la calidad. Lo más rápido para liberar disco; puede verse algo peor.",
+ "aj.usar_papelera": "Guardar los originales en una papelera",
+ "aj.usar_papelera_ayuda": "Apagado (lo normal): el original se borra en cuanto el nuevo está comprobado. Enciéndelo si prefieres guardarlo un tiempo por si acaso.",
+ "aj.papelera_falta": "Escribe la carpeta de la papelera o apágala."
 }

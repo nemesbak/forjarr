@@ -1106,7 +1106,8 @@ VISTAS.ajustes = async function () {
       ${campo("clave", "clave", a.clave, t("aj.clave"), {ayuda: t("aj.clave_ayuda"), ph: t("aj.sin_clave")})}
       ${campo("seleccion", "estilo_equipos", ESTILO.equipos, t("aj.estilo_equipos"), {valores: [["c", t("aj.estilo_c")], ["a", t("aj.estilo_a")], ["b", t("aj.estilo_b")]], ayuda: t("aj.estilo_panel_ayuda")})}`)}
     ${seccion(t("aj.sec_cola"), `${campo("seleccion", "orden", a.orden, t("aj.orden"), {valores: [["grande", t("aj.orden_grande")], ["pequeno", t("aj.orden_pequeno")], ["ruta", t("aj.orden_ruta")], ["antiguo", t("aj.orden_antiguo")]]})}
-      ${campo("texto", "papelera", a.papelera, t("aj.papelera"), {ayuda: t("aj.papelera_ayuda"), ph: "/mnt/user/forjarr-papelera"})}
+      ${campo("bool", "usar_papelera", !!a.papelera, t("aj.usar_papelera"), {ayuda: t("aj.usar_papelera_ayuda")})}
+      <div id="aj-pap" class="${a.papelera ? "" : "oculto"}">${campo("texto", "papelera", a.papelera, t("aj.papelera"), {ayuda: t("aj.papelera_ayuda"), ph: "/mnt/user/forjarr-papelera"})}</div>
       ${campo("bool", "descomprimir", a.descomprimir !== false, t("aj.descomprimir"), {ayuda: t("aj.descomprimir_ayuda")})}
       ${campo("bool", "rar_borrar", a.rar_borrar !== false, t("aj.rar_borrar"))}`)}
     ${seccion(t("aj.sec_nodos"), `${campo("bool", "auto_aceptar", a.auto_aceptar, t("aj.auto_aceptar"), {ayuda: t("aj.auto_aceptar_ayuda")})}
@@ -1121,6 +1122,7 @@ VISTAS.ajustes = async function () {
       <div class="campo fila"><div class="fila-t"><label for="api-key">API</label><div class="ayuda">${t("aj.api_ayuda")}</div></div><div class="fila-c con-boton"><input readonly id="api-key" value="${esc(a.api_key)}" class="mono"><button class="btn btn-icono" title="${t("comun.copiar")}" onclick="copiar('api-key')">${ico("copiar")}</button></div></div>`)}
     </details>
     <div class="barra-guardar oculto" id="aj-barra"><span>${t("comun.sin_guardar")}</span><button class="btn plano" onclick="VISTAS.ajustes()">${t("comun.deshacer")}</button><button class="btn ascua" onclick="guardarAjustes()">${ico("ok")}<span>${t("comun.guardar")}</span></button></div></div>`;
+  $("#f_usar_papelera").addEventListener("change", e => { $("#aj-pap").classList.toggle("oculto", !e.target.checked); if (e.target.checked) $("#f_papelera").focus(); });
   const ver = () => $("#aj-barra").classList.remove("oculto");
   $("#aj").addEventListener("input", ver); $("#aj").addEventListener("change", ver);
 };
@@ -1128,6 +1130,8 @@ async function guardarAjustes() {
   const d = {};
   [["nombre"], ["idioma"], ["clave"], ["orden"], ["papelera"], ["max_intentos", "numero"], ["resumen_hora", "numero"], ["caduca_nodo", "numero"],
     ["url_publica"], ["descomprimir", "bool"], ["rar_borrar", "bool"], ["auto_aceptar", "bool"], ["nodo_interno", "bool"], ["en_equipo", "bool"], ["headscale_url"]].forEach(([k, tp]) => d[k] = leer(k, tp));
+  if (!leer("usar_papelera", "bool")) d.papelera = "";
+  else if (!d.papelera.trim()) { $("#f_papelera").focus(); return toast(t("aj.papelera_falta"), "mal"); }
   cambiarEstilo("equipos", leer("estilo_equipos"));
   await api("/api/ajustes", d); toast(t("comun.guardado")); $("#aj-barra")?.classList.add("oculto");
   if (d.idioma !== LANG) cambiarIdioma(d.idioma);

@@ -6,6 +6,7 @@ Shrink your media library to HEVC or AV1 using every machine you own,<br>
 without ever replacing a file that came out worse.
 </p>
 <p align="center">
+<a href="https://nemesbak.github.io/forjarr/"><b>▶ Try the demo</b></a> ·
 <a href="README.es.md">Leer en castellano</a> ·
 <a href="#quick-start">Quick start</a> ·
 <a href="#docker-compose">Docker Compose</a> ·
