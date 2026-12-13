@@ -39,6 +39,7 @@ Además, Forjarr es exigente con la calidad. La mayoría de herramientas convier
 | Varios equipos | ✅ gratis, sin límite | ✅ | ❌ | ✅ (de pago) |
 | Equipos sin carpetas compartidas | ✅ sin límite de tamaño | de pago | — | ✅ |
 | VMAF antes de sustituir | ✅ el peor de 3 trozos | plugin | ❌ | plugin |
+| O convertir siempre, sin medir (solo espacio) | ✅ objetivo «Espacio» | ✅ | ✅ | ✅ |
 | Repetir con CPU si la GPU no da la calidad | ✅ | ❌ | ❌ | ❌ |
 | Se aparta si alguien ve algo o juega | ✅ | ❌ | ❌ | ❌ |
 | Sonarr/Radarr: reescaneo y renombrado | ✅ | plugin | plugin | ✅ |

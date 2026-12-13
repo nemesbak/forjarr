@@ -39,6 +39,7 @@ Forjarr is also opinionated about quality. Most tools convert and hope; Forjarr 
 | Several machines | ✅ free, unlimited | ✅ | ❌ | ✅ (paid tiers) |
 | Nodes without shared storage | ✅ no size cap | paid | — | ✅ |
 | VMAF check before replacing | ✅ worst of 3 segments | plugin | ❌ | plugin |
+| Or always convert, no checks (space only) | ✅ «Space» goal | ✅ | ✅ | ✅ |
 | GPU → CPU retry when quality falls short | ✅ | ❌ | ❌ | ❌ |
 | Pauses while someone streams / games | ✅ | ❌ | ❌ | ❌ |
 | Sonarr/Radarr rescan and rename | ✅ | plugin | plugin | ✅ |
