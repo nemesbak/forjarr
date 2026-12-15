@@ -19,7 +19,7 @@ Solo biblioteca estándar.
 import os
 import subprocess
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 
 AUD = b"\x00\x00\x01\x46\x01"           # delimitador de unidad de acceso HEVC (lo inserta hevc_metadata=aud=insert)
 SEI = b"\x00\x00\x01\x4e\x01"           # NAL SEI prefijo
@@ -126,19 +126,39 @@ def orden_presentacion(dec, pts):
     return [dec[k] for k in sorted(range(len(dec)), key=lambda k: pts[k])]
 
 
-def extraer(src, ffmpeg, ffprobe):
-    """[payload o None] por fotograma mostrado de la pista de vídeo HEVC de src."""
-    pr = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts", "-of", "csv=p=0",
-                         src], capture_output=True, text=True, timeout=7200)
-    pts = [int(x.split(",")[0]) for x in pr.stdout.split() if x.split(",")[0].lstrip("-").isdigit()]
-    ff = subprocess.Popen([ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-i", src, "-map", "0:v:0", "-c", "copy",
-                           "-bsf:v", "hevc_mp4toannexb,hevc_metadata=aud=insert", "-f", "hevc", "-"],
+def pts_de_framecrc(f):
+    """pts de cada paquete (orden de decodificación) de un archivo framecrc de ffmpeg."""
+    pts = []
+    with open(f, encoding="utf-8", errors="replace") as fh:
+        for linea in fh:
+            if linea.startswith("#"):
+                continue
+            c = [x.strip() for x in linea.split(",")]
+            if len(c) >= 3 and c[2].lstrip("-").isdigit():
+                pts.append(int(c[2]))
+    return pts
+
+
+def extraer(src, ffmpeg, ffprobe, carpeta=None):
+    """[payload o None] por fotograma mostrado de la pista de vídeo HEVC de src.
+    UNA sola lectura del original: la misma pasada de ffmpeg da el flujo (para los SEI) y los pts (framecrc). Antes eran
+    dos (ffprobe + ffmpeg): con 4K por la red, 33 GB leídos de más por película."""
+    crc = os.path.join(carpeta or os.path.dirname(os.path.abspath(src)), f"hdr10p-{os.getpid()}-{id(src)}.crc")
+    ff = subprocess.Popen([ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-y", "-i", src,
+                           "-map", "0:v:0", "-c", "copy", "-bsf:v", "hevc_mp4toannexb,hevc_metadata=aud=insert",
+                           "-f", "hevc", "-",
+                           "-map", "0:v:0", "-c", "copy", "-f", "framecrc", crc],
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
-        dec = payloads_de_unidades(unidades(ff.stdout))
+        try:
+            dec = payloads_de_unidades(unidades(ff.stdout))
+        finally:
+            ff.stdout.close()
+            ff.wait()
+        pts = pts_de_framecrc(crc) if os.path.isfile(crc) else []
     finally:
-        ff.stdout.close()
-        ff.wait()
+        if os.path.exists(crc):
+            os.remove(crc)
     return orden_presentacion(dec, pts)
 
 
@@ -289,11 +309,12 @@ def comando_montaje(ffmpeg, fps_txt, obu, out, tmp):
             "-map_metadata", "1", "-c", "copy", "-max_interleave_delta", "0", "-f", "matroska", tmp]
 
 
-def aplicar(src, out, ffmpeg, ffprobe, log=print):
-    """Mete en out (AV1 ya convertido) el HDR10+ de src (HEVC o AV1). Devuelve un texto para el registro; lanza si no cuadra."""
+def aplicar(src, out, ffmpeg, ffprobe, log=print, carpeta=None):
+    """Mete en out (AV1 ya convertido) el HDR10+ de src (HEVC o AV1). Devuelve un texto para el registro; lanza si no cuadra.
+    carpeta: temporal local del nodo para el flujo .obu (si out está en una carpeta de red, no se escribe y relee allí)."""
     codec, nuevo = codec_de(ffprobe, src), codec_de(ffprobe, out)
     if codec == "hevc":
-        hp = extraer(src, ffmpeg, ffprobe)
+        hp = extraer(src, ffmpeg, ffprobe, carpeta)
     elif codec == "av1":
         hp = extraer_av1(src, ffmpeg)
     else:
@@ -305,6 +326,8 @@ def aplicar(src, out, ffmpeg, ffprobe, log=print):
         return f"HDR10+: meterlo en {nuevo} aún no está hecho (el original lo traía en {con} fotogramas)"
     obus = [obu_t35(x) if x else None for x in hp]
     obu, tmp = out + ".hdr10p.obu", out + ".hdr10p.mkv"
+    if carpeta and os.path.isdir(carpeta) and _libre(carpeta) > os.path.getsize(out) * 1.2:
+        obu = os.path.join(carpeta, os.path.basename(out) + ".hdr10p.obu")
     try:
         p = subprocess.Popen([ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-i", out, "-map", "0:v:0", "-c", "copy",
                               "-f", "obu", "-"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -347,12 +370,21 @@ def aplicar(src, out, ffmpeg, ffprobe, log=print):
     return texto
 
 
+def _libre(d):
+    import shutil
+    try:
+        return shutil.disk_usage(d).free
+    except OSError:
+        return 0
+
+
 # ── etapas del paso ────────────────────────────────────────────────────────────────────────────────────────────────
 def _tras(x, ctx):
     from .. import encoders as E
     if (ctx.get("perfil") or {}).get("contenedor", "mkv") != "mkv":
         return "HDR10+: solo en MKV"
-    return aplicar(ctx["src"], ctx["out"], E.ffmpeg_bin(), E.ffmpeg_bin("ffprobe"), ctx.get("log") or print)
+    return aplicar(ctx["src"], ctx["out"], E.ffmpeg_bin(), E.ffmpeg_bin("ffprobe"), ctx.get("log") or print,
+                   carpeta=E.tmpdir())
 
 
 PASOS = [
