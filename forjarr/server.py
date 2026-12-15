@@ -524,6 +524,9 @@ def corregir_nivel(f, escribir=True):
         if not n and not mal:
             ok, msg = encoders.salud(ruta, dur, rapido=True, solo_video=True) if dur else (True, "")   # como el «health check» de Tdarr
             if not ok and ("rror" in msg or msg.startswith("ffmpeg")):     # un tiempo agotado no cuenta
+                ahora = c.execute("SELECT ruta FROM archivos WHERE id=?", (f["id"],)).fetchone()
+                if not ahora or ahora["ruta"] != ruta or not os.path.isfile(ruta):
+                    return False    # se estaba sustituyendo mientras se miraba: el nuevo se mira en la siguiente vuelta
                 c.execute("UPDATE archivos SET nivel=6 WHERE id=?", (f["id"],))
                 evento("error", t("ev.salud_vieja" if f["estado"] == "hecho" else "ev.salud_original", L(),
                                   f=os.path.basename(ruta)))
