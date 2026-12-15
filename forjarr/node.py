@@ -363,7 +363,8 @@ class Nodo:
             log(f"ffmpeg al día: {e}")
 
     def motivo_pausa(self, motor=None):
-        if self.cfg.get("ceder", True) and self.freno:
+        # el freno (alguien transcodificando en el servidor) solo para la GPU: la CPU sigue
+        if self.cfg.get("ceder", True) and self.freno and motor in encoders.GPU_ENGINES:
             return self.freno
         p = procesos_activos(self.cfg.get("pausar_si"))
         if p and not (self.cfg.get("pausar_solo_gpu") and motor not in encoders.GPU_ENGINES):
@@ -386,7 +387,7 @@ class Nodo:
                         ocupado = bool(self.trabajos)
                     if not ocupado:
                         self.actualizar()
-                elif getattr(self, "cfg_recibida", False) and not self.pausa and en_horario(self.cfg.get("horario")) and not self.motivo_pausa("cpu" if self.cfg.get("pausar_solo_gpu") else None):
+                elif getattr(self, "cfg_recibida", False) and not self.pausa and en_horario(self.cfg.get("horario")) and not self.motivo_pausa("cpu"):
                     lib = self.libres()
                     if self.motivo_pausa("nvenc"):        # el juego para la GPU; la CPU puede seguir
                         lib["gpu"] = 0
