@@ -19,7 +19,7 @@ Solo biblioteca estándar.
 import os
 import subprocess
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 AUD = b"\x00\x00\x01\x46\x01"           # delimitador de unidad de acceso HEVC (lo inserta hevc_metadata=aud=insert)
 SEI = b"\x00\x00\x01\x4e\x01"           # NAL SEI prefijo
@@ -316,12 +316,21 @@ def aplicar(src, out, ffmpeg, ffprobe, log=print):
         if abs(tus - len(hp)) > 2 or metidos < con - 2:
             raise RuntimeError(f"HDR10+: {tus} fotogramas en el nuevo, {len(hp)} en el original, metidos {metidos}/{con}")
         # vídeo con HDR10+ + todo lo demás del convertido (audio, subtítulos, adjuntos, capítulos, metadatos)
-        if con_dv(ffprobe, out):    # SVT-AV1 lo dejó como perfil 10: ffmpeg no sabe montarlo desde OBU suelto, mkvmerge sí
-            from ..dovi import herramienta
-            r = subprocess.run([herramienta("mkvmerge", bajar=False), "-q", "-o", tmp, "--default-duration",
-                                f"0:{fps(ffprobe, out)}p", obu, "-D", out], capture_output=True, text=True, timeout=7200)
+        # Se monta con mkvmerge siempre que esté: ffmpeg se queda colgado con algunas películas (La guerra de las
+        # galaxias 4K: tras el 1.er fotograma deja de leer el OBU y no escribe nada) y no sabe montar el perfil 10 de DV
+        from ..dovi import FaltaHerramienta, herramienta
+        dv = con_dv(ffprobe, out)
+        try:
+            mkvmerge = herramienta("mkvmerge", bajar=False)
+        except FaltaHerramienta:
+            if dv:
+                raise
+            mkvmerge = None
+        if mkvmerge:
+            r = subprocess.run([mkvmerge, "-q", "-o", tmp, "--default-duration", f"0:{fps(ffprobe, out)}p", obu, "-D", out],
+                               capture_output=True, text=True, timeout=7200)
             r.returncode = 0 if r.returncode == 1 else r.returncode        # 1 = avisos
-            if not r.returncode and not con_dv(ffprobe, tmp):
+            if not r.returncode and dv and not con_dv(ffprobe, tmp):
                 raise RuntimeError("HDR10+: al volver a montar se ha perdido el Dolby Vision")
         else:
             r = subprocess.run(comando_montaje(ffmpeg, fps(ffprobe, out), obu, out, tmp), capture_output=True, text=True,
