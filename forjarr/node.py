@@ -382,15 +382,23 @@ class Nodo:
         while True:
             try:
                 espera = 20
+                gpu_mientras = False
                 if self.drenando:
                     with self._lock:
                         ocupado = bool(self.trabajos)
+                        cpu_vivo = any(t.motor == "cpu" for t in self.trabajos.values())
                     if not ocupado:
                         self.actualizar()
-                elif getattr(self, "cfg_recibida", False) and not self.pausa and en_horario(self.cfg.get("horario")) and not self.motivo_pausa("cpu"):
+                    # un trabajo de CPU (una 4K) puede tardar horas: mientras, la GPU sigue con trabajos cortos y
+                    # la actualización llega igual al acabar la CPU
+                    gpu_mientras = cpu_vivo
+                if (gpu_mientras or not self.drenando) and getattr(self, "cfg_recibida", False) and not self.pausa \
+                        and en_horario(self.cfg.get("horario")) and not self.motivo_pausa("cpu"):
                     lib = self.libres()
                     if self.motivo_pausa("nvenc"):        # el juego para la GPU; la CPU puede seguir
                         lib["gpu"] = 0
+                    if gpu_mientras:
+                        lib["cpu"] = 0
                     if lib["gpu"] or lib["cpu"]:
                         r = self.api("/api/nodo/pedir", {"libres": lib})
                         tr = r.get("trabajo")
