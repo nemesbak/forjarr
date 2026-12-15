@@ -205,9 +205,13 @@ def salud(f, dur, rapido=True, solo_video=False):
     solo_video: tras convertir el audio va copiado del original; sus errores (al saltar a mitad de DTS/TrueHD) no son
     culpa de la conversión. Devuelve (ok, mensaje)."""
     try:
-        probe(f)
+        info = probe(f)
     except Exception as e:
         return False, str(e)[-300:]
+    # ffmpeg descodifica algo de cada pista al abrir el archivo: con solo_video, los avisos de los descodificadores de
+    # audio o subtítulos («[eac3 @ 0x…] expacc 125 is out-of-range») no cuentan
+    ajenos = {f"[{s.get('codec_name')} @" for s in info.get("streams", []) if s.get("codec_type") != "video"} \
+        if solo_video else set()
     trozos = [None] if not rapido or not dur or dur < 60 else [0, max(0, dur / 2 - 5), max(0, dur - 15)]
     for ss in trozos:
         cmd = [ffmpeg_bin(), "-hide_banner", "-nostdin", "-v", "error"]
@@ -215,7 +219,8 @@ def salud(f, dur, rapido=True, solo_video=False):
             cmd += ["-ss", f"{ss:.1f}", "-t", "10"]
         cmd += ["-i", f, "-map", "0:v:0"] + ([] if solo_video else ["-map", "0:a?"]) + ["-f", "null", "-"]
         r = run(cmd, timeout=600 if rapido else 6 * 3600)
-        err = "\n".join(l for l in (r.stderr or "").splitlines() if l.strip())
+        err = "\n".join(l for l in (r.stderr or "").splitlines()
+                        if l.strip() and not any(l.startswith(a) for a in ajenos))
         if r.returncode or err:
             return False, (err or f"ffmpeg {r.returncode}")[-300:]
     return True, ""
