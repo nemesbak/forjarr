@@ -3,6 +3,11 @@
 Every version of Forjarr, newest first. The version shown in the web panel comes from `forjarr/common.py`;
 a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/forjarr:<version>`.
 
+## 1.2.3 — 2026-12-16
+
+**Improvements**
+- HDR10+ step (1.4.0): the original is read once instead of twice (packet timestamps come from the same ffmpeg pass), and the temporary video stream goes to the node's local temp folder when there is room. A 4K film converted by a network node saves tens of GB of reads per file.
+
 ## 1.2.2 — 2026-12-15
 
 **Fixes**
