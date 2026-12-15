@@ -744,7 +744,7 @@ class Trabajo:
             prf["_recorte"] = encoders.detectar_bandas(src, fi["dur"], fi.get("width"), fi.get("height"))
             log(f"[{self.fid}] bandas negras: {prf['_recorte'] or 'no hay'}")
         if (prf.get("contenedor") or "mkv") == "mkv" and not trozo:
-            p["_portadas"] = encoders.sacar_portadas(src, p, encoders.tmpdir())
+            p["_portadas"] = encoders.sacar_portadas(src, p, encoders.tmpdir(), prefijo=f"{self.fid}-")
             self.tmp_portadas = [x["ruta"] for x in p["_portadas"]]
         lista = None
         if unir:                # los trozos convertidos por el equipo se juntan con el audio y subtítulos del original

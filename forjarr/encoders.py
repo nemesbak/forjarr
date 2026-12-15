@@ -478,7 +478,7 @@ def detectar_bandas(f, dur, ancho, alto, muestras=8):
     return f"crop={w}:{h}:{x0}:{y0}"
 
 
-def sacar_portadas(src, p, carpeta):
+def sacar_portadas(src, p, carpeta, prefijo=""):
     """MKV: la carátula es un adjunto que ffmpeg presenta como pista de vídeo y no sabe volver a guardar como adjunto.
     Se saca a un archivo para que comando() la vuelva a adjuntar. Devuelve [{"ruta", "mime", "nombre"}]."""
     out = []
@@ -488,7 +488,8 @@ def sacar_portadas(src, p, carpeta):
         tags = x.get("tags") or {}
         ext = "png" if x.get("codec_name") == "png" else "jpg"
         nombre = tags.get("filename") or f"cover.{ext}"
-        ruta = os.path.join(carpeta, f"portada-{len(out)}-{re.sub(r'[^A-Za-z0-9_.-]', '', nombre)}")
+        # prefijo (el trabajo): dos conversiones a la vez en la misma carpeta no se pisan ni se borran la carátula
+        ruta = os.path.join(carpeta, f"portada-{prefijo}{len(out)}-{re.sub(r'[^A-Za-z0-9_.-]', '', nombre)}")
         # MKV: el adjunto está en la cabecera; -dump_attachment lo escribe sin leer el resto (Resident Evil y Warcraft
         # 4K por la red: descodificarlo tardaba más de 5 min). ffmpeg sale con error por no tener salida: da igual.
         with contextlib.suppress(Exception):  # mejor esfuerzo: si no se puede, se sigue sin ello
