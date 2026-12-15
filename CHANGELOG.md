@@ -3,6 +3,14 @@
 Every version of Forjarr, newest first. The version shown in the web panel comes from `forjarr/common.py`;
 a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/forjarr:<version>`.
 
+## 1.2.2 — 2026-12-15
+
+**Fixes**
+- HDR10+ in AV1: the video is always remuxed with mkvmerge when available. ffmpeg could hang after the first frame with some 4K films and never write the file.
+- A node waiting to update behind a long CPU encode keeps its GPU busy with short jobs instead of idling for hours.
+- Environment failures (permission denied, disk full, file gone) are no longer retried on CPU, and a GPU encode that crashes is reported as a failure, not as "the GPU falls short".
+- Two encodes running at the same time no longer delete each other's cover art.
+
 ## 1.2.1 — 2026-12-15
 
 **Fixes**
