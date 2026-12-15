@@ -3,6 +3,14 @@
 Every version of Forjarr, newest first. The version shown in the web panel comes from `forjarr/common.py`;
 a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/forjarr:<version>`.
 
+## 1.2.1 — 2026-12-15
+
+**Fixes**
+- "Pause while someone watches a transcode" now pauses only the node's GPU; CPU encodes keep running.
+- The background check no longer reports "converted by Forjarr and now fails to decode" when the file was being replaced while it was read.
+- The video-only health check ignores errors from audio/subtitle decoders (audio copied as is from the original, e.g. damaged EAC3), so converted files are no longer flagged for problems they inherited.
+- CI runs a real encode inside the image.
+
 ## 1.2.0 — 2026-12-13
 
 **Dolby Vision and HDR10+**
