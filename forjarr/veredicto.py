@@ -71,9 +71,19 @@ def a_ritmo(prf, motor, size, escrito, pct, seg=None):
     return _o_cpu(prf, motor, txt, {"motivo": txt, "seg": seg})
 
 
+# fallos del entorno (permisos, disco, archivo que ya no está): con el procesador fallaría igual, no se repite en CPU
+ENTORNO = ("permission denied", "no such file", "no space left", "read-only file system", "access is denied",
+           "winerror 2", "winerror 3", "winerror 5")
+
+
+def es_entorno(error):
+    e = str(error).lower()
+    return any(x in e for x in ENTORNO)
+
+
 def tras_fallo(prf, motor, error):
     """ffmpeg terminó con error. None = es un fallo de verdad (cuenta como intento)."""
-    if a_cpu(prf, motor):
+    if a_cpu(prf, motor) and not es_entorno(error):
         return {"estado": "solo_cpu", "motivo": f"{motor}: ffmpeg {error}"[:500]}
     return None
 

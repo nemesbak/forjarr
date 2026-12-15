@@ -846,7 +846,8 @@ def resultado(n, d):
         evento("saltado", t("ev.saltado", L(), nombre=nombre, motivo=motivo), n["nombre"], {"ruta": f["ruta"]})
     elif est == "solo_cpu":
         cola.devolver(fid, solo_cpu=1, motivo=motivo)
-        evento("info", t("ev.a_cpu", L(), nombre=nombre, motivo=motivo[:100]), n["nombre"])
+        clave = "ev.a_cpu_fallo" if ": ffmpeg" in (motivo or "") else "ev.a_cpu"   # se rompió ≠ no llega a la calidad
+        evento("info", t(clave, L(), nombre=nombre, motivo=motivo[:100]), n["nombre"])
     elif est == "devolver":
         cola.devolver(fid, motivo=motivo or None)
     else:
