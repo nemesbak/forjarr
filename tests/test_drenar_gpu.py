@@ -1,4 +1,5 @@
 """Con versión nueva pendiente y una conversión larga de CPU en marcha, la GPU sigue pidiendo trabajo (solo GPU)."""
+import contextlib
 import threading
 import types
 import unittest
@@ -25,10 +26,8 @@ def nodo(trabajos):
 
 def una_vuelta(n):
     with mock.patch.object(node.time, "sleep", side_effect=Basta), mock.patch.object(node, "despierto"):
-        try:
+        with contextlib.suppress(Basta):
             n.bucle_trabajo()
-        except Basta:
-            pass
 
 
 class DrenarGpu(unittest.TestCase):
