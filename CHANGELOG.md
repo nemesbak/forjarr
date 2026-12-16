@@ -3,6 +3,11 @@
 Every version of Forjarr, newest first. The version shown in the web panel comes from `forjarr/common.py`;
 a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/forjarr:<version>`.
 
+## 1.2.5 — 2026-12-16
+
+**Fixes**
+- HEVC level check: files skipped because they were hard-linked to a seeding download are checked again once a day; when the download is gone they get fixed like any other file (before, they were skipped forever).
+
 ## 1.2.4 — 2026-12-16
 
 **Changes**
