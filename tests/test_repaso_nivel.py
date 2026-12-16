@@ -79,3 +79,22 @@ class Orden(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnlazadosVuelven(unittest.TestCase):
+    def test_sin_enlace_vuelven_a_la_cola_una_vez_al_dia(self):
+        """nivel 4 (enlazado con una descarga) nunca se volvía a mirar aunque la descarga se borrase (2026-12-16)."""
+        d = tempfile.mkdtemp()
+        suelto, enlazado = os.path.join(d, "a.mkv"), os.path.join(d, "b.mkv")
+        for x in (suelto, enlazado):
+            open(x, "wb").close()
+        os.link(enlazado, os.path.join(d, "b-descarga.mkv"))
+        c = mock.MagicMock()
+        c.execute.return_value.fetchall.return_value = [{"id": 1, "ruta": suelto}, {"id": 2, "ruta": enlazado},
+                                                        {"id": 3, "ruta": os.path.join(d, "no-esta.mkv")}]
+        with mock.patch.object(server, "db", return_value=c), mock.patch.object(server, "_enlazados_mirados", [0.0]):
+            self.assertEqual(server.volver_a_mirar_enlazados(), 1)
+            self.assertEqual(server.volver_a_mirar_enlazados(), 0)      # hasta mañana, nada
+        cambios = [x for x in c.execute.call_args_list if "nivel=0" in x[0][0]]
+        self.assertEqual([x[0][1] for x in cambios], [(1,)])
+        shutil.rmtree(d, ignore_errors=True)

@@ -554,6 +554,22 @@ SQL_NIVEL = ("SELECT id, ruta, estado FROM archivos WHERE estado IN ('hecho','ig
              "ORDER BY COALESCE(nivel,0)=5 DESC, estado='hecho' DESC, fecha DESC LIMIT 1")
 
 
+_enlazados_mirados = [0.0]
+
+
+def volver_a_mirar_enlazados():
+    """nivel 4 = enlazado con una descarga que siembra (no se toca). Cuando la descarga se borra, el archivo ya se puede
+    arreglar: una vez al día los que existen y ya no están enlazados vuelven a la cola del repaso."""
+    if time.time() - _enlazados_mirados[0] < 86400:
+        return 0
+    _enlazados_mirados[0] = time.time()
+    ids = [r["id"] for r in db().execute("SELECT id, ruta FROM archivos WHERE nivel=4").fetchall()
+           if os.path.isfile(r["ruta"]) and os.stat(r["ruta"]).st_nlink == 1]
+    for i in ids:
+        db().execute("UPDATE archivos SET nivel=0 WHERE id=? AND nivel=4", (i,))
+    return len(ids)
+
+
 def bucle_nivel():
     """Repaso de level, intercalado y descodificación: de noche arregla, de día solo mira (y más despacio)."""
     from .db import poner
@@ -569,9 +585,11 @@ def bucle_nivel():
                 f = db().execute(SQL_NIVEL.format("0,5" if noche else "0")).fetchone()
             if f:
                 hechos += corregir_nivel(f, escribir=noche)
-            elif hechos:
-                evento("info", t("ev.nivel", L(), n=hechos))
-                hechos = 0
+            else:
+                if hechos:
+                    evento("info", t("ev.nivel", L(), n=hechos))
+                    hechos = 0
+                volver_a_mirar_enlazados()
         except Exception:
             traceback.print_exc()
         time.sleep((2 if noche else 15) if f else 300)
