@@ -3,6 +3,14 @@
 Every version of Forjarr, newest first. The version shown in the web panel comes from `forjarr/common.py`;
 a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/forjarr:<version>`.
 
+## 1.2.4 — 2026-12-16
+
+**Changes**
+- New installs: the built-in profiles and every profile template keep the original file name (like Tdarr). Renaming "x264" to "h265" made Sonarr/Radarr see a new file and could leave Jellyfin with broken episodes. Existing installs are not changed; it is a per-profile option.
+
+**Fixes**
+- Windows nodes with the `FFMPEG` variable set no longer download a new ffmpeg every week that they would never use, and the log shows which ffmpeg is in use instead of "None".
+
 ## 1.2.3 — 2026-12-16
 
 **Improvements**
