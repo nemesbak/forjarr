@@ -859,7 +859,7 @@ function plantillasPerfil() {
 function usarPlantilla(k) {
   const b = JSON.parse(JSON.stringify(PLANTILLAS[k])), mot = b.solo_gpu ? MOTORES.filter(m => m !== "cpu") : [...MOTORES];
   delete b.solo_gpu;
-  editarPerfil(Object.assign({id: 0, nombre: t("plt." + k), motores: mot, calidad: {}, vmaf_trozos: 3, idiomas_audio: "", idiomas_subs: ""}, b));
+  editarPerfil(Object.assign({id: 0, nombre: t("plt." + k), motores: mot, calidad: {}, vmaf_trozos: 3, idiomas_audio: "", idiomas_subs: "", conservar_nombre: true}, b));
 }
 const QMIN = 1, QMAX = 51;
 // códecs que se pueden elegir; con qué contenedores van; cuáles son de edición/archivo y con qué motores cuenta cada uno
