@@ -3,6 +3,11 @@
 Every version of Forjarr, newest first. The version shown in the web panel comes from `forjarr/common.py`;
 a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/forjarr:<version>`.
 
+## 1.2.6 — 2026-12-16
+
+**Fixes**
+- Failure and skip reasons are shown in the panel's language. Many were stored in Spanish (length or track mismatch, missing frames, incomplete transfer, stuck jobs, HDR metadata…) and showed up untranslated in English in the queue, the file sheet, loose files and the activity feed. The table lives in one place (`forjarr/motivos.py`) and the web gets it from the server; the full original text is still there on hover and in the file sheet.
+
 ## 1.2.5 — 2026-12-16
 
 **Fixes**

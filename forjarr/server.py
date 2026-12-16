@@ -18,7 +18,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import cola, discovery, dovi, editor, encoders, modulos, plugins, rar, veredicto
+from . import cola, discovery, dovi, editor, encoders, modulos, motivos, plugins, rar, veredicto
 from . import estadisticas as bps
 from . import nivel as niv
 from .common import AQUI, HTTP_PORT, I18N, VERSION, VIDEO_EXT, WEB, config_dir, dentro, ffmpeg_bin, gb, huella, idiomas, leer, log, t
@@ -821,7 +821,7 @@ def resultado(n, d):
         r = cola.trozo_terminado(n, j.id, est)
         if r == "fracaso":
             f = db().execute("SELECT ruta FROM archivos WHERE id=?", (j.fid,)).fetchone()
-            evento("info", t("ev.equipo_mal", L(), nombre=os.path.basename(f["ruta"]), motivo=motivo[:200]), n["nombre"])
+            evento("info", t("ev.equipo_mal", L(), nombre=os.path.basename(f["ruta"]), motivo=motivos.para_evento(motivo, L())[:200]), n["nombre"])
         return {"ok": r not in (None, "incompleto"), **({"error": "entrega incompleta"} if r == "incompleto" else {})}
     fid = j.fid
     f = db().execute("SELECT * FROM archivos WHERE id=?", (fid,)).fetchone()
@@ -841,7 +841,7 @@ def resultado(n, d):
         return {"ok": True}
     if cola.es_de_equipo(f):
         if est == "fallo":          # al unir: se repite entero en un solo equipo
-            evento("info", t("ev.equipo_mal", L(), nombre=nombre, motivo=motivo[:200]), n["nombre"])
+            evento("info", t("ev.equipo_mal", L(), nombre=nombre, motivo=motivos.para_evento(motivo, L())[:200]), n["nombre"])
             cola.deshacer_equipo(fid, sin=True)
             return {"ok": True}
         if est != "devolver":
@@ -861,18 +861,18 @@ def resultado(n, d):
         threading.Thread(target=cambiar, args=(fid, parte, n, d), daemon=True).start()
     elif est == "saltado":
         cola.marcar(fid, "saltado", nuevo=d.get("nuevo"), seg=d.get("seg"), vmaf=d.get("vmaf"), motivo=motivo)
-        evento("saltado", t("ev.saltado", L(), nombre=nombre, motivo=motivo), n["nombre"], {"ruta": f["ruta"]})
+        evento("saltado", t("ev.saltado", L(), nombre=nombre, motivo=motivos.para_evento(motivo, L())), n["nombre"], {"ruta": f["ruta"]})
     elif est == "solo_cpu":
         cola.devolver(fid, solo_cpu=1, motivo=motivo)
         clave = "ev.a_cpu_fallo" if ": ffmpeg" in (motivo or "") else "ev.a_cpu"   # se rompió ≠ no llega a la calidad
-        evento("info", t(clave, L(), nombre=nombre, motivo=motivo[:100]), n["nombre"])
+        evento("info", t(clave, L(), nombre=nombre, motivo=motivos.para_evento(motivo, L())[:100]), n["nombre"])
     elif est == "devolver":
         cola.devolver(fid, motivo=motivo or None)
     else:
         i = (f["intentos"] or 0) + 1
         final = i >= int(ajuste("max_intentos") or 2) or not os.path.exists(f["ruta"])
         cola.marcar(fid, "error" if final else "pendiente", intentos=i, motivo=motivo, nodo=None)
-        evento("error", t("ev.error", L(), nombre=nombre, motivo=motivo[:300]), n["nombre"], {"ruta": f["ruta"]})
+        evento("error", t("ev.error", L(), nombre=nombre, motivo=motivos.para_evento(motivo, L())[:300]), n["nombre"], {"ruta": f["ruta"]})
     return {"ok": True}
 
 
@@ -1097,7 +1097,7 @@ def cambiar(fid, parte, n, d):
         with contextlib.suppress(OSError):  # mejor esfuerzo: si no se puede, se sigue sin ello
             os.remove(parte)
         cola.marcar(fid, "pendiente" if "ya no está" not in str(e) else "error", motivo=f"cambiar: {e}"[:300], nodo=None)
-        evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=e), n["nombre"])
+        evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=motivos.para_evento(e, L())), n["nombre"])
         return
     from . import pasos
     for x, fn in pasos.activos(prf, "archivo"):        # p. ej. subtítulos a .srt aparte, sacados del original
@@ -1113,14 +1113,14 @@ def cambiar(fid, parte, n, d):
         with contextlib.suppress(OSError):  # mejor esfuerzo: si no se puede, se sigue sin ello
             os.remove(parte)
         cola.marcar(fid, "error", motivo=f"metadatos: {e}"[:300], nodo=None)
-        evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=e), n["nombre"])
+        evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=motivos.para_evento(e, L())), n["nombre"])
         return
     papelera = ajuste("papelera")
     try:
         sustituir(viejo, nuevo, parte, papelera)
     except OSError as e:            # el original sigue (o ha vuelto) en su sitio: no se queda colgado en «cambiando»
         cola.marcar(fid, "error", motivo=f"cambiar: {e}"[:300], nodo=None)
-        evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=e), n["nombre"])
+        evento("error", t("ev.error", L(), nombre=os.path.basename(viejo), motivo=motivos.para_evento(e, L())), n["nombre"])
         return
     try:
         ctx["subtitulos"] = subtitulos_externos(viejo, nuevo)
@@ -1591,7 +1591,8 @@ class H(BaseHTTPRequestHandler):
             if not p.startswith("/api/"):
                 return self._estatico(p)
             if p == "/api/sesion":
-                return self._json({"ok": self._sesion_ok(), "clave": bool(ajuste("clave")), "idioma": ajuste("idioma") or "", "version": VERSION})
+                return self._json({"ok": self._sesion_ok(), "clave": bool(ajuste("clave")), "idioma": ajuste("idioma") or "", "version": VERSION,
+                                   "motivos": motivos.para_web()})
             if not self._sesion_ok():
                 return self._json({"error": "login"}, 401)
             if p == "/api/estado":

@@ -1,13 +1,10 @@
 """Añadir un idioma = soltar i18n/<código>.json. La web los lista sola desde /i18n/index.json."""
-import pathlib
 import json
 import os
-import re
 import unittest
 
-from forjarr import common
+from forjarr import common, motivos
 
-APP = os.path.join(os.path.dirname(common.I18N), "web", "app.js")
 
 
 class Idiomas(unittest.TestCase):
@@ -27,8 +24,7 @@ class Idiomas(unittest.TestCase):
             self.assertEqual(sorted(base - k), [], f"faltan en {f}")
 
     def test_motivos_de_la_cola_traducidos(self):
-        js = pathlib.Path(APP).read_text(encoding="utf-8")
-        usadas = set(re.findall(r'"(mot\.[a-z_]+)"', js))
+        usadas = {k for _, k, _ in motivos.TABLA}         # la tabla única (forjarr/motivos.py)
         with open(os.path.join(common.I18N, "en.json"), encoding="utf-8") as fh:
             en = json.load(fh)
         self.assertTrue(usadas)

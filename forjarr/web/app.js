@@ -137,6 +137,7 @@ tema(localStorage.forjarrTema || (matchMedia("(prefers-color-scheme: light)").ma
 
 async function arrancar() {
   const s = await (await fetch("/api/sesion")).json();
+  MOTIVOS = (s.motivos || []).map(([p, k, n]) => [new RegExp(p, "i"), k, n]);
   IDIOMAS = await (await fetch("/i18n/index.json")).json().catch(() => IDIOMAS);
   $("#idioma").innerHTML = IDIOMAS.map(x => `<option value="${x.codigo}">${x.codigo.toUpperCase()}</option>`).join("");
   // sin idioma elegido todavía: el del navegador si lo tenemos, si no inglés
@@ -313,7 +314,7 @@ function tablaUltimas(filas) {
   const nombre = id => (EST.nodos.find(n => n.id === id) || {}).nombre || id || "—";
   return filas.length ? `<div class="scroll"><table class="ultimas"><thead><tr><th>${t("ult.titulo")}</th><th>${t("ult.equipo")}</th><th class="num">${t("panel.antes")}</th><th class="num">${t("ult.despues")}</th><th class="num">${t("col.ahorro")}</th><th class="num">${t("ult.calidad")}</th><th class="num">${t("ult.tiempo")}</th><th class="num">${t("ult.cuando")}</th></tr></thead><tbody>${filas.map(r => {
     const ok = r.estado === "hecho" && r.nuevo, fich = (r.original || r.ruta).split(/[\\/]/).pop();
-    return `<tr class="clicable" onclick="ficha(${r.id})"><td><b>${esc(tituloDe(r.original || r.ruta))}</b><small class="ult-f" title="${esc(fich)}">${esc(r.estado === "hecho" ? fich : (r.motivo || fich))}</small></td>
+    return `<tr class="clicable" onclick="ficha(${r.id})"><td><b>${esc(tituloDe(r.original || r.ruta))}</b><small class="ult-f" title="${esc(fich)}">${esc(r.estado === "hecho" ? fich : (motivoCorto(r.motivo) || fich))}</small></td>
       <td>${r.nodo ? `<span class="chip">${esc(nombre(r.nodo))} · ${t(r.motor === "cpu" ? "ult.procesador" : "ult.grafica")}</span>` : `<span class="chip ${r.estado === "error" ? "mal" : ""}">${t("estado." + r.estado)}</span>`}</td>
       <td class="num">${GB(r.size)}</td><td class="num">${ok ? GB(r.nuevo) : "—"}</td>
       <td class="num">${ok ? `<span class="ok-t">−${Math.round((1 - r.nuevo / r.size) * 100)} %</span>` : "—"}</td>
@@ -470,16 +471,16 @@ VISTAS.panel = function () {
 let COLA = {estado: "pendiente", q: "", pag: 0, sel: new Set()};
 const ESTADO_CHIP = {hecho: "ok", saltado: "", error: "mal", ignorado: "", pendiente: "ascua", en_curso: "aviso", cambiando: "aviso", equipo: "aviso", troceando: "aviso", revisar: "ascua", recortando: "aviso"};
 // los errores de ffmpeg en una frase; el texto entero sigue al pasar el ratón
-const MOTIVOS = [[/Invalid data found when processing input/i, "mot.datos_rotos"], [/timed out after (\d+) seconds/i, "mot.tarde"],
-  [/No space left on device/i, "mot.sin_espacio"], [/Permission denied/i, "mot.permiso"], [/No such file|ya no existe/i, "mot.no_existe"],
-  [/out of memory|Cannot allocate memory/i, "mot.memoria"], [/Conversion failed|returned non-zero exit status|Task finished with error/i, "mot.ffmpeg"],
-  // los veredictos (veredicto.py) se guardan en castellano en la base de datos: aquí se traducen al idioma de la web
-  [/no compensa: iba a ~(?<p>\d+)%/, "mot.ritmo"], [/prueba, ~(?<p>\d+)%/, "mot.prueba_grande"],
-  [/prueba,? (?:con )?VMAF (?<v>[\d.]+)/, "mot.prueba_vmaf"], [/VMAF (?<v>[\d.]+) < (?<n>[\d.]+)/, "mot.vmaf_bajo"],
-  [/no compensa \((?<p>\d+)%\)/, "mot.grande"]];
+// la tabla viene del servidor (forjarr/motivos.py, /api/sesion): los motivos se guardan en castellano y aquí se traducen
+let MOTIVOS = [];
 function motivoCorto(m) {
   m = m || ""; const mo = /^(nvenc|amf|qsv|vaapi|cpu): /.exec(m), quien = mo ? t("motor." + mo[1]) + ": " : "";
-  for (const [re, k] of MOTIVOS) { const x = re.exec(m); if (x) return quien + t(k, {m: x[1] && !x.groups ? Math.round(x[1] / 60) : "", ...(x.groups || {})}); }
+  for (const [re, k, nombres] of MOTIVOS) {
+    const x = re.exec(m); if (!x) continue;
+    const kw = Object.fromEntries(nombres.map((n, i) => [n, x[i + 1]]));
+    if ("s" in kw) { kw.m = Math.round(kw.s / 60); delete kw.s; }
+    return quien + t(k, kw);
+  }
   return m;
 }
 VISTAS.cola = async function () {
@@ -1212,7 +1213,7 @@ function pintarSueltos(d) {
     <th class="num">${t("ult.antes")}</th><th class="num">${t("ult.despues")}</th><th class="num">VMAF</th><th></th></tr></thead><tbody>${d.filas.map(f => {
       const nom = f.ruta.split(/[\\/]/).pop(), vivo = ["en_curso", "cambiando", "equipo", "troceando"].includes(f.estado);
       const est = vivo ? `<div class="progreso"><i style="width:${Math.round(f.pct || 0)}%"></i></div><small>${Math.round(f.pct || 0)} % · ${esc(f.nombre_nodo || f.nodo || "")}${f.motor ? " · " + esc(MOT[f.motor] || f.motor) : ""}</small>`
-        : `<span class="chip ${ESTADO_CHIP[f.estado] || ""}">${t("estado1." + f.estado)}</span>${f.motivo ? `<small>${esc(f.motivo)}</small>` : ""}`;
+        : `<span class="chip ${ESTADO_CHIP[f.estado] || ""}">${t("estado1." + f.estado)}</span>${f.motivo ? `<small title="${esc(f.motivo)}">${esc(motivoCorto(f.motivo))}</small>` : ""}`;
       const acc = [!vivo && f.estado !== "pendiente" ? `<a class="btn btn-icono" href="/api/sueltos/descargar/${f.id}" title="${t("sueltos.descargar")}">${ico("bajar")}</a>` : "",
         ["ignorado", "saltado", "error"].includes(f.estado) ? `<button class="btn btn-icono" onclick="accionSuelto(${f.id},'forzar')" title="${t("sueltos.forzar")}">${ico("refrescar")}</button>` : "",
         !vivo ? `<button class="btn btn-icono peligro" onclick="accionSuelto(${f.id},'borrar')" title="${t("comun.borrar")}">${ico("borrar")}</button>` : ""].join("");
@@ -1423,7 +1424,7 @@ async function ficha(id) {
       ${fila(t("ficha.resolucion"), i.width ? `${i.width}×${i.height}` : "—", ok ? (i.width ? `${i.width}×${i.height}` : "—") : "—")}
       ${fila(t("ficha.bitrate"), i.kbps ? num(i.kbps) + " kbps" : "—", nv && i.dur ? num(Math.round(r.nuevo * 8 / i.dur / 1000)) + " kbps" : "—")}
       ${fila(t("ficha.pistas"), `${i.audios || 0} · ${i.subs || 0}`, "")}
-    </tbody></table>${r.motivo ? `<p class="ayuda">${esc(r.motivo)}</p>` : ""}
+    </tbody></table>${r.motivo ? `<p class="ayuda">${esc(motivoCorto(r.motivo))}${motivoCorto(r.motivo) !== r.motivo ? `<br><small class="tenue">${esc(r.motivo)}</small>` : ""}</p>` : ""}
     ${r.estado === "revisar" ? `<div class="revision"><b>${t("rev.titulo")}</b><p class="ayuda">${t("rev.ayuda")}</p>
       ${r.estado === "revisar" ? `<div class="comparador" style="--x:50%"><img src="/api/foto/${r.id}/a" alt=""><img class="despues" src="/api/foto/${r.id}/d" alt=""><span class="et izq">${t("panel.antes")}</span><span class="et der">${t("panel.ahora")}</span><input type="range" min="0" max="100" value="50" oninput="this.parentNode.style.setProperty('--x', this.value + '%')"></div>` : ""}
       <div class="botones"><button class="btn ascua" onclick="revisar(${r.id}, 'aprobar')">${ico("ok")}<span>${t("rev.aprobar")}</span></button>

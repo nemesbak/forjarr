@@ -17,7 +17,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 os.environ["FORJARR_CONFIG"] = tempfile.mkdtemp(prefix="forjarr-demo-")
 
-from forjarr import cola, db, modulos, server  # noqa: E402
+from forjarr import cola, db, modulos, motivos, server  # noqa: E402
 from forjarr import pasos as pasos_mod  # noqa: E402
 
 random.seed(7)
@@ -105,12 +105,12 @@ def archivos(c):
             ev.append((extra["fecha"], nombre, "hecho", f"{os.path.basename(ruta)}: {size / GB:.2f} GB → {extra['nuevo'] / GB:.2f} GB "
                                                         f"({ratio * 100:.0f}%) · VMAF {vm} · {motor} · {extra['seg'] // 60} min"))
         elif est == "saltado":
-            extra = {"motivo": random.choice(["VMAF 84.2 < 87 (también en CPU)", "no ahorra: 92 % del original",
-                                              "ya es eficiente (filtro_bitrate)"]), "motor": motor, "nodo": nid, "fecha": fecha(hace)}
-            ev.append((extra["fecha"], nombre, "saltado", f"{os.path.basename(ruta)}: {extra['motivo']}"))
+            extra = {"motivo": random.choice(["calidad baja (VMAF 84.2 < 87)", "no compensa (92%)",
+                                              "no compensa: iba a ~91% del original"]), "motor": motor, "nodo": nid, "fecha": fecha(hace)}
+            ev.append((extra["fecha"], nombre, "saltado", f"{os.path.basename(ruta)}: {motivos.para_evento(extra['motivo'], 'en')}"))
         elif est == "error":
-            extra = {"motivo": "la duración no cuadra: 2581 s, se esperaban 2700 s", "motor": motor, "nodo": nid, "fecha": fecha(hace)}
-            ev.append((extra["fecha"], nombre, "error", f"{os.path.basename(ruta)}: {extra['motivo']}"))
+            extra = {"motivo": "duración distinta (2581 s vs 2700 s)", "motor": motor, "nodo": nid, "fecha": fecha(hace)}
+            ev.append((extra["fecha"], nombre, "error", f"{os.path.basename(ruta)}: {motivos.para_evento(extra['motivo'], 'en')}"))
         else:
             extra = {"fecha": fecha(random.uniform(86400, 20 * 86400))}
         cols = {"biblioteca": bid, "ruta": ruta, "size": size, "mtime": AHORA - 90 * 86400, "codec": codec, "ancho": info["width"],
@@ -144,7 +144,7 @@ def exportar():
     bibs = [dict(r) | {"filtros": json.loads(r["filtros"] or "[]"), "cuenta": H._cuenta(None, r["id"])}
             for r in c.execute("SELECT * FROM bibliotecas WHERE nombre<>? ORDER BY nombre", (server.SUELTOS,))]
     aj = db.ajustes()
-    return {"capturado": AHORA, "sesion": {"ok": True, "clave": False, "idioma": "", "version": server.VERSION},
+    return {"capturado": AHORA, "sesion": {"ok": True, "clave": False, "idioma": "", "version": server.VERSION, "motivos": motivos.para_web()},
             "estado": est, "bibliotecas": bibs, "perfiles": [db.perfil(r["id"]) for r in c.execute("SELECT id FROM perfiles ORDER BY id")],
             "nodos": server.nodos_lista(), "modulos": modulos.listar(), "pasos": pasos_mod.catalogo(),
             "plugins": H._plugins(None), "ajustes": aj | {"api_key": "demo-0000000000000000"}, "sueltos": [],
