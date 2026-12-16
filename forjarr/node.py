@@ -335,6 +335,8 @@ class Nodo:
     def revisar_ffmpeg(self, forzar=False):
         if not ES_WINDOWS or self.interno or self.cfg.get("ffmpeg_al_dia") is False:
             return
+        if os.environ.get("FFMPEG"):     # ffmpeg fijado a mano: detectar() solo usa ese; bajar otro sería tirar 100 MB cada semana
+            return
         est = _leer_estado()
         if not forzar and time.time() - (est.get("ffmpeg_revisado") or 0) < 7 * 86400:
             return

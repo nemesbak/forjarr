@@ -148,7 +148,9 @@ def detectar():
     modo = (os.environ.get("FORJARR_FFMPEG") or "auto").lower()
     if len(cands) == 1:
         usar_ffmpeg(None)
-        return _detectar()
+        c = _detectar()
+        fijo = " (FFMPEG)" if os.environ.get("FFMPEG") else " (del sistema)"
+        return dict(c, ffmpeg_uso=".".join(map(str, version_ffmpeg(c.get("ffmpeg")))) + fijo)
     if modo == "antiguo" and FFMPEG_ANTIGUO in cands:
         usar_ffmpeg(FFMPEG_ANTIGUO)
         return dict(_detectar(), ffmpeg_uso="antiguo (forzado)")
