@@ -3,6 +3,11 @@
 Every version of Forjarr, newest first. The version shown in the web panel comes from `forjarr/common.py`;
 a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/forjarr:<version>`.
 
+## 1.2.7 — 2026-12-18
+
+**Fixes**
+- Phone and installed app (PWA): an idle node with several slots pushed the panel wider than the screen. Each node and each conversion now uses two lines on phones, so the file name is readable too. The button row in Plugins also wraps on very narrow screens.
+
 ## 1.2.6 — 2026-12-16
 
 **Fixes**

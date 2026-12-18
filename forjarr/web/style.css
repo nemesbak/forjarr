@@ -1125,3 +1125,14 @@ details .form,.prf-mas>.form{margin-top:10px}
 
 /* Mientras se cambia el tamaño de la ventana: nada se anima (las barras, interruptores y tarjetas no «persiguen» al borde) */
 .redimensionando *,.redimensionando *::before,.redimensionando *::after{transition:none!important;animation-play-state:paused!important}
+
+/* Móvil: cada equipo en dos líneas (nombre y huecos / estado) y cada conversión igual (título / pausa, fps, lo que queda, %) */
+@media(max-width:560px){
+  .c-quien,.c-job{flex-wrap:wrap;row-gap:4px}
+  .c-quien small{min-width:0}
+  .c-quien .c-pips{margin-left:auto}
+  .c-quien .c-libres{order:1;flex:1 1 100%;min-width:0;padding:0}
+  .c-job .c-nom{flex:1 1 calc(100% - 50px);min-width:0}
+  .c-job>b:last-child{margin-left:auto}
+  .cab-con-botones .botones{flex-wrap:wrap;min-width:0}
+}
