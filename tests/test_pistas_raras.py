@@ -49,12 +49,20 @@ class Portada(unittest.TestCase):
             e.sacar_portadas("a.mkv", p, "/tmp")
         self.assertNotIn("copy", r.call_args[0][0])
 
-    def test_primero_dump_attachment(self):
+    def test_primero_mkvextract(self):
         p = {"streams": [{"index": 3, "codec_type": "video", "codec_name": "mjpeg", "disposition": {"attached_pic": 1}}]}
-        with mock.patch.object(e, "run") as r:
+        with mock.patch.object(e, "run") as r, mock.patch.object(e, "extraer_adjunto") as x:
             r.return_value = mock.Mock(returncode=1)
             e.sacar_portadas("a.mkv", p, "/tmp/no-existe")
-        self.assertIn("-dump_attachment:3", r.call_args_list[0][0][0])
+        self.assertEqual(x.call_args[0][:2], ("a.mkv", "cover.jpg"))
+
+    def test_sin_tiempo_se_sigue_sin_caratula(self):
+        """Se armó el Belén (4 carátulas, 46 GB por la red): el plazo agotado tiraba la conversión entera."""
+        p = {"streams": [{"index": i, "codec_type": "video", "codec_name": "mjpeg", "disposition": {"attached_pic": 1}} for i in (3, 4)]}
+        with mock.patch.object(e, "run", side_effect=subprocess.TimeoutExpired("ffmpeg", 300)) as r, \
+                mock.patch.object(e, "extraer_adjunto", side_effect=RuntimeError):
+            self.assertEqual(e.sacar_portadas("a.mkv", p, "/tmp/no-existe"), [])
+        self.assertEqual(r.call_count, 1)                  # tras el primer plazo agotado no se prueba con las demás
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "sin ffmpeg")
     def test_real_mkv_con_portada(self):

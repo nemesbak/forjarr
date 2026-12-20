@@ -1,6 +1,7 @@
 """Paso «Conservar HDR10+»: sacar los SEI T.35 de un HEVC y meterlos como OBU de metadatos en un AV1 (sin ffmpeg)."""
 import io
 import unittest
+from unittest import mock
 
 from forjarr.pasos import hdr10plus as h
 
@@ -64,6 +65,13 @@ class SacarDeHEVC(unittest.TestCase):
         self.assertEqual(h.orden_presentacion(dec, [0, 2, 1]), [HP + b"\x01", None, HP + b"\x02"])
         with self.assertRaises(RuntimeError):
             h.orden_presentacion(dec, [0, 1])
+
+    def test_sin_hdr10p_no_importa_que_no_cuadren_los_paquetes(self):
+        """Los Mitchell: 40 paquetes vacíos y ningún HDR10+; no hay nada que ordenar, así que no es un fallo."""
+        ff = mock.Mock(stdout=io.BytesIO(unidad(None) + unidad(None)))
+        with mock.patch.object(h.subprocess, "Popen", return_value=ff), mock.patch.object(h.os.path, "isfile", return_value=True), \
+                mock.patch.object(h, "pts_de_framecrc", return_value=[0, 1, 2]):
+            self.assertEqual(h.extraer("a.mkv", "ffmpeg", "ffprobe"), [None, None])
 
     def test_capa_de_mejora_dolby_vision_p7(self):
         """La unidad de la capa de mejora trae el HDR10+ del fotograma base siguiente."""

@@ -19,7 +19,7 @@ Solo biblioteca estándar.
 import os
 import subprocess
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 
 AUD = b"\x00\x00\x01\x46\x01"           # delimitador de unidad de acceso HEVC (lo inserta hevc_metadata=aud=insert)
 SEI = b"\x00\x00\x01\x4e\x01"           # NAL SEI prefijo
@@ -159,6 +159,8 @@ def extraer(src, ffmpeg, ffprobe, carpeta=None):
     finally:
         if os.path.exists(crc):
             os.remove(crc)
+    if not any(dec):            # no trae HDR10+: nada que ordenar, y un original con paquetes vacíos no es un fallo
+        return dec
     return orden_presentacion(dec, pts)
 
 

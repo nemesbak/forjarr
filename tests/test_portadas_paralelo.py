@@ -12,8 +12,7 @@ P = {"streams": [{"index": 5, "codec_type": "video", "codec_name": "png", "dispo
                   "tags": {"filename": "cover.png", "mimetype": "image/png"}}]}
 
 
-def falso_run(cmd, timeout=None):
-    ruta = cmd[cmd.index(next(a for a in cmd if a.startswith("-dump_attachment"))) + 1]
+def falso_extraer(src, nombre, ruta):
     with open(ruta, "wb") as f:
         f.write(b"png")
 
@@ -22,7 +21,7 @@ class PortadasParalelo(unittest.TestCase):
     def test_cada_trabajo_su_archivo(self):
         d = tempfile.mkdtemp()
         try:
-            with mock.patch.object(encoders, "run", side_effect=falso_run):
+            with mock.patch.object(encoders, "extraer_adjunto", side_effect=falso_extraer):
                 a = encoders.sacar_portadas("a.mkv", P, d, prefijo="1-")[0]["ruta"]
                 b = encoders.sacar_portadas("b.mkv", P, d, prefijo="2-")[0]["ruta"]
             self.assertNotEqual(a, b)

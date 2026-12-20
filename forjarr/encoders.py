@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import tempfile
 
-from .common import ES_WINDOWS, FFMPEG_ANTIGUO, ffmpeg_bin, usar_ffmpeg
+from .common import ES_WINDOWS, FFMPEG_ANTIGUO, ffmpeg_bin, log, usar_ffmpeg
 
 CODECS = ("hevc", "av1", "h264", "vp9", "prores", "dnxhr", "ffv1", "mpeg2")
 # códecs de trabajo (edición y archivo): no buscan ahorrar, así que ni tope de tamaño ni VMAF
@@ -480,10 +480,20 @@ def detectar_bandas(f, dur, ancho, alto, muestras=8):
     return f"crop={w}:{h}:{x0}:{y0}"
 
 
+def extraer_adjunto(src, nombre, destino):
+    """Saca el adjunto `nombre` de un MKV con mkvextract. Lanza si no hay MKVToolNix o no es un MKV."""
+    from .dovi import herramienta
+    mkvmerge = herramienta("mkvmerge", bajar=False)
+    exe = "mkvextract" + os.path.splitext(mkvmerge)[1]
+    d = json.loads(run([mkvmerge, "-J", src], timeout=60).stdout)
+    n = next(a["id"] for a in d.get("attachments") or [] if a.get("file_name") == nombre)
+    run([os.path.join(os.path.dirname(mkvmerge), exe), src, "attachments", f"{n}:{destino}"], timeout=120)
+
+
 def sacar_portadas(src, p, carpeta, prefijo=""):
     """MKV: la carátula es un adjunto que ffmpeg presenta como pista de vídeo y no sabe volver a guardar como adjunto.
     Se saca a un archivo para que comando() la vuelva a adjuntar. Devuelve [{"ruta", "mime", "nombre"}]."""
-    out = []
+    out, agotado = [], False
     for x in p.get("streams", []):
         if x.get("codec_type") != "video" or not (x.get("disposition") or {}).get("attached_pic"):
             continue
@@ -492,13 +502,20 @@ def sacar_portadas(src, p, carpeta, prefijo=""):
         nombre = tags.get("filename") or f"cover.{ext}"
         # prefijo (el trabajo): dos conversiones a la vez en la misma carpeta no se pisan ni se borran la carátula
         ruta = os.path.join(carpeta, f"portada-{prefijo}{len(out)}-{re.sub(r'[^A-Za-z0-9_.-]', '', nombre)}")
-        # MKV: el adjunto está en la cabecera; -dump_attachment lo escribe sin leer el resto (Resident Evil y Warcraft
-        # 4K por la red: descodificarlo tardaba más de 5 min). ffmpeg sale con error por no tener salida: da igual.
-        with contextlib.suppress(Exception):  # mejor esfuerzo: si no se puede, se sigue sin ello
-            run([ffmpeg_bin(), "-v", "error", "-y", f"-dump_attachment:{x['index']}", ruta, "-i", src], timeout=120)
-        if not (os.path.isfile(ruta) and os.path.getsize(ruta) > 0):   # MP4: la carátula es una pista de vídeo de verdad
-            run([ffmpeg_bin(), "-v", "error", "-y", "-i", src, "-map", f"0:{x['index']}", "-frames:v", "1",
-                 "-c:v", "png" if ext == "png" else "mjpeg", "-q:v", "2", "-f", "image2", ruta], timeout=300)
+        # MKV: mkvextract lo saca al momento, sin leer el resto del archivo
+        with contextlib.suppress(Exception):  # mejor esfuerzo: si no se puede, se sigue con ffmpeg
+            extraer_adjunto(src, nombre, ruta)
+        # Sin MKVToolNix, o MP4 (la carátula es una pista de vídeo de verdad): ffmpeg, que puede leer el archivo entero.
+        # Una carátula no vale perder la película: si por la red no da tiempo (Se armó el Belén, 46 GB), se sigue sin ella.
+        if not (os.path.isfile(ruta) and os.path.getsize(ruta) > 0) and not agotado:
+            try:
+                run([ffmpeg_bin(), "-v", "error", "-y", "-i", src, "-map", f"0:{x['index']}", "-frames:v", "1",
+                     "-c:v", "png" if ext == "png" else "mjpeg", "-q:v", "2", "-f", "image2", ruta], timeout=300)
+            except subprocess.TimeoutExpired:
+                agotado = True
+                log(f"carátula {nombre}: ffmpeg no la saca en 5 min, se sigue sin ella")
+                with contextlib.suppress(OSError):
+                    os.remove(ruta)
         if os.path.isfile(ruta) and os.path.getsize(ruta) > 0:
             out.append({"ruta": ruta, "mime": tags.get("mimetype") or f"image/{'png' if ext == 'png' else 'jpeg'}",
                         "nombre": nombre})
