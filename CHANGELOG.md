@@ -3,6 +3,11 @@
 Every version of Forjarr, newest first. The version shown in the web panel comes from `forjarr/common.py`;
 a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/forjarr:<version>`.
 
+## 1.3.0 — 2026-12-20
+
+**New**
+- Profiles: «Also complete files already in the chosen codec» (Audio and subtitles step, off by default). Files that need no conversion used to be skipped even when they lacked the audio track the profile adds; a 4K that arrived already in AV1 with only DTS stayed that way. Now the missing track is added and the video is copied untouched, keeping the file name and every original track. MKV only; hard-linked files still wait if the profile says so.
+
 ## 1.2.9 — 2026-12-20
 
 **Fixes**

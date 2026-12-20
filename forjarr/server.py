@@ -107,6 +107,25 @@ def gordo(inf, prf):
     return bool(tope) and (inf.get("kbps") or 0) > tope
 
 
+def perfil_solo_audio(prf):
+    """El mismo perfil sin recodificar y solo con sus «añadir pista… si falta»: para lo que ya está en el códec elegido."""
+    extras = [x for x in prf.get("extras") or [] if x.get("id") == "audio_anadir" and x.get("on", True) and x.get("si_falta", True)]
+    return dict(prf, codec="copiar", contenedor="mkv", audio="copiar", audio_canales="", audio_kbps=0, idiomas_audio="", idiomas_subs="",
+                quitar_comentarios=False, quitar_subs=False, conservar_nombre=True, extras=extras)
+
+
+def falta_audio(ruta, prf, p=None):
+    """¿Le falta alguna pista de las que añade el perfil? Solo MKV: los demás contenedores perderían pistas al copiar."""
+    if not prf.get("completar_audio") or not ruta.lower().endswith(".mkv"):
+        return False
+    prf = perfil_solo_audio(prf)
+    if not prf["extras"]:
+        return False
+    p = p or encoders.probe(ruta)
+    hay = sum(1 for s in p.get("streams", []) if s.get("codec_type") == "audio")
+    return hay > 0 and encoders.comando(ruta, "x", p, "copiar", "cpu", prf, "x")[2] > hay
+
+
 def condiciones(ruta, inf, prf):
     """«Cuándo se usa» del perfil: si el archivo no cumple, se ignora con el motivo dicho claro."""
     c = prf.get("condiciones") or {}
@@ -136,7 +155,13 @@ def condiciones(ruta, inf, prf):
     return None
 
 
+def solo_audio(f):
+    return bool(json.loads(f["info"] or "{}").get("solo_audio"))
+
+
 def decidir(bib, ruta, inf, prf, p=None):
+    """(estado, motivo). Deja en inf["solo_audio"] si lo que toca es añadir el audio que falta sin recodificar el vídeo."""
+    inf.pop("solo_audio", None)
     if not inf.get("codec") and not inf.get("raras"):
         return "error", "sin vídeo"
     if inf.get("dv_perfil") == 5 and not encoders.conserva_dv(prf):   # sin HDR10 debajo: sin su DV saldría morado/verde
@@ -146,7 +171,14 @@ def decidir(bib, ruta, inf, prf, p=None):
         return "ignorado", cond
     if prf.get("codec") not in ("copiar", None) and inf.get("codec") in MODERNOS.get(prf["codec"], {prf["codec"]}) and not gordo(inf, prf) \
             and not (inf.get("hdr") and encoders.paso_activo(prf, "sdr")):     # pasar a SDR también es trabajo
-        return "ignorado", t("motivo.ya_esta", L(), codec=inf["codec"].upper())
+        try:
+            falta = not inf.get("raras") and falta_audio(ruta, prf, p)
+        except Exception as e:
+            return "error", str(e)[:300]
+        if not falta:
+            return "ignorado", t("motivo.ya_esta", L(), codec=inf["codec"].upper())
+        inf["solo_audio"] = True
+        return "pendiente", None
     if inf.get("raras"):                       # ffmpeg no las conoce: el original se queda tal cual, sin reintentar
         return "saltado", t("motivo.pista_rara", L(), pistas=", ".join(inf["raras"]))
     if prf.get("codec") == "copiar":          # sin recodificar: solo si el perfil cambiaría algo (pistas, contenedor…)
@@ -441,7 +473,7 @@ def reconsiderar(bid):
     for r in c.execute("SELECT id, ruta, info FROM archivos WHERE biblioteca=? AND estado IN ('pendiente','ignorado')", (bid,)).fetchall():
         inf = json.loads(r["info"] or "{}")
         est, motivo = decidir(bib, r["ruta"], inf, prf)
-        c.execute("UPDATE archivos SET estado=?, motivo=? WHERE id=?", (est, motivo, r["id"]))
+        c.execute("UPDATE archivos SET estado=?, motivo=?, info=? WHERE id=?", (est, motivo, json.dumps(inf), r["id"]))
 
 
 STATS_TANDA = 20
@@ -699,6 +731,8 @@ def coger(n, libres):
             prf = perfil(int(aj["perfil"])) or prf
         if aj:
             prf = perfil_archivo(prf, aj)
+        if solo_audio(f):
+            prf = perfil_solo_audio(prf)
         prf = resolver_original(prf, f["ruta"])
         if (prf.get("condiciones") or {}).get("saltar_enlazados") and enlazado_ahora(f["ruta"]):
             cola.marcar(f["id"], "ignorado", motivo=t("motivo.cond_enlazado", L()))     # el escaneo lo retoma al soltarse
@@ -1069,6 +1103,8 @@ def cambiar(fid, parte, n, d):
         return
     viejo = f["ruta"]
     prf = perfil_o_base(f["perfil"])
+    if solo_audio(f):
+        prf = perfil_solo_audio(prf)
     if prf.get("conservar_nombre"):     # mismo nombre (solo cambia la extensión si cambia el contenedor): las *arr no ven nada nuevo
         nuevo = os.path.splitext(viejo)[0] + "." + (prf.get("contenedor") or "mkv")
     else:
