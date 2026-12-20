@@ -8,9 +8,9 @@
  },
  {
   "id": "hdr10plus",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "api": 1,
-  "sha256": "fb4ae645593f05e1a1168209035223f2e09978fdd1d4321c1ba446b91f1697eb",
+  "sha256": "1e85c018f11f9f2a493a551fc2e8e7940fcfff3aa6d6900df231e96d68cb6154",
   "url": "https://raw.githubusercontent.com/nemesbak/forjarr/main/forjarr/pasos/hdr10plus.py"
  },
  {

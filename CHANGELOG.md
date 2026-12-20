@@ -3,7 +3,7 @@
 Every version of Forjarr, newest first. The version shown in the web panel comes from `forjarr/common.py`;
 a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/forjarr:<version>`.
 
-## 1.2.8 — 2026-12-20
+## 1.2.9 — 2026-12-20
 
 **Fixes**
 - MKV cover art is now extracted with `mkvextract`, instantly. With recent ffmpeg versions the fast path wrote nothing and the fallback read the whole file, so a large 4K over the network timed out after 5 minutes and the conversion failed. If the cover still cannot be extracted in time, the conversion goes on without it.
