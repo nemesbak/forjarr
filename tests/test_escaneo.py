@@ -56,6 +56,35 @@ class Escaneo(unittest.TestCase):
         self.assertLessEqual(cuando, server.time.time() + server.RECIENTE_S + 120)
         shutil.rmtree(d)
 
+    def _con_diez(self, d):
+        c = sqlite3.connect(":memory:", isolation_level=None)
+        c.row_factory = sqlite3.Row
+        c.execute("CREATE TABLE bibliotecas (id, nombre, ruta, perfil, escaneando, escaneada)")
+        c.execute("CREATE TABLE archivos (biblioteca, ruta, mtime, size, estado, motivo)")
+        c.execute("INSERT INTO bibliotecas VALUES (1, 'b', ?, 1, 0, NULL)", (d,))
+        for i in range(12):
+            c.execute("INSERT INTO archivos VALUES (1, ?, 1, 1, 'ignorado', NULL)", (os.path.join(d, f"v{i}.mkv"),))
+        with mock.patch.object(server, "db", return_value=c), mock.patch.object(server, "perfil", return_value={}),                 mock.patch.object(server, "evento") as ev, mock.patch.object(server, "t", return_value="x"),                 mock.patch.object(server, "L", return_value="es"), mock.patch.object(server, "descomprimir_rar", return_value=[]):
+            server.escanear(1)
+        errores = [x for x in ev.call_args_list if x[0][0] == "error"]
+        return errores, c.execute("SELECT count(*) FROM archivos").fetchone()[0]
+
+    def test_montaje_vacio_no_olvida_nada(self):
+        d = tempfile.mkdtemp()
+        errores, quedan = self._con_diez(d)
+        self.assertTrue(errores)
+        self.assertEqual(quedan, 12)
+        shutil.rmtree(d)
+
+    def test_vacia_a_proposito_no_es_error(self):
+        """Carpeta legible sin vídeos pero con otras cosas (p. ej. un LEEME): no avisar cada minuto (2026-12-20)."""
+        d = tempfile.mkdtemp()
+        open(os.path.join(d, "LEEME.txt"), "w").close()
+        errores, quedan = self._con_diez(d)
+        self.assertFalse(errores)
+        self.assertEqual(quedan, 0)
+        shutil.rmtree(d)
+
 
 if __name__ == "__main__":
     unittest.main()

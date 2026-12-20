@@ -3,6 +3,11 @@
 Every version of Forjarr, newest first. The version shown in the web panel comes from `forjarr/common.py`;
 a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/forjarr:<version>`.
 
+## 1.3.1 — 2026-12-20
+
+**Fixed**
+- A library folder that is readable but deliberately has no videos (only a README, for example) no longer logs «the folder is empty or cannot be read» every minute; its old entries are cleared as usual. A folder that is really empty or unreadable (unplugged network drive) is still protected as before.
+
 ## 1.3.0 — 2026-12-20
 
 **New**

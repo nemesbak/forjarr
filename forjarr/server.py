@@ -229,6 +229,15 @@ def descomprimir_rar(carpeta, fichs):
     return nuevos
 
 
+def carpeta_con_algo(ruta):
+    """True si la carpeta se puede leer y tiene algo dentro (aunque no sean vídeos)."""
+    try:
+        with os.scandir(ruta) as it:
+            return any(not e.name.startswith(".") for e in it)
+    except OSError:
+        return False
+
+
 def escanear(bid):
     c = db()
     bib = c.execute("SELECT * FROM bibliotecas WHERE id=?", (bid,)).fetchone()
@@ -268,8 +277,9 @@ def escanear(bid):
                 alta(c, bib, ruta, prf, st)
                 nuevos += 1
                 estado_srv["escaneando"][bid]["nuevos"] = nuevos
-        if not vistos and len(conocidos) >= 10:
+        if not vistos and len(conocidos) >= 10 and not carpeta_con_algo(bib["ruta"]):
             # carpeta de red caída o montaje vacío: no se olvida la biblioteca entera (ajustes de sueltos, prioridades…)
+            # (si se lee y tiene otras cosas, p. ej. un LEEME, está vacía de vídeos a propósito)
             raise RuntimeError(t("ev.escaneo_vacio", L()))
         for ruta, (_, _, est, _) in conocidos.items():
             if ruta not in vistos and est in ("pendiente", "ignorado", "error", "saltado"):
