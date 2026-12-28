@@ -55,10 +55,29 @@ def ruta_db():
     return os.path.join(config_dir(), "forjarr.db")
 
 
+_abiertas = {}          # hilo -> su conexión; las de hilos ya terminados se cierran al abrir otra
+_abiertas_lock = threading.Lock()
+
+
+def cerrar_muertas():
+    """Cierra las conexiones de hilos que ya acabaron (peticiones web, tareas sueltas): si no, cada una deja abiertos
+    la base, su -wal y su -shm y su caché en memoria, y el proceso crece sin parar."""
+    with _abiertas_lock:
+        muertas = [h for h in _abiertas if not h.is_alive()]
+        conns = [_abiertas.pop(h) for h in muertas]
+    for c in conns:
+        with contextlib.suppress(sqlite3.Error):
+            c.close()
+    return len(conns)
+
+
 def db():
     c = getattr(_local, "c", None)
     if c is None:
+        cerrar_muertas()
         c = sqlite3.connect(ruta_db(), timeout=60, isolation_level=None, check_same_thread=False)
+        with _abiertas_lock:
+            _abiertas[threading.current_thread()] = c
         c.execute("PRAGMA journal_mode=WAL")
         c.execute("PRAGMA busy_timeout=60000")
         c.row_factory = sqlite3.Row

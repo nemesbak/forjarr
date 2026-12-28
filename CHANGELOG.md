@@ -3,6 +3,11 @@
 Every version of Forjarr, newest first. The version shown in the web panel comes from `forjarr/common.py`;
 a test checks it matches the top entry here. Docker images: `ghcr.io/nemesbak/forjarr:<version>`.
 
+## 1.3.2 — 2026-12-28
+
+**Fixed**
+- The server no longer grows in memory over the days. Every web request and background task opened its own database connection and never closed it; after a week there were over a thousand open connections (about 3,000 open files and nearly 2 GB of memory). Connections of finished threads are now closed.
+
 ## 1.3.1 — 2026-12-20
 
 **Fixed**
